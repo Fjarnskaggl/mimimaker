@@ -515,6 +515,10 @@ test('a felt curtain at its smallest size warns about its thin strip', () => {
 
 test('default kits and every catalogue piece at its default size and material warn of no thin strips', () => {
   assert.deepEqual(stripWarnings(compileKit(defaultKit())), []);
+  // a hidden battery base keeps its deliberate strip under the hatch
+  const based = defaultKit();
+  based.lighting.power = { ...based.lighting.power, supply: 'aaa2', mount: 'base' };
+  assert.deepEqual(stripWarnings(compileKit(based)), []);
   // and the kits in the gallery (their window trims' glazing bars included)
   const dir = new URL('../kits/', import.meta.url).pathname;
   for (const f of readdirSync(dir).filter((n) => n.endsWith('.kit.json'))) {
