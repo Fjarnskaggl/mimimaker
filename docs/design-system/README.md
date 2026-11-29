@@ -51,7 +51,7 @@ Two themes: **Card and chipboard** (light: kraft desk, cream cardstock, an ink m
 
 **States.** Hover darkens to `surface-sunken` (or `primary-soft` for rows and cards). The selected tab, filter or segment is caramel tape. Selected things on the stage get a 2px `select` outline, and on a dark night stage the light ballpoint. Move handles: `score` across the room, `select` front to back, `warning` up, a dashed `select` ring for turning. Clashes on the floor plan get a `danger-soft` fill and a dashed `danger` outline. Locked fields get a dashed edge and a hint saying who owns the value. Focus is a 2px `focus` ring with a 2px offset, on every interactive element.
 
-**Motion.** 120ms ease-out for hovers and toggles, 220ms for drawers and sheets, no bounce. Lights fade on over 400ms in night mode. With `prefers-reduced-motion`, everything snaps.
+**Motion.** 120ms ease-out for hovers and toggles (buttons, section chevrons, gizmo handles); toasts slide in over 220ms. Drawers and sheets open without animating, and lights switch on at once, with no fade. No bounce. With `prefers-reduced-motion`, everything snaps.
 
 **The finger joint** is the signature shape: two boards meeting with interlocking teeth. Use it in illustrations, the cover and Mimi's head. Never use it as a border on UI panels.
 
