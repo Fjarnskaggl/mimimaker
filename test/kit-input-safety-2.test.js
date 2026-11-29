@@ -117,10 +117,10 @@ test('cleanTextureSpec: keeps a real spec, drops unknown textures and bad params
   const good = { id: 'tiles', params: { tileSize: 20, checker: true, colors: ['#efe9dd', '#33424a', '#c9c1b3'] }, seed: 7 };
   assert.deepEqual(cleanTextureSpec(structuredClone(good)), good);
   assert.equal(cleanTextureSpec(null), null);
-  assert.equal(cleanTextureSpec({ id: IMG }), undefined);
-  assert.equal(cleanTextureSpec({ id: 'toString' }), undefined);
+  assert.equal(cleanTextureSpec({ id: IMG }), null);
+  assert.equal(cleanTextureSpec({ id: 'toString' }), null);
   const c = cleanTextureSpec({ id: 'tiles', params: { tileSize: 1e-4, grout: 'abc', checker: 'yes', colors: [IMG], evil: IMG }, seed: 'abc' });
-  assert.equal(c.params.tileSize, 1.5);
+  assert.equal(c.params.tileSize, 7.5);
   assert.equal(c.params.grout, 0.3);
   assert.equal(c.params.checker, false);
   assert.deepEqual(c.params.colors, ['#efe9dd', '#3b4a52', '#c4bcae']);
@@ -131,7 +131,7 @@ test('cleanTextureSpec: keeps a real spec, drops unknown textures and bad params
   // resolveLook goes through it
   const look = resolveLook({ ...defaultKit(), look: hostileLook({ stripeWidth: 1e-4 }) });
   assert.ok(look.paper.params.colors.every((x) => /^#[0-9a-f]+$/i.test(x)));
-  assert.equal(look.paper.params.stripeWidth, 0.4);
+  assert.equal(look.paper.params.stripeWidth, 2);
 });
 
 test('gallery: a kit with a bad texture is rejected, naming the field', () => {
@@ -143,7 +143,7 @@ test('gallery: a kit with a bad texture is rejected, naming the field', () => {
 test('texture sizes: a tiny stripe width prints quickly once normalized', () => {
   const kit = normalizeKit({ ...defaultKit(), look: { textures: { paper: { id: 'wallpaper-stripes', params: { stripeWidth: 1e-4 } }, card65: { id: 'wood-planks', params: { plankWidth: 1e-4 } } } } });
   const look = resolveLook(kit);
-  assert.ok(look.paper.params.stripeWidth >= 0.4 && look.card65.params.plankWidth >= 1.2, 'held to a tenth of the default');
+  assert.ok(look.paper.params.stripeWidth >= 2 && look.card65.params.plankWidth >= 6, 'held to half the default');
   const [, ms] = timed(() => kitPrintCutFiles(compileKit(kit), kit));
   assert.ok(ms < 4000, `${ms.toFixed(0)} ms`);
 });
@@ -277,5 +277,18 @@ test('every gallery kit and room type comes back unchanged and validates with no
     assert.deepEqual(kitInputProblems(kit), [], rt.id);
     assert.deepEqual(sanitizeKit(structuredClone(kit)), kit, rt.id);
     assert.deepEqual(normalizeLighting(structuredClone(kit.lighting)), kit.lighting, rt.id);
+  }
+});
+
+test('a book-nook shell keeps the room size it sets, even metres at 1:87', async () => {
+  const { SHELLS } = await import('../src/shells/index.js');
+  const { setShellType } = await import('../src/ui/t2.js');
+  for (const type of Object.keys(SHELLS)) {
+    for (const scale of [12, 24, 87]) {
+      const kit = { ...defaultKit(), scale };
+      setShellType(kit, type);
+      assert.deepEqual(kitInputProblems(kit), [], `${type} 1:${scale}`);
+      assert.deepEqual(sanitizeKit(structuredClone(kit)), kit, `${type} 1:${scale}`);
+    }
   }
 });
