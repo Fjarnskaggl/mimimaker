@@ -261,11 +261,17 @@ export const BED_LIMITS = { min: MIN_BED, max: MAX_BED, maxKerf: MAX_KERF };
 
 export const TOOL_NAMES = { fine: 'Fine-Point Blade', knife: 'Knife Blade', rotary: 'Rotary Blade' };
 
-/** Usable sheet area for a material on a machine (clipped to the cut area). */
+/**
+ * Usable sheet area for a material on a machine, as it lies on the mat (clipped
+ * to the cut area). A sheet bigger than the mat goes on it turned when that
+ * keeps more of it; a tie keeps it the way it was entered.
+ */
 export function effectiveSheet(material, machine) {
   const [w, h] = material.sheet;
   const [cw, ch] = machine.cut;
-  return [Math.min(w, cw), Math.min(h, ch)];
+  const asIs = [Math.min(w, cw), Math.min(h, ch)];
+  const turned = [Math.min(h, cw), Math.min(w, ch)];
+  return turned[0] * turned[1] > asIs[0] * asIs[1] ? turned : asIs;
 }
 
 export const SCALES = [6, 12, 24, 48, 87];

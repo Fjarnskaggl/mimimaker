@@ -73,13 +73,16 @@ test('machine profiles: the kit zip carries the chosen machine’s files', async
 
 test('true-shape nesting runs in a worker and swaps in fewer sheets', async () => {
   const page = await open();
-  await chooseMachine(page, 'Cricut Joy Xtra');
+  // shelf rows either way round already get the Joy Xtra's fewest sheets at
+  // 1:24; at 1:12 on the Cricut Joy true-shape nesting still saves one
+  await chooseMachine(page, 'Cricut Joy');
+  await page.locator('label', { hasText: 'Scale' }).locator('select').selectOption({ label: '1:12' });
   await page.click('[data-step=make]');
   const note = page.locator('.nest-note');
   await note.waitFor({ timeout: 10000 });
   assert.match(await note.textContent(), /saved 1 sheet/);
-  assert.equal(await page.locator('.sheet-card').count(), 8);
-  assert.match(await page.locator('#summary').textContent(), /8 sheets/);
+  assert.equal(await page.locator('.sheet-card').count(), 7);
+  assert.match(await page.locator('#summary').textContent(), /7 sheets/);
   assert.ok(await page.evaluate(() => window.mimimaker.nestWorkerUsed === true), 'ran in a Web Worker');
   await shot(page, 'nested');
   assert.deepEqual(page.errors, []);

@@ -52,6 +52,26 @@ export function packParts(parts, sheetW, sheetH, { margin = SHEET_MARGIN, gap = 
 }
 
 /**
+ * Shelf packing with the rows across the sheet or down it, whichever needs
+ * fewer sheets (a tie keeps rows across, as packParts). Rows down are packed
+ * on the sheet turned and turned back: each part's box swaps x and y and turns
+ * 90° within it, so the margin and gaps stay the same.
+ */
+export function packShelves(parts, sheetW, sheetH, opts = {}) {
+  const across = packParts(parts, sheetW, sheetH, opts);
+  if (sheetW === sheetH || across.sheets.length < 2) return across;
+  const down = packParts(parts, sheetH, sheetW, opts);
+  if (down.sheets.length >= across.sheets.length) return across;
+  return {
+    oversize: down.oversize,
+    sheets: down.sheets.map((s) => ({
+      w: sheetW, h: sheetH,
+      placements: s.placements.map((p) => ({ part: p.part, rot: !p.rot, w: p.h, h: p.w, x: p.y, y: p.x })),
+    })),
+  };
+}
+
+/**
  * Map a point in part coordinates (y-up) to sheet coordinates (y-down).
  * Placements turn by `angle` (0/90/180/270); older ones only carry `rot`
  * (true = 90°).
@@ -74,7 +94,7 @@ export function placementTransform(pl) {
  * needs no more sheets, otherwise the shelf layout. `method` says which.
  */
 export function nestParts(parts, sheetW, sheetH, { margin = SHEET_MARGIN, gap = PART_GAP, ...opts } = {}) {
-  const shelf = packParts(parts, sheetW, sheetH, { margin, gap });
+  const shelf = packShelves(parts, sheetW, sheetH, { margin, gap });
   const shaped = nestTrueShape(parts, sheetW, sheetH, { margin, gap, ...opts });
   return shaped.sheets.length <= shelf.sheets.length && shaped.oversize.length <= shelf.oversize.length
     ? { ...shaped, method: 'true-shape' }
