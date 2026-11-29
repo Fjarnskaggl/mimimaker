@@ -18,6 +18,7 @@ import { shellSection, applyRoomLocks, appendRoofControls, shellWiresLights } fr
 import { renderSupplyField, renderCircuitSummary, renderEffectFields, renderMountField, renderShoppingButton, renderCoverField, renderSwitchFields } from '../ui/t5.js';
 import { texturePicker, hoverPiece } from '../ui/t6.js';
 import { remixCredit } from '../ui/t7.js';
+import { keepFocus } from '../ui/focus.js';
 
 /**
  * ctx: getKit and getCompiled (the kit and its compiled parts on screen, read
@@ -34,7 +35,7 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
   function inspHead(kind, title, meta, { back = false } = {}) {
     return h('div', { class: 'insp-head' },
       h('span', { class: 'insp-kind' }, kind),
-      h('h2', { class: 'insp-title' }, title),
+      h('h2', { class: 'insp-title', tabindex: '-1' }, title), // focus lands here when the control it was on is gone
       meta ? h('span', { class: 'insp-meta' }, meta) : null,
       back ? h('button', { type: 'button', class: 'mm-btn mm-btn--sm mm-btn--quiet', 'data-action': 'back', onclick: () => select(null) }, 'Done') : null);
   }
@@ -73,7 +74,9 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
     else if (e?.kind === 'opening') content = openingInspector(e);
     else if (e?.kind === 'led') content = ledInspector(e);
     else content = roomInspector();
-    sb.replaceChildren(...content.filter(Boolean));
+    // a rebuild keeps keyboard focus on the same control (or the heading),
+    // so it never falls to <body>, where the 3D view's shortcuts would take keys
+    keepFocus(sb, () => sb.replaceChildren(...content.filter(Boolean)), () => sb.querySelector('.insp-title'));
     sb.scrollTop = e && !keepScroll ? 0 : scroll;
   }
 

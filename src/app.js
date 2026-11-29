@@ -39,6 +39,7 @@ import { createSharing } from './app/share.js';
 import { toast } from './ui/toast.js';
 import { normalizeKit, loadKit, saveKit } from './app/kitio.js';
 import { createHistory } from './app/history.js';
+import { keepFocus } from './ui/focus.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -75,7 +76,8 @@ function update({ sidebar = false } = {}) {
   } else refreshCircuit();
   renderSummary();
   renderChecks();
-  renderView();
+  if (sidebar && view.step === 'make') keepFocus($('#view'), renderView, () => $('#view .page-head h2')); // Make's controls were rebuilt
+  else renderView();
   nestInBackground(compiled, (c) => { if (c !== compiled) return; renderSummary(); if (view.tab === 'sheets' || view.tab === 'guide') renderView(); }); // T3
   if (!hist.restoring) (sidebar ? hist.commitNow() : hist.scheduleCommit());
 }
@@ -152,7 +154,7 @@ function select(sel) {
 const { selectedEntity, drawPlan, planAction, buildPlan, onKey } = createPlanEditor({
   getKit: () => kit, view, select,
   renderInspector: (opts) => renderInspector(opts), markPlanPoint: () => markPlanPoint(),
-  changed, restructured, undoToast: (msg) => hist.undoToast(msg), undo, redo, closePops, closeDrawer,
+  changed, restructured, undoToast: (msg) => hist.undoToast(msg), undo, redo, closePops: () => closePops({ refocus: true }), closeDrawer,
 });
 
 const { renderInspector, refreshCircuit, markPlanPoint, turnLightsOn } = createInspector({
@@ -214,13 +216,17 @@ function openDrawer() {
     pieceLibrary({ view, addPiece, thumb: itemThumb })); // T1: piece library (search, difficulty, part counts) lives in src/ui/t1.js
   drawer.hidden = false;
   $('#rail-pieces').setAttribute('aria-expanded', 'true');
+  $('#t1-piece-search')?.focus(); // the drawer comes after the rest in tab order, so go into it
 }
 function closeDrawer() {
   const drawer = $('#drawer');
   if (!drawer || drawer.hidden) return;
+  const a = document.activeElement;
+  const refocus = !a || a === document.body || drawer.contains(a); // focus was in the drawer: back onto its button
   drawer.hidden = true;
   drawer.replaceChildren();
   $('#rail-pieces').setAttribute('aria-expanded', 'false');
+  if (refocus) $('#rail-pieces').focus();
 }
 
 // -------------------------------------------------------------------- header
@@ -272,12 +278,16 @@ function onMenuKey(ev) {
   else if (ev.key === 'Tab') closePops();
   else if ((ev.key === 'Enter' || ev.key === ' ') && document.activeElement?.tagName === 'LABEL') { ev.preventDefault(); document.activeElement.click(); }
 }
-function closePops() {
-  let closed = false;
+/** Close the popovers; refocus: focus that was in one (or on body) goes back to its button. */
+function closePops({ refocus = false } = {}) {
+  let closed = false, back = null;
+  const a = document.activeElement;
+  const lost = (p) => !a || a === document.body || $(p).contains(a);
   for (const [b, p] of [['#checks', '#checks-pop'], ['#btn-file', '#file-menu']]) {
-    if (!$(p).hidden) { togglePop($(b), $(p), false); closed = true; }
+    if (!$(p).hidden) { if (lost(p)) back = b; togglePop($(b), $(p), false); closed = true; }
   }
-  if (!$('#share-pop').hidden) { $('#share-pop').hidden = true; closed = true; }
+  if (!$('#share-pop').hidden) { if (lost('#share-pop')) back = '#btn-share'; $('#share-pop').hidden = true; closed = true; }
+  if (refocus && back) $(back).focus();
   return closed;
 }
 
@@ -450,7 +460,16 @@ async function init() {
   $('#btn-undo').addEventListener('click', undo);
   $('#btn-redo').addEventListener('click', redo);
   $('#btn-share').addEventListener('click', shareLink);
-  $('#share-close').addEventListener('click', () => { $('#share-pop').hidden = true; });
+  $('#share-close').addEventListener('click', () => { $('#share-pop').hidden = true; $('#btn-share').focus(); });
+  // Start, Submit and Creator bundle open from File menu items, which close
+  // (and so lose focus) first: when the dialog closes, focus goes back to File
+  for (const id of ['#start', '#submit', '#bundle']) {
+    // after the browser's own focus restore, which aims at the hidden menu item
+    $(id).addEventListener('close', () => setTimeout(() => {
+      const a = document.activeElement;
+      if (!a || a === document.body || $('#file-menu').contains(a) || $(id).contains(a)) $('#btn-file').focus();
+    }, 0));
+  }
   $('#share-copy').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('#share-url').value); $('#share-note').textContent = 'Copied.'; } catch { $('#share-url').select(); }
   });

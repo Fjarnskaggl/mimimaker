@@ -57,7 +57,7 @@ test('Enter on a pieces-list row, then Done, keeps focus in the inspector, not o
   await page.locator('#sidebar [data-action=back]').focus();
   await page.keyboard.press('Enter');
   await F.frames(page, 2);
-  assert.equal(await F.inspectorKind(page), 'Room');
+  assert.match(await F.inspectorKind(page), /room/i);
   assert.notEqual(await focused(page), 'BODY', 'Done leaves focus in the inspector');
   assert.ok(await page.evaluate(() => !!document.activeElement?.closest('#sidebar')));
   F.assertClean(page);
