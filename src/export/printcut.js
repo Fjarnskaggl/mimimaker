@@ -235,9 +235,9 @@ export function printSheetSVG(sheet, { scale = 12, title = '' } = {}) {
   const groups = sheet.placements.map((pl) => {
     const id = pl.part.id;
     const body = placementTexture(pl, { scale }).map((d) => {
-      if (d.kind === 'circle') return `<circle cx="${f(d.cx)}" cy="${f(d.cy)}" r="${f(d.r)}" fill="${d.fill}"/>`;
-      return `<path d="${pathD(d.cmds)}" fill="${d.fill || 'none'}"${d.fill && d.opacity != null && d.opacity < 1 ? ` fill-opacity="${f(d.opacity)}"` : ''}`
-        + `${d.stroke ? ` stroke="${d.stroke}" stroke-width="${f(d.width)}" stroke-linecap="round"` : ''}/>`;
+      if (d.kind === 'circle') return `<circle cx="${f(d.cx)}" cy="${f(d.cy)}" r="${f(d.r)}" fill="${esc(d.fill)}"/>`;
+      return `<path d="${pathD(d.cmds)}" fill="${esc(d.fill || 'none')}"${d.fill && d.opacity != null && d.opacity < 1 ? ` fill-opacity="${f(d.opacity)}"` : ''}`
+        + `${d.stroke ? ` stroke="${esc(d.stroke)}" stroke-width="${f(d.width)}" stroke-linecap="round"` : ''}/>`;
     }).join('');
     return `<g id="print-${esc(id)}"><title>#${esc(id)} ${esc(pl.part.name)}</title>`
       + `<clipPath id="clip-${esc(id)}" clipPathUnits="userSpaceOnUse"><path clip-rule="evenodd" d="${outlineD(pl)}"/></clipPath>`

@@ -9,6 +9,10 @@ import { normalizeLighting } from '../lighting.js';
 
 export const STORE_KEY = 'mimimaker.kit.v1';
 
+/** What opening something that isn't a kit says (a file whose JSON is null, a list, a number…). */
+export const NOT_A_KIT = "That file isn't a mimimaker kit.";
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
 /** A random id for a new room (its build progress is saved under it). */
 export function newKitId() {
   try { return [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join(''); } catch { return Math.random().toString(36).slice(2) + Date.now().toString(36); }
@@ -22,9 +26,10 @@ export function replaceInPlace(target, source) {
 
 /** A complete, safe copy of `k`: defaults filled in, unsafe values dropped, materials and lighting cleaned. */
 export function normalizeKit(k) {
+  if (!isObj(k)) throw new Error(NOT_A_KIT);
   const base = defaultKit();
-  // a kit can come from a link, a file or the gallery: drop values that aren't safe to draw
-  const out = sanitizeKit({ ...base, ...k, room: { ...base.room, ...(k.room || {}) } });
+  // a kit can come from a link, a file or the gallery: fix or drop values that aren't safe to use
+  const out = sanitizeKit({ ...base, ...k, room: { ...base.room, ...(isObj(k.room) ? k.room : {}) } });
   // a stable id for this room, kept across renames: build progress is saved under it.
   // A room from before ids remembers its name so its old build progress can move over.
   if (typeof out.id !== 'string' || !out.id) { out.id = newKitId(); if (out.name) out.progressName = out.name; }

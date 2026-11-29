@@ -14,7 +14,9 @@ const keyOf = (m) => m?.id ?? m?.name;
 /** Material key → unique slug, for every material on `sheets` plus `extra`. */
 export function materialSlugs(sheets = [], extra = null) {
   const mats = new Map();
-  for (const m of [...sheets.map((s) => s.material), extra]) if (m && !mats.has(keyOf(m))) mats.set(keyOf(m), m);
+  // (sheets may be anything: sheets.map(sheetFileName) passes the index here)
+  const list = Array.isArray(sheets) ? sheets : [];
+  for (const m of [...list.map((s) => s?.material), extra]) if (m && !mats.has(keyOf(m))) mats.set(keyOf(m), m);
   const out = new Map(), taken = new Set();
   const claim = (key, want) => {
     let s = want;

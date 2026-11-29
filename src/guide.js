@@ -189,7 +189,7 @@ export function guideHTML(kit, compiled) {
   <div class="hero">
     <div>
       <h1>${esc(kit.name)}</h1>
-      <p class="sub">1:${kit.scale} miniature room kit · finished size ${dims.W.toFixed(0)} × ${dims.D.toFixed(0)} × ${dims.H.toFixed(0)} mm · ${parts.length} parts on ${sheets.length} sheet${sheets.length === 1 ? '' : 's'}${bom ? ` · ${esc(bom.difficulty.level)} · about ${formatMinutes(bom.time.totalMin)} to make · about ${esc(totalText(bom))}` : ''}</p>
+      <p class="sub">1:${esc(kit.scale)} miniature room kit · finished size ${dims.W.toFixed(0)} × ${dims.D.toFixed(0)} × ${dims.H.toFixed(0)} mm · ${parts.length} parts on ${sheets.length} sheet${sheets.length === 1 ? '' : 's'}${bom ? ` · ${esc(bom.difficulty.level)} · about ${formatMinutes(bom.time.totalMin)} to make · about ${esc(totalText(bom))}` : ''}</p>
       <table><tr><th>Material</th><th>Thick</th><th>Sheets</th>${laser ? '' : '<th>Blade</th>'}</tr>${materialRows}</table>
     </div>
     ${renderScene(compiled.faces3d)}

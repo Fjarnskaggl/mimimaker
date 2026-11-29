@@ -210,13 +210,14 @@ export function validateEntry(entry) {
 
 function validateKit(kit) {
   if (!kit || typeof kit !== 'object') return ['kit is missing'];
+  // every value that isn't safe or isn't one the app could have stored, by field
+  const unsafe = kitInputProblems(kit);
+  if (unsafe.length) return unsafe.map((p) => `kit.${p}`);
   const r = kit.room;
   const pos = (v) => Number.isFinite(v) && v > 0;
   if (!r || !pos(r.width) || !pos(r.depth) || !pos(r.height)) return ['kit.room needs a positive width, depth and height'];
   if (!Array.isArray(kit.materials) || !kit.materials.length) return ['kit.materials is missing'];
   if (!Array.isArray(kit.items) || !Array.isArray(kit.openings)) return ['kit.items and kit.openings must be lists'];
-  const unsafe = kitInputProblems(kit);
-  if (unsafe.length) return unsafe.map((p) => `kit.${p}`);
   try {
     const c = compileKit(kit);
     if (!c.parts?.length) return ['kit compiles to no parts'];
