@@ -1,7 +1,7 @@
 // Short confirmations at the bottom of the screen (#toasts).
 
-import { h, frag } from './dom.js';
-import { icon } from './art.js';
+import { h } from './dom.js';
+import { ic } from './icons.js';
 
 /**
  * Show a toast. `opts` is a level ('error') or { level, action }, where
@@ -11,7 +11,7 @@ import { icon } from './art.js';
 export function toast(msg, opts = {}) {
   if (typeof opts === 'string') opts = { level: opts };
   const el = h('div', { class: `mm-toast${opts.level === 'error' ? ' error' : ''}`, role: 'status' },
-    opts.level === 'error' ? frag(icon('alert')) : null,
+    opts.level === 'error' ? ic('alert') : null,
     h('span', {}, msg),
     opts.action ? h('button', { type: 'button', onclick: () => { el.remove(); opts.action[1](); } }, opts.action[0]) : null);
   const box = document.querySelector('#toasts');
