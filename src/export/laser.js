@@ -87,7 +87,7 @@ export function laserGeometry(sheet, { kerf = DEFAULT_KERF, engraveLabels = true
     const p = pl.part;
     cut.push({ id: p.id, loops: kerfOffset(p.polys, kerf).map((poly) => poly.map(T)) });
     if (p.scores?.length) score.push({ id: p.id, lines: p.scores.map((seg) => seg.map(T)) });
-    if (engraveLabels && p.label) {
+    if (engraveLabels && p.label && p.label.fits !== false) { // a number that can't fit on the part is left off
       // keep numbers upright on the sheet even when the part is rotated
       const [lx, ly] = T([p.label.x, p.label.y]);
       const segs = strokeText(String(p.id), lx, ly, Math.min(p.label.size, 4));

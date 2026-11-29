@@ -130,7 +130,7 @@ table. mimimaker follows your device's light or dark setting.
 ### Pieces
 
 More than 60 parametric pieces, so they resize to your room. Each one has
-been checked to stand up from its own cut parts (see the
+been checked, in its default material, to stand up from its own cut parts (see the
 [buildability audit](docs/audits/buildability.md)).
 
 | Theme | Pieces |
