@@ -235,7 +235,7 @@ trapezoid glue tab on the face that folds last.
 
 ```
 index.html, styles.css   UI shell
-src/app.js               UI controller (state, views, downloads)
+src/app.js               UI controller: state, recompiling, the header, piece drawer and 3D stage, start-up
 src/app/                 kit loading, saving and cleaning; undo history; share links; downloads
 src/views/               the inspector, floor plan editor, Wiring, Make, Build and Start screens
 src/kit.js               compiles a kit → parts, 3D faces, steps, sheets, warnings
