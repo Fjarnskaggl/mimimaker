@@ -189,6 +189,9 @@ test('the Realistic 3D button looks pressed while it is on', async () => {
   const off = await bg();
   await page.click('#renderer-toggle');
   assert.equal(await page.locator('#renderer-toggle').getAttribute('aria-pressed'), 'true');
+  // the button fades to its pressed colour (a 0.12 s transition), so read the
+  // colour once it has had time to change, rather than in the same frame as the click
+  await page.waitForFunction((was) => getComputedStyle(document.querySelector('#renderer-toggle')).backgroundColor !== was, off, { timeout: 2000 }).catch(() => {});
   assert.notEqual(await bg(), off, 'pressed state is visible');
   await page.close();
 });
