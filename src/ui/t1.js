@@ -5,6 +5,7 @@
 
 import { THEMES } from '../catalog.js';
 import { pieceInfo, searchPieces, DIFFICULTY } from '../pieces/meta.js';
+import { h as el } from './dom.js';
 
 const state = { query: '', difficulty: 0 };
 
@@ -29,19 +30,6 @@ function ensureStyles() {
   document.head.append(s);
 }
 
-function el(tag, props = {}, ...children) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (v == null || v === false) continue;
-    if (k === 'class') e.className = v;
-    else if (k === 'html') e.innerHTML = v;
-    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else if (k === 'value') e.value = v;
-    else e.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of children.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : String(c));
-  return e;
-}
 
 function pieceCard(def, { addPiece, thumb }) {
   const info = pieceInfo(def.id);
@@ -66,16 +54,20 @@ function pieceCard(def, { addPiece, thumb }) {
  */
 export function pieceLibrary({ view, addPiece, thumb }) {
   ensureStyles();
-  const chips = el('div', { class: 'chips', role: 'tablist', 'aria-label': 'Piece themes' });
+  // theme filters: toggle buttons in a group (they filter the list, they don't switch panels)
+  const chips = el('div', { class: 'chips', role: 'group', 'aria-label': 'Piece themes' });
   const grid = el('div', { class: 'piece-grid' });
 
   const update = () => {
     const searching = state.query.trim() !== '';
     chips.hidden = searching;
+    const hadFocus = chips.contains(document.activeElement);
     chips.replaceChildren(...THEMES.map((th) => el('button', {
-      type: 'button', role: 'tab', class: 'chip', 'aria-selected': String(view.theme === th),
+      type: 'button', class: 'chip', 'aria-pressed': String(view.theme === th),
       onclick: () => { view.theme = th; update(); },
     }, th)));
+    // rebuilding the chips mustn't drop keyboard focus: keep it on the one just picked
+    if (hadFocus) [...chips.children].find((b) => b.getAttribute('aria-pressed') === 'true')?.focus();
     const difficulty = state.difficulty || undefined;
     const found = searching ? searchPieces(state.query, { difficulty }) : searchPieces('', { theme: view.theme, difficulty });
     grid.replaceChildren(...(found.length

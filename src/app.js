@@ -42,6 +42,7 @@ import { creatorBundle } from './share/bundle.js';
 // [T5] lighting UI
 import { renderSupplyField, renderCircuitSummary, renderEffectFields, renderMountField, renderShoppingButton, renderCoverField, renderSwitchFields } from './ui/t5.js';
 import { shoppingFile } from './lighting/shopping.js';
+import { h } from './ui/dom.js';
 
 const STORE_KEY = 'mimimaker.kit.v1';
 const $ = (sel) => document.querySelector(sel);
@@ -60,20 +61,6 @@ const stats = { compiles: 0 }; // work counters for the perf budgets (test/e2e/p
 const sectionOpen = new Map(); // inspector sections the viewer opened or closed, by title
 
 // ------------------------------------------------------------------ helpers
-function h(tag, attrs = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v == null || v === false) continue;
-    if (k === 'class') el.className = v;
-    else if (k === 'html') el.innerHTML = v;
-    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k === 'value') el.value = v;
-    else if (k === 'checked') el.checked = v;
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of children.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
-  return el;
-}
 /** An element from an SVG or HTML string (icons, Mimi). */
 function frag(html) {
   const t = document.createElement('template');
@@ -102,8 +89,9 @@ function numberField(label, value, onChange, { min, max, step = 1, unit } = {}) 
   });
   return h('label', { class: 'field' }, label, unit ? h('span', { class: 'unit-wrap' }, input, h('span', { class: 'unit' }, unit)) : input);
 }
-function selectField(label, value, options, onChange) {
-  const sel = h('select', { onchange: (e) => onChange(e.target.value) },
+function selectField(label, value, options, onChange, { ariaLabel } = {}) {
+  // a select with no visible label (it sits beside its checkbox) still needs a name
+  const sel = h('select', { onchange: (e) => onChange(e.target.value), 'aria-label': ariaLabel },
     options.map(([v, text]) => h('option', { value: v, selected: String(v) === String(value) }, text)));
   return h('label', { class: 'field' }, label, sel);
 }
@@ -171,6 +159,26 @@ function toast(msg, opts = {}) {
   box.append(el);
   while (box.children.length > 3) box.firstChild.remove();
   setTimeout(() => el.remove(), opts.action || opts.level === 'error' ? 6000 : 4000);
+  return el;
+}
+
+// A toast that offers to undo the change it reports. Its button undoes only
+// that change: it is withdrawn as soon as history moves on (another edit, or
+// an undo or redo), so it can never undo something else.
+const undoToasts = new Set();
+function undoToast(msg, label = 'Undo') {
+  if (commitTimer) commitNow();
+  const at = undoHistory.i, state = undoHistory.states[at];
+  const current = () => undoHistory.i === at && undoHistory.states[at] === state;
+  const el = toast(msg, { action: [label, () => { if (commitTimer) commitNow(); if (current()) undo(); }] });
+  undoToasts.add({ el, current });
+}
+function withdrawStaleUndoToasts() {
+  for (const t of undoToasts) {
+    if (t.el.isConnected && t.current()) continue;
+    t.el.querySelector('button')?.remove();
+    undoToasts.delete(t);
+  }
 }
 
 async function download(name, data, type) {
@@ -254,6 +262,7 @@ function sameThing(a, b, sel) {
 function undo() { if (commitTimer) commitNow(); restore(undoHistory.undo()); }
 function redo() { if (commitTimer) commitNow(); restore(undoHistory.redo()); }
 function updateUndoButtons() {
+  withdrawStaleUndoToasts();
   const u = document.getElementById('btn-undo'), r = document.getElementById('btn-redo');
   if (u) u.disabled = !undoHistory.canUndo;
   if (r) r.disabled = !undoHistory.canRedo;
@@ -396,9 +405,9 @@ function roomSection() {
     checkField('Ceiling', r.ceiling, (v) => { r.ceiling = v; changed(); }),
     h('div', { class: 'grid2' },
       checkField('Wallpaper', r.wallpaper.enabled, (v) => { r.wallpaper.enabled = v; changed(); }),
-      selectField('', r.wallpaper.material, matOptions((m) => m.kind === 'card'), (v) => { r.wallpaper.material = v; changed(); }),
+      selectField('', r.wallpaper.material, matOptions((m) => m.kind === 'card'), (v) => { r.wallpaper.material = v; changed(); }, { ariaLabel: 'Wallpaper material' }),
       checkField('Floor covering', r.floor.enabled, (v) => { r.floor.enabled = v; changed(); }),
-      selectField('', r.floor.material, matOptions((m) => m.kind !== 'board' || m.thickness <= 1), (v) => { r.floor.material = v; changed(); }),
+      selectField('', r.floor.material, matOptions((m) => m.kind !== 'board' || m.thickness <= 1), (v) => { r.floor.material = v; changed(); }, { ariaLabel: 'Floor covering material' }),
     ),
     selectField('Window and door trim', r.trimMaterial, matOptions((m) => m.kind !== 'fabric'), (v) => { r.trimMaterial = v; changed(); }),
     h('p', { class: 'hint' }, 'Real-world sizes; the scale shrinks them to the model.'),
@@ -696,6 +705,22 @@ function togglePop(btn, pop, open = pop.hidden) {
   pop.hidden = !open;
   btn.setAttribute('aria-expanded', String(open));
 }
+// The File menu, as its menu role promises: arrows move between its items
+// (wrapping), Home and End jump, Enter or Space picks, Escape closes it back
+// onto File, and Tab closes it and moves on.
+const menuItems = () => [...$('#file-menu').querySelectorAll('[role=menuitem]')].filter((e) => !e.hidden);
+function onMenuKey(ev) {
+  const items = menuItems();
+  const i = items.indexOf(document.activeElement);
+  const go = (k) => { ev.preventDefault(); items[(k + items.length) % items.length]?.focus(); };
+  if (ev.key === 'ArrowDown') go(i + 1);
+  else if (ev.key === 'ArrowUp') go(i < 0 ? -1 : i - 1);
+  else if (ev.key === 'Home') go(0);
+  else if (ev.key === 'End') go(-1);
+  else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePops(); $('#btn-file').focus(); }
+  else if (ev.key === 'Tab') closePops();
+  else if ((ev.key === 'Enter' || ev.key === ' ') && document.activeElement?.tagName === 'LABEL') { ev.preventDefault(); document.activeElement.click(); }
+}
 function closePops() {
   let closed = false;
   for (const [b, p] of [['#checks', '#checks-pop'], ['#btn-file', '#file-menu']]) {
@@ -876,7 +901,7 @@ function planAction(action) {
     list.splice(e.index, 1);
     view.sel = null;
     restructured();
-    toast(`Removed ${name}.`, { action: ['Undo', undo] });
+    undoToast(`Removed ${name}.`);
     return;
   }
   restructured();
@@ -1206,7 +1231,7 @@ function replaceKit(next, message, { keepId = false } = {}) {
   closeDrawer();
   if ($('#start').open) $('#start').close();
   restructured();
-  toast(message, { action: ['Undo', undo] });
+  undoToast(message);
 }
 
 function buildStart() {
@@ -1280,7 +1305,7 @@ async function openSharedHash(hash, { atStart = false } = {}) {
     restructured();
   }
   const text = openedSharedText(kit); // T7
-  setTimeout(() => toast(text, hadOwn ? { action: ['Back to mine', undo] } : {}), 0);
+  setTimeout(() => (hadOwn ? undoToast(text, 'Back to mine') : toast(text)), 0);
   return true;
 }
 
@@ -1300,7 +1325,13 @@ async function init() {
   });
   document.querySelectorAll('.mm-steps [data-step]').forEach((b) => b.addEventListener('click', () => setStep(b.dataset.step)));
   $('#checks').addEventListener('click', () => { const open = $('#checks-pop').hidden; closePops(); togglePop($('#checks'), $('#checks-pop'), open); });
-  $('#btn-file').addEventListener('click', () => { const open = $('#file-menu').hidden; closePops(); togglePop($('#btn-file'), $('#file-menu'), open); });
+  $('#btn-file').addEventListener('click', (e) => {
+    const open = $('#file-menu').hidden;
+    closePops();
+    togglePop($('#btn-file'), $('#file-menu'), open);
+    if (open && e.detail === 0) menuItems()[0]?.focus(); // opened by keyboard: onto its first item
+  });
+  $('#file-menu').addEventListener('keydown', onMenuKey);
   $('#btn-undo').addEventListener('click', undo);
   $('#btn-redo').addEventListener('click', redo);
   $('#btn-share').addEventListener('click', shareLink);

@@ -54,6 +54,30 @@ async function pipe(bytes, stream) {
   return new Uint8Array(await out.arrayBuffer());
 }
 
+// A link is written by whoever sent it. Real kits are a few KB of JSON and
+// about 1 KB as a link; these limits leave hundreds of times that.
+export const MAX_LINK_CHARS = 200_000;
+export const MAX_KIT_BYTES = 1024 * 1024;
+const tooLarge = () => new Error('Share link too large to be a kit');
+
+/** Inflate, stopping as soon as the output passes `max` bytes (a deflate bomb never fills memory). */
+async function inflateCapped(bytes, max) {
+  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > max) { await reader.cancel().catch(() => {}); throw tooLarge(); }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) { out.set(c, at); at += c.length; }
+  return out;
+}
+
 /** Encode a kit as a compact URL-safe string ("z" = deflate, "j" = plain JSON). */
 export async function encodeKit(kit) {
   const json = new TextEncoder().encode(JSON.stringify(compact(kit)));
@@ -64,10 +88,12 @@ export async function encodeKit(kit) {
 }
 
 export async function decodeKit(str) {
+  if (str.length > MAX_LINK_CHARS) throw tooLarge();
   const kind = str[0];
   let bytes = fromB64Url(str.slice(1));
-  if (kind === 'z') bytes = await pipe(bytes, new DecompressionStream('deflate-raw'));
+  if (kind === 'z') bytes = await inflateCapped(bytes, MAX_KIT_BYTES);
   else if (kind !== 'j') throw new Error('Unrecognised share link');
+  else if (bytes.length > MAX_KIT_BYTES) throw tooLarge();
   return expand(JSON.parse(new TextDecoder().decode(bytes)));
 }
 

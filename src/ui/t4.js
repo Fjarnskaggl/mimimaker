@@ -17,6 +17,7 @@ import { billOfMaterials, costText, totalText } from '../build/bom.js';
 import { explodedViewSVG, faceParts } from '../build/exploded.js';
 import { jointGraph } from '../build/joints.js';
 import { formatMinutes } from '../make.js';
+import { h as el } from './dom.js';
 
 const MODE_KEY = 'mimimaker.build.mode';
 const STYLE_ID = 't4-style';
@@ -71,18 +72,6 @@ const CSS = `
 }
 `;
 
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v == null || v === false) continue;
-    if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
-    else if (k === 'class') node.className = v;
-    else if (v === true) node.setAttribute(k, '');
-    else node.setAttribute(k, v);
-  }
-  for (const c of children.flat()) if (c != null && c !== false) node.append(c);
-  return node;
-}
 
 const store = () => { try { return window.localStorage; } catch { return null; } };
 /** The view picked last time, else step-by-step on phones and the printable guide on wider screens. */

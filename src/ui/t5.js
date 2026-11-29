@@ -4,6 +4,7 @@
 
 import { SUPPLIES } from '../lighting/circuit.js';
 import { EFFECTS, effectOf } from '../lighting/effects.js';
+import { h as el } from './dom.js';
 
 export const SUPPLY_OPTIONS = [
   ['aa2', '2×AA battery box'],
@@ -43,17 +44,6 @@ const round = (v) => Math.round(v * 10) / 10;
 
 // ------------------------------------------------------------------ DOM
 
-function el(tag, attrs = {}, ...children) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v == null || v === false) continue;
-    if (k === 'class') e.className = v;
-    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else e.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of children.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : String(c));
-  return e;
-}
 
 const CSS = `
 .t5-circuit { background: var(--panel); border: 2px dashed var(--line-control, var(--line)); border-radius: var(--radius-cut-md, var(--radius, 8px)); padding: 10px 12px; margin: 0 0 12px; font-size: 13px; }

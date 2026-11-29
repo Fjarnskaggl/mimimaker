@@ -105,10 +105,13 @@ export function createViewer(THREE) {
   const raycaster = new THREE.Raycaster();
   const textures = new Map(); // spec key -> { id, texture, ready }; kept across rebuilds
   let used = new Set(), texturesMade = 0, repaint = 0;
+  let disposed = false; // once closed, nothing draws: a late image or scene would use a dead context
+  const pendingImages = new Set();
+  const raf = globalThis.requestAnimationFrame ? (f) => globalThis.requestAnimationFrame(f) : (f) => setTimeout(f, 16);
+  const cancelRaf = globalThis.cancelAnimationFrame ? (id) => globalThis.cancelAnimationFrame(id) : (id) => clearTimeout(id);
   // texture images land one by one: repaint once per frame, not once per image
   const repaintSoon = () => {
-    if (repaint) return;
-    const raf = globalThis.requestAnimationFrame || ((f) => setTimeout(f, 16));
+    if (repaint || disposed) return;
     repaint = raf(() => { repaint = 0; if (faces) render(); });
   };
 
@@ -130,13 +133,16 @@ export function createViewer(THREE) {
     texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const entry = { id: spec.id, texture, ready: false };
     const img = new Image();
+    pendingImages.add(img);
     img.onload = () => {
+      pendingImages.delete(img);
+      if (disposed) return;
       ctx.drawImage(img, 0, 0, px, px);
       texture.needsUpdate = true;
       entry.ready = true;
       repaintSoon();
     };
-    img.onerror = () => { entry.ready = true; entry.failed = true; };
+    img.onerror = () => { pendingImages.delete(img); entry.ready = true; entry.failed = true; };
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(textureSVG(spec.id, { width: sizeMm, height: sizeMm, scale, seed: spec.seed, params: spec.params }));
     textures.set(key, entry);
     return entry;
@@ -325,6 +331,7 @@ export function createViewer(THREE) {
   }
 
   function render() {
+    if (disposed) return;
     applyView();
     renderer.render(scene, camera);
     frames++;
@@ -346,6 +353,7 @@ export function createViewer(THREE) {
      * Rebuilds only when the faces or the look change.
      */
     update(nextFaces, nextView, opts = {}) {
+      if (disposed) return;
       const key = opts.lookKey || '';
       if (nextFaces !== faces || key !== lookKey) { lookKey = key; build(nextFaces, opts); }
       else for (const e of entries) if (e.mesh.position.lengthSq() || e.mesh.rotation.z) { e.mesh.position.set(0, 0, 0); e.mesh.rotation.set(0, 0, 0); } // drop a drag preview
@@ -517,6 +525,11 @@ export function createViewer(THREE) {
       };
     },
     dispose() {
+      if (disposed) return;
+      disposed = true;
+      if (repaint) { cancelRaf(repaint); repaint = 0; }
+      for (const img of pendingImages) { img.onload = img.onerror = null; }
+      pendingImages.clear();
       resize?.disconnect();
       scheme?.removeEventListener?.('change', onScheme);
       freeRetired();
@@ -524,6 +537,7 @@ export function createViewer(THREE) {
       renderer.dispose();
       renderer.forceContextLoss?.();
       canvas.remove();
+      faces = null;
     },
   };
 }
