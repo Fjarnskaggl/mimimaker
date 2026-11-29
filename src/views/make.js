@@ -64,7 +64,7 @@ export function createMakeView({ getKit, getCompiled, changed, restructured }) {
       el.dataset.key = 'make';
       el.replaceChildren(h('div', { class: 'page make' },
         h('div', { class: 'page-head' },
-          h('h2', {}, 'Make'),
+          h('h2', { tabindex: '-1' }, 'Make'), // focus lands here when a rebuild takes its control away
           h('div', { class: 'mm-meter', id: 'make-meter' }),
           h('span', { class: 'grow' }),
           handCutButton(() => ({ kit: getKit(), compiled: getCompiled() }), download, ic('download')), // T3
