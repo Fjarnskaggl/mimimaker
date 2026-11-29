@@ -54,7 +54,9 @@ test('Silhouette gets an SVG (Designer edition) and a plain DXF (Basic edition)'
   const files = sheetFiles(s, r.machine, opts);
   assert.deepEqual(files.map((f) => f.label), ['SVG', 'DXF']);
   assert.equal(files[0].data, sheetCutSVG(s, opts));
-  assert.equal(files[1].data, laserSheetDXF(s, { kerf: 0, engraveLabels: false }), 'blades need no kerf');
+  // blades need no kerf; the layers use the Silhouette colours (test/audit2-exports.test.js)
+  const entities = (d) => d.split('SECTION\n2\nENTITIES')[1];
+  assert.equal(entities(files[1].data), entities(laserSheetDXF(s, { kerf: 0, engraveLabels: false })), 'blades need no kerf');
   assert.match(files[1].name, /\.dxf$/);
   assert.ok(files[1].name.startsWith('sheet-'));
 });

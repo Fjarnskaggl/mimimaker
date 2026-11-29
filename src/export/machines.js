@@ -3,7 +3,8 @@
 // Each machine family gets the files its software reads best:
 //   cricut     → the Design Space SVG (src/svg.js)
 //   silhouette → the same SVG (Silhouette Studio Designer edition and up)
-//                plus a plain DXF, which the free Basic edition can open
+//                plus a plain DXF, which the free Basic edition can open, in
+//                the same colours (black cut, magenta score, blue pen)
 //   laser      → kerf-compensated laser SVG + DXF (src/export/laser.js)
 
 import { sheetCutSVG, sheetFileName, LAYER_COLORS } from '../svg.js';
@@ -18,27 +19,38 @@ export function machineFamily(machine) {
 const SVG = 'image/svg+xml', DXF = 'application/dxf';
 const titleOf = (title, sheet) => (typeof title === 'function' ? title(sheet) : title || '');
 
-/** Files for one sheet: [{ name, data, type, label }]. */
-export function sheetFiles(sheet, machine, { drawLabels = false, title = '' } = {}) {
+/**
+ * Silhouette DXF layers, in the colours the README and guide name (and the
+ * SVG uses): black = Cut, magenta = Score/Sketch, blue = pen (part numbers).
+ * ACI 7 shows black on Silhouette Studio's white mat.
+ */
+export const SILHOUETTE_DXF_LAYERS = { cut: ['CUT', 7], score: ['SCORE', 6], engrave: ['DRAW', 5] };
+
+/**
+ * Files for one sheet: [{ name, data, type, label }]. Pass the kit's `sheets`
+ * so materials whose names slug the same still get their own file names.
+ */
+export function sheetFiles(sheet, machine, { drawLabels = false, title = '', sheets = [] } = {}) {
   const t = titleOf(title, sheet);
   const family = machineFamily(machine);
   if (family === 'laser') {
     const kerf = machineSettings(sheet.material, machine).kerf ?? DEFAULT_KERF;
     return [
-      { name: laserFileName(sheet, 'svg'), data: laserSheetSVG(sheet, { kerf, engraveLabels: true, title: t }), type: SVG, label: 'SVG' },
-      { name: laserFileName(sheet, 'dxf'), data: laserSheetDXF(sheet, { kerf, engraveLabels: true }), type: DXF, label: 'DXF' },
+      { name: laserFileName(sheet, 'svg', sheets), data: laserSheetSVG(sheet, { kerf, engraveLabels: true, title: t }), type: SVG, label: 'SVG' },
+      { name: laserFileName(sheet, 'dxf', sheets), data: laserSheetDXF(sheet, { kerf, engraveLabels: true }), type: DXF, label: 'DXF' },
     ];
   }
-  const files = [{ name: sheetFileName(sheet), data: sheetCutSVG(sheet, { drawLabels, title: t }), type: SVG, label: 'SVG' }];
+  const name = sheetFileName(sheet, sheets);
+  const files = [{ name, data: sheetCutSVG(sheet, { drawLabels, title: t }), type: SVG, label: 'SVG' }];
   if (family === 'silhouette') {
-    files.push({ name: sheetFileName(sheet).replace(/\.svg$/, '.dxf'), data: laserSheetDXF(sheet, { kerf: 0, engraveLabels: drawLabels }), type: DXF, label: 'DXF' });
+    files.push({ name: name.replace(/\.svg$/, '.dxf'), data: laserSheetDXF(sheet, { kerf: 0, engraveLabels: drawLabels, layers: SILHOUETTE_DXF_LAYERS }), type: DXF, label: 'DXF' });
   }
   return files;
 }
 
 /** Every sheet's files for the kit zip, under cut-files/. */
 export function kitCutFiles(sheets, machine, opts = {}) {
-  return sheets.flatMap((s) => sheetFiles(s, machine, opts).map((f) => ({ ...f, name: `cut-files/${f.name}` })));
+  return sheets.flatMap((s) => sheetFiles(s, machine, { ...opts, sheets }).map((f) => ({ ...f, name: `cut-files/${f.name}` })));
 }
 
 /** One-line machine settings for a sheet card. */
@@ -81,8 +93,8 @@ export function machineReadme(machine) {
   }
   if (family === 'silhouette') {
     return `Cut files are for a ${machine.name}. Each sheet comes as an SVG and a DXF in millimetres.\n`
-      + `Silhouette Studio Basic edition: open the DXF. Designer edition and up: the SVG keeps the cut/score colours.\n`
-      + `Open at its original size, then set black lines to Cut and magenta lines to Score/Sketch.\n`;
+      + `Silhouette Studio Basic edition: open the DXF. Designer edition and up: open the SVG. Both use the same colours.\n`
+      + `Open at its original size, then set black lines to Cut, magenta lines to Score/Sketch and blue lines (part numbers, if you turned them on) to Sketch with a pen.\n`;
   }
   return 'Upload each SVG in cut-files/ to Cricut Design Space at its original size.\n'
     + 'Black = Cut, magenta = Score, blue = Pen. Select all and Attach so score and pen lines stay on their parts.\n';

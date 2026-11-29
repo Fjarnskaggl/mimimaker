@@ -6,7 +6,7 @@ import { foldNet, tabbedRect } from './fold.js';
 import { CATALOG, itemSize, defaultKit } from './catalog.js';
 import { TOOL_NAMES, effectiveSheet, machineFor, materialProblems, SCALES, DEFAULT_MATERIALS } from './materials.js';
 import { packBest, SHEET_MARGIN } from './nest.js';
-import { labelAnchor } from './labels.js';
+import { partLabel } from './labels.js';
 import { planLighting, cleanLighting, LED_COLORS, POWER_KINDS } from './lighting.js';
 import { checkTextureSpec } from './textures/look.js';
 import { archPoly, ellipsePoly, rectPoly, bbox, translatePolys } from './geometry.js';
@@ -266,7 +266,7 @@ export function compileKit(kit) {
       scores: scores.map((seg) => seg.map(([x, y]) => [x - bb.x0, y - bb.y0])),
       w: bb.w, h: bb.h,
     };
-    part.label = labelAnchor(part);
+    part.label = partLabel(part); // { fits: false } when even the smallest number runs off the part
     parts.push(part);
     group.parts.push(part.id);
     return part.id;

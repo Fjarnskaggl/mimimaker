@@ -15,6 +15,7 @@
 import { placementTransform } from '../nest.js';
 import { strokeText } from '../labels.js';
 import { cleanPolygon, polygonArea, pointInPolygon } from '../geometry.js';
+import { sheetSlug } from './filenames.js';
 
 export const LASER_COLORS = { cut: '#ff0000', score: '#0000ff', engrave: '#000000' };
 export const DEFAULT_KERF = 0.1; // mm, a typical diode/CO₂ laser on thin board
@@ -87,7 +88,7 @@ export function laserGeometry(sheet, { kerf = DEFAULT_KERF, engraveLabels = true
     const p = pl.part;
     cut.push({ id: p.id, loops: kerfOffset(p.polys, kerf).map((poly) => poly.map(T)) });
     if (p.scores?.length) score.push({ id: p.id, lines: p.scores.map((seg) => seg.map(T)) });
-    if (engraveLabels && p.label) {
+    if (engraveLabels && p.label && p.label.fits !== false) { // a number that can't fit on the part is left off
       // keep numbers upright on the sheet even when the part is rotated
       const [lx, ly] = T([p.label.x, p.label.y]);
       const segs = strokeText(String(p.id), lx, ly, Math.min(p.label.size, 4));
@@ -119,10 +120,11 @@ ${group('cut', g.cut, (c) => `<path id="part-${c.id}" d="${loopsD(c.loops)}"/>`)
 // AutoCAD R12 ASCII: the most widely readable flavour (LightBurn, RDWorks,
 // Inkscape, LibreCAD, Fusion). Units are millimetres, y-up.
 
-const DXF_LAYERS = [['CUT', 1], ['SCORE', 5], ['ENGRAVE', 7]]; // ACI colours: red, blue, white/black
+/** DXF layer per line kind: [name, ACI colour]. Laser: red cut, blue score, black engrave. */
+export const LASER_DXF_LAYERS = { cut: ['CUT', 1], score: ['SCORE', 5], engrave: ['ENGRAVE', 7] };
 
 /** Laser-ready DXF for one sheet. */
-export function laserSheetDXF(sheet, { kerf = DEFAULT_KERF, engraveLabels = true } = {}) {
+export function laserSheetDXF(sheet, { kerf = DEFAULT_KERF, engraveLabels = true, layers = LASER_DXF_LAYERS } = {}) {
   const g = laserGeometry(sheet, { kerf, engraveLabels });
   const out = [];
   const pair = (code, value) => out.push(String(code), String(value));
@@ -143,23 +145,24 @@ export function laserSheetDXF(sheet, { kerf = DEFAULT_KERF, engraveLabels = true
   pair(0, 'ENDSEC');
 
   pair(0, 'SECTION'); pair(2, 'TABLES');
-  pair(0, 'TABLE'); pair(2, 'LAYER'); pair(70, DXF_LAYERS.length);
-  for (const [name, color] of DXF_LAYERS) {
+  const table = Object.values(layers);
+  pair(0, 'TABLE'); pair(2, 'LAYER'); pair(70, table.length);
+  for (const [name, color] of table) {
     pair(0, 'LAYER'); pair(2, name); pair(70, 0); pair(62, color); pair(6, 'CONTINUOUS');
   }
   pair(0, 'ENDTAB');
   pair(0, 'ENDSEC');
 
   pair(0, 'SECTION'); pair(2, 'ENTITIES');
-  for (const c of g.cut) for (const loop of c.loops) polyline('CUT', loop, true);
-  for (const c of g.score) for (const line of c.lines) polyline('SCORE', line, false);
-  for (const c of g.engrave) for (const line of c.lines) polyline('ENGRAVE', line, false);
+  for (const c of g.cut) for (const loop of c.loops) polyline(layers.cut[0], loop, true);
+  for (const c of g.score) for (const line of c.lines) polyline(layers.score[0], line, false);
+  for (const c of g.engrave) for (const line of c.lines) polyline(layers.engrave[0], line, false);
   pair(0, 'ENDSEC');
   pair(0, 'EOF');
   return out.join('\n') + '\n';
 }
 
-export function laserFileName(sheet, ext = 'svg') {
-  const slug = sheet.material.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  return `laser-${slug}-${sheet.index}.${ext}`;
+/** Laser file name; pass the kit's `sheets` so materials that slug the same get their own names. */
+export function laserFileName(sheet, ext = 'svg', sheets = []) {
+  return `laser-${sheetSlug(sheet, sheets)}-${sheet.index}.${ext}`;
 }

@@ -14,6 +14,7 @@ import { packParts, placementTransform } from '../nest.js';
 import { bbox, polygonArea } from '../geometry.js';
 import { kerfOffset } from './laser.js';
 import { PdfCanvas, pdfDocument } from './pdf.js';
+import { sheetSlug } from './filenames.js';
 
 /** Design Space's Print Then Cut area: 6.75 × 9.25 in. */
 export const PRINT_AREA = { w: 6.75 * 25.4, h: 9.25 * 25.4 };
@@ -26,7 +27,6 @@ const f = (v) => {
   return Object.is(r, -0) ? '0' : String(r);
 };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'sheet';
 
 // ------------------------------------------------------------------ paths
 /** Absolute M L H V Q C Z path data → [{ op, pts }]; H and V become L. */
@@ -252,7 +252,7 @@ ${groups.join('\n')}
 `;
 }
 
-export const printSheetFileName = (sheet) => `print-sheet-${slug(sheet.material.name)}-${sheet.index}.svg`;
+export const printSheetFileName = (sheet, sheets = []) => `print-sheet-${sheetSlug(sheet, sheets)}-${sheet.index}.svg`;
 
 // --------------------------------------------------------------------- PDF
 const HOWTO = [
@@ -385,7 +385,7 @@ export function kitPrintCutFiles(compiled, kit) {
   if (!sheets.length) return [];
   const scale = kit.scale;
   return [
-    ...sheets.map((s) => ({ name: `print-then-cut/${printSheetFileName(s)}`, data: printSheetSVG(s, { scale, title: `${kit.name} – print ${s.material.name} ${s.index}` }) })),
+    ...sheets.map((s) => ({ name: `print-then-cut/${printSheetFileName(s, sheets)}`, data: printSheetSVG(s, { scale, title: `${kit.name} – print ${s.material.name} ${s.index}` }) })),
     { name: 'print-then-cut/print-then-cut.pdf', data: printCutPDF(sheets, { scale, title: kit.name }) },
     { name: 'print-then-cut/README.txt', data: printCutReadme(sheets, split, oversize) },
   ];
