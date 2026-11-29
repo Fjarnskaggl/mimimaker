@@ -41,6 +41,9 @@ function componentBounds(c, mat) {
   return [[0, 1, 2].map((i) => Math.min(...pts.map((q) => q[i]))), [0, 1, 2].map((i) => Math.max(...pts.map((q) => q[i])))];
 }
 
+/** Narrowest strip (mm) of each part shape seen, keyed by its outline: recompiles reuse it. */
+const STRIP_CACHE = new Map();
+
 /** A laminated stack this much (mm) thicker than its space is taken up by glue and squeeze. */
 const STACK_TOL = 0.35;
 
@@ -663,11 +666,18 @@ export function compileKit(kit) {
     if (!m || part.w < 1e-6 || part.h < 1e-6 || doorWalls.has(`${part.group}/${part.name}`) || glueSills.has(part.id)) continue;
     const min = minJointFeature(machine, m);
     // even a big part can hide a thin strip between holes, so every part
-    // shape is measured once
-    const key = `${m.id}|${JSON.stringify(part.polys)}`;
+    // shape is measured, once: repeats in this kit share one warning, and
+    // shapes unchanged since the last compile come from the cache
+    const shape = JSON.stringify(part.polys);
+    const key = `${m.id}|${shape}`;
     if (stripSeen.has(key)) continue;
-    const w = narrowestStrip(part.polys);
-    stripSeen.set(key, w);
+    stripSeen.set(key, true);
+    let w = STRIP_CACHE.get(shape);
+    if (w === undefined) {
+      if (STRIP_CACHE.size > 4000) STRIP_CACHE.clear();
+      w = narrowestStrip(part.polys);
+      STRIP_CACHE.set(shape, w);
+    }
     if (w < min - 1e-6) {
       const cutter = machine.family === 'laser' ? 'laser' : TOOL_NAMES[m.tool] || 'cutter';
       warn(`${part.group}: ${part.name} (#${part.id}) has a ${w.toFixed(1)} mm strip of ${m.name}, narrower than the ${min} mm the ${cutter} cuts cleanly — make it bigger or cut it from another material.`);
