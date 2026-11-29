@@ -102,8 +102,9 @@ function numberField(label, value, onChange, { min, max, step = 1, unit } = {}) 
   });
   return h('label', { class: 'field' }, label, unit ? h('span', { class: 'unit-wrap' }, input, h('span', { class: 'unit' }, unit)) : input);
 }
-function selectField(label, value, options, onChange) {
-  const sel = h('select', { onchange: (e) => onChange(e.target.value) },
+function selectField(label, value, options, onChange, { ariaLabel } = {}) {
+  // a select with no visible label (it sits beside its checkbox) still needs a name
+  const sel = h('select', { onchange: (e) => onChange(e.target.value), 'aria-label': ariaLabel },
     options.map(([v, text]) => h('option', { value: v, selected: String(v) === String(value) }, text)));
   return h('label', { class: 'field' }, label, sel);
 }
@@ -417,9 +418,9 @@ function roomSection() {
     checkField('Ceiling', r.ceiling, (v) => { r.ceiling = v; changed(); }),
     h('div', { class: 'grid2' },
       checkField('Wallpaper', r.wallpaper.enabled, (v) => { r.wallpaper.enabled = v; changed(); }),
-      selectField('', r.wallpaper.material, matOptions((m) => m.kind === 'card'), (v) => { r.wallpaper.material = v; changed(); }),
+      selectField('', r.wallpaper.material, matOptions((m) => m.kind === 'card'), (v) => { r.wallpaper.material = v; changed(); }, { ariaLabel: 'Wallpaper material' }),
       checkField('Floor covering', r.floor.enabled, (v) => { r.floor.enabled = v; changed(); }),
-      selectField('', r.floor.material, matOptions((m) => m.kind !== 'board' || m.thickness <= 1), (v) => { r.floor.material = v; changed(); }),
+      selectField('', r.floor.material, matOptions((m) => m.kind !== 'board' || m.thickness <= 1), (v) => { r.floor.material = v; changed(); }, { ariaLabel: 'Floor covering material' }),
     ),
     selectField('Window and door trim', r.trimMaterial, matOptions((m) => m.kind !== 'fabric'), (v) => { r.trimMaterial = v; changed(); }),
     h('p', { class: 'hint' }, 'Real-world sizes; the scale shrinks them to the model.'),
@@ -716,6 +717,22 @@ function showBuildError(err) {
 function togglePop(btn, pop, open = pop.hidden) {
   pop.hidden = !open;
   btn.setAttribute('aria-expanded', String(open));
+}
+// The File menu, as its menu role promises: arrows move between its items
+// (wrapping), Home and End jump, Enter or Space picks, Escape closes it back
+// onto File, and Tab closes it and moves on.
+const menuItems = () => [...$('#file-menu').querySelectorAll('[role=menuitem]')].filter((e) => !e.hidden);
+function onMenuKey(ev) {
+  const items = menuItems();
+  const i = items.indexOf(document.activeElement);
+  const go = (k) => { ev.preventDefault(); items[(k + items.length) % items.length]?.focus(); };
+  if (ev.key === 'ArrowDown') go(i + 1);
+  else if (ev.key === 'ArrowUp') go(i < 0 ? -1 : i - 1);
+  else if (ev.key === 'Home') go(0);
+  else if (ev.key === 'End') go(-1);
+  else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePops(); $('#btn-file').focus(); }
+  else if (ev.key === 'Tab') closePops();
+  else if ((ev.key === 'Enter' || ev.key === ' ') && document.activeElement?.tagName === 'LABEL') { ev.preventDefault(); document.activeElement.click(); }
 }
 function closePops() {
   let closed = false;
@@ -1321,7 +1338,13 @@ async function init() {
   });
   document.querySelectorAll('.mm-steps [data-step]').forEach((b) => b.addEventListener('click', () => setStep(b.dataset.step)));
   $('#checks').addEventListener('click', () => { const open = $('#checks-pop').hidden; closePops(); togglePop($('#checks'), $('#checks-pop'), open); });
-  $('#btn-file').addEventListener('click', () => { const open = $('#file-menu').hidden; closePops(); togglePop($('#btn-file'), $('#file-menu'), open); });
+  $('#btn-file').addEventListener('click', (e) => {
+    const open = $('#file-menu').hidden;
+    closePops();
+    togglePop($('#btn-file'), $('#file-menu'), open);
+    if (open && e.detail === 0) menuItems()[0]?.focus(); // opened by keyboard: onto its first item
+  });
+  $('#file-menu').addEventListener('keydown', onMenuKey);
   $('#btn-undo').addEventListener('click', undo);
   $('#btn-redo').addEventListener('click', redo);
   $('#btn-share').addEventListener('click', shareLink);

@@ -18,7 +18,7 @@ const focused = (page) => page.evaluate(() => {
 
 test('the wallpaper and floor material selects have accessible names', async () => {
   const page = await F.openApp(browser, URL);
-  await page.locator('#sidebar details.section', { hasText: 'Room box' }).waitFor();
+  await page.getByRole('combobox', { name: 'Wallpaper material' }).waitFor({ timeout: 5000 }).catch(() => {});
   assert.equal(await page.getByRole('combobox', { name: 'Wallpaper material' }).count(), 1);
   assert.equal(await page.getByRole('combobox', { name: 'Floor covering material' }).count(), 1);
   await page.context().close();
@@ -56,8 +56,11 @@ test('File menu: "Open a file…" is reachable by keyboard and Enter opens the f
   await page.locator('#file-menu').waitFor({ state: 'visible' });
   for (let i = 0; i < 6 && !/Open a file/.test(await focused(page)); i++) await page.keyboard.press('ArrowDown');
   assert.match(await focused(page), /Open a file/);
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 3000 }), page.keyboard.press('Enter')]);
-  assert.ok(chooser, 'the file picker opened');
+  // start listening first: Playwright turns file-chooser interception on asynchronously
+  const chooser = page.waitForEvent('filechooser', { timeout: 5000 });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(r)));
+  await page.keyboard.press('Enter');
+  assert.ok(await chooser, 'the file picker opened');
   await page.context().close();
 });
 
@@ -73,6 +76,7 @@ test('File menu: Tab leaves and closes it', async () => {
 
 test('piece theme chips are pressed toggle buttons, and keep focus when picked by keyboard', async () => {
   const page = await F.openApp(browser, URL);
+  await page.click('#rail-pieces'); // the library lives in the piece drawer
   const chips = page.locator('.library .chips');
   await chips.waitFor();
   assert.equal(await chips.locator('[role=tab]').count(), 0, 'no tabs without tab panels');
