@@ -8,9 +8,8 @@
 import { compileKit } from './kit.js';
 import { CATALOG, defaultKit, defaultMaterialFor } from './catalog.js';
 import { ROOM_TYPES, applyRoomType } from './templates.js';
-import { LED_COLORS } from './lighting.js';
 import { ledMapSVG, ledRows } from './ledmap.js';
-import { DEFAULT_MATERIALS, MACHINES, SCALES, TOOL_NAMES, withMaterialDefaults, formatMoney } from './materials.js';
+import { MACHINES, SCALES, formatMoney } from './materials.js';
 import { collisions, moveItem, rotateItem, slideOnWall, snap, itemParams, findFreeSpot, snapFloorMove, snapWallMove } from './plan.js';
 import { planSVG, posOnWall } from './planview.js';
 import { fitCoupon, couponSVG, calibrate, estimateCutMinutes, formatMinutes } from './make.js';
@@ -25,7 +24,7 @@ import { makeZip } from './zip.js';
 import { icon, MIMI, MARK } from './ui/art.js';
 import { checksSummary } from './ui/checks.js';
 // T6: WebGL viewer + SVG fallback
-import { drawStage, rendererToggle, texturePicker, attachPicking, resetZoom, stageProjector, previewItem, onStageDrawn, hoverPiece } from './ui/t6.js';
+import { drawStage, rendererToggle, attachPicking, resetZoom, stageProjector, previewItem, onStageDrawn } from './ui/t6.js';
 import { drawGizmo } from './ui/gizmo.js';
 // T1: piece library (search, difficulty, part counts)
 import { pieceLibrary } from './ui/t1.js';
@@ -35,16 +34,16 @@ import { zipCutFiles, zipFileList } from './export/bundle.js';
 import { kitHandCutFiles } from './export/handcut.js';
 import { kitPrintCutFiles } from './export/printcut.js';
 // T2 shells
-import { shellSection, applyRoomLocks, appendRoofControls, syncShellRoom, shellWiresLights } from './ui/t2.js';
-import { remixCredit, openedSharedText, openSubmitDialog, openBundleDialog } from './ui/t7.js';
+import { syncShellRoom, shellWiresLights } from './ui/t2.js';
+import { openedSharedText, openSubmitDialog, openBundleDialog } from './ui/t7.js';
 import { creatorBundle } from './share/bundle.js';
-// [T5] lighting UI
-import { renderSupplyField, renderCircuitSummary, renderEffectFields, renderMountField, renderShoppingButton, renderCoverField, renderSwitchFields } from './ui/t5.js';
 import { shoppingFile } from './lighting/shopping.js';
 import { h, frag } from './ui/dom.js';
+import { ic } from './ui/icons.js';
+import { createInspector } from './views/inspector.js';
 import { numberField, selectField, checkField, section } from './ui/fields.js';
 import { toast } from './ui/toast.js';
-import { normalizeKit, loadKit, saveKit, newKitId, replaceInPlace } from './app/kitio.js';
+import { normalizeKit, loadKit, saveKit, newKitId } from './app/kitio.js';
 import { createHistory } from './app/history.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -62,11 +61,7 @@ const view = {
 const stats = { compiles: 0 }; // work counters for the perf budgets (test/e2e/perf-*.e2e.cjs)
 
 // ------------------------------------------------------------------ helpers
-const ic = (name) => frag(icon(name));
 
-const matOptions = (filter = () => true) => kit.materials.filter(filter).map((m) => [m.id, m.name]);
-const titleCase = (s) => s[0].toUpperCase() + s.slice(1);
-const cm = (n) => Math.round(n);
 
 
 // Inside a claude.ai artifact, plain <a download> links are blocked, so use the
@@ -176,34 +171,6 @@ function setStageView(name) {
 }
 
 // --------------------------------------------------------------- inspector
-function inspHead(kind, title, meta, { back = false } = {}) {
-  return h('div', { class: 'insp-head' },
-    h('span', { class: 'insp-kind' }, kind),
-    h('h2', { class: 'insp-title' }, title),
-    meta ? h('span', { class: 'insp-meta' }, meta) : null,
-    back ? h('button', { type: 'button', class: 'mm-btn mm-btn--sm mm-btn--quiet', 'data-action': 'back', onclick: () => select(null) }, 'Done') : null);
-}
-const insSec = (title, ...body) => h('section', { class: 'insp-sec' }, title ? h('h3', {}, title) : null, ...body);
-function notice(tone, word, text) {
-  return h('div', { class: `mm-notice mm-notice--${tone} insp-notice`, role: tone === 'danger' ? 'alert' : null },
-    ic(tone === 'success' ? 'check' : tone === 'info' ? 'info' : 'alert'), h('div', {}, h('b', {}, word), ' ', text));
-}
-
-// a row of the pieces list points at its piece in 3D, under the pointer or
-// focused (the pointer wins); rows go away when the inspector re-renders
-// without firing pointerleave or blur, so a re-render clears both
-const listPoint = { over: null, focus: null };
-function pointAt(key, index) {
-  listPoint[key] = index;
-  hoverPiece(listPoint.over ?? listPoint.focus);
-  markPlanPoint();
-}
-/** The same on the floor plan: the row's piece gets the plan's hover look. */
-function markPlanPoint() {
-  const i = listPoint.over ?? listPoint.focus;
-  for (const g of document.querySelectorAll('.plan-canvas .plan-item')) g.classList.toggle('over', Number(g.dataset.index) === i);
-}
-
 function select(sel) {
   view.sel = sel;
   renderInspector();
@@ -213,280 +180,10 @@ function select(sel) {
   else if (view.tab === 'preview') drawScene();
 }
 
-/** keepScroll: a refresh mid-drag stays where the person has scrolled to. */
-function renderInspector({ keepScroll = false } = {}) {
-  const sb = $('#sidebar');
-  if (view.step === 'make' || view.step === 'build') { sb.replaceChildren(); return; }
-  const scroll = sb.scrollTop;
-  if (listPoint.over != null || listPoint.focus != null) { listPoint.over = listPoint.focus = null; hoverPiece(null); markPlanPoint(); } // its rows are about to go
-  const e = selectedEntity();
-  let content;
-  if (view.step === 'light') content = e?.kind === 'led' ? ledInspector(e) : lightingInspector();
-  else if (e?.kind === 'item') content = itemInspector(e);
-  else if (e?.kind === 'opening') content = openingInspector(e);
-  else if (e?.kind === 'led') content = ledInspector(e);
-  else content = roomInspector();
-  sb.replaceChildren(...content.filter(Boolean));
-  sb.scrollTop = e && !keepScroll ? 0 : scroll;
-}
-
-const OPENING_KINDS = [['window', 'Window'], ['arch', 'Arched window'], ['round', 'Round window'], ['door', 'Door'], ['archdoor', 'Arched door']];
-const WALL_OPTIONS = [['back', 'Back wall'], ['left', 'Left wall'], ['right', 'Right wall']];
-const isDoor = (o) => o.kind === 'door' || o.kind === 'archdoor';
-
-function roomInspector() {
-  const r = kit.room;
-  const clashes = new Set(collisions(kit).flat());
-  const items = kit.items.map((item, i) => {
-    const def = CATALOG[item.type];
-    const mat = kit.materials.find((m) => m.id === item.material);
-    return h('button', { type: 'button', class: `insp-row${clashes.has(i) ? ' clash' : ''}`, 'data-select-item': i, onclick: () => select({ kind: 'item', index: i }),
-      // point at the piece in the 3D view while the row is under the pointer or focused
-      onpointerenter: () => pointAt('over', i), onpointerleave: () => pointAt('over', null), onfocus: () => pointAt('focus', i), onblur: () => pointAt('focus', null) },
-      h('span', { class: 'sw', style: `background:${mat?.color || '#ccc'}` }),
-      h('span', { class: 'grow' }, def?.label || item.type),
-      clashes.has(i) ? h('span', { class: 'mm-chip mm-chip--danger' }, 'Overlaps') : h('span', { class: 'k2' }, def?.group || ''));
-  });
-  const openings = kit.openings.map((o, i) => h('button', { type: 'button', class: 'insp-row', 'data-select-opening': i, onclick: () => select({ kind: 'opening', index: i }) },
-    ic(isDoor(o) ? 'joint' : 'window'),
-    h('span', { class: 'grow' }, OPENING_KINDS.find((k) => k[0] === o.kind)?.[1] || o.kind),
-    h('span', { class: 'k2' }, `${o.wall} wall`)));
-  return [
-    inspHead('Room', 'The room', `${cm(r.width)} × ${cm(r.depth)} × ${cm(r.height)} cm · 1:${kit.scale}`),
-    remixCredit(kit, { h }), // T7 remix credit
-    roomSection(),
-    shellSection(kit, { h, section, numberField, selectField, checkField, changed, restructured }), // T2 shells
-    // the change goes into the kit object itself, so the inspector's sections
-    // (which hold on to it) keep editing the kit that is on screen
-    texturePicker({ section, selectField, getKit: () => kit, setKit: (next) => { replaceInPlace(kit, next); update(); } }), // T6 textures
-    section('Furniture & decor', [
-      items.length ? h('div', { class: 'insp-list' }, items) : h('p', { class: 'hint' }, 'No pieces yet.'),
-      h('div', { class: 'add-row' }, h('button', { type: 'button', class: 'mm-btn mm-btn--sm', onclick: openDrawer }, ic('plus'), 'Add a piece')),
-    ], { count: kit.items.length }),
-    section('Windows & doors', [
-      openings.length ? h('div', { class: 'insp-list' }, openings) : h('p', { class: 'hint' }, 'No windows or doors yet.'),
-      h('div', { class: 'add-row' },
-        h('button', { type: 'button', class: 'mm-btn mm-btn--sm', onclick: () => addOpening('window') }, ic('plus'), 'Window'),
-        h('button', { type: 'button', class: 'mm-btn mm-btn--sm', onclick: () => addOpening('door') }, ic('plus'), 'Door')),
-    ], { count: kit.openings.length, open: false }),
-  ];
-}
-
-function roomSection() {
-  const r = kit.room;
-  const el = section('Room box', [
-    h('div', { class: 'grid3' },
-      numberField('Width', r.width, (v) => { r.width = v; changed(); }, { min: 20, unit: 'cm' }),
-      numberField('Depth', r.depth, (v) => { r.depth = v; changed(); }, { min: 20, unit: 'cm' }),
-      numberField('Height', r.height, (v) => { r.height = v; changed(); }, { min: 20, unit: 'cm' }),
-    ),
-    selectField('Structure board', r.material, matOptions((m) => m.kind !== 'fabric'), (v) => { r.material = v; changed(); }),
-    checkField('Ceiling', r.ceiling, (v) => { r.ceiling = v; changed(); }),
-    h('div', { class: 'grid2' },
-      checkField('Wallpaper', r.wallpaper.enabled, (v) => { r.wallpaper.enabled = v; changed(); }),
-      selectField('', r.wallpaper.material, matOptions((m) => m.kind === 'card'), (v) => { r.wallpaper.material = v; changed(); }, { ariaLabel: 'Wallpaper material' }),
-      checkField('Floor covering', r.floor.enabled, (v) => { r.floor.enabled = v; changed(); }),
-      selectField('', r.floor.material, matOptions((m) => m.kind !== 'board' || m.thickness <= 1), (v) => { r.floor.material = v; changed(); }, { ariaLabel: 'Floor covering material' }),
-    ),
-    selectField('Window and door trim', r.trimMaterial, matOptions((m) => m.kind !== 'fabric'), (v) => { r.trimMaterial = v; changed(); }),
-    h('p', { class: 'hint' }, 'Real-world sizes; the scale shrinks them to the model.'),
-  ]);
-  applyRoomLocks(kit, el, h); // T2 shells: the shell owns the room size (and overlays for whole-scene shells)
-  appendRoofControls(kit, el, { h, numberField, checkField, changed, restructured }); // T2 roofs
-  return el;
-}
-
-function materialHint(id) {
-  const m = kit.materials.find((x) => x.id === id);
-  return m ? `${TOOL_NAMES[m.tool] || m.tool} · ${m.thickness} mm` : '';
-}
-
-function itemInspector(e) {
-  const { obj: item, def, index: i } = e;
-  const at = view.dragging?.item === item ? { ...item, ...view.dragging.changes } : item; // where a 3D handle drag has it right now
-  if (!def) return [inspHead('Piece', `Unknown piece (${item.type})`, '', { back: true })];
-  item.params ||= {};
-  const [w, d, hgt] = itemSize(item.type, itemParams(item));
-  const clash = collisions(kit).some((pair) => pair.includes(i));
-  const nums = def.params.filter((p) => p.type !== 'select');
-  const params = def.params.map((p) => {
-    const val = item.params[p.key] ?? def.defaults[p.key];
-    if (p.type === 'select') return selectField(p.label, val, p.options.map((o) => [o, titleCase(o)]), (v) => { item.params[p.key] = v; changed(); });
-    return numberField(p.label, val, (v) => { item.params[p.key] = v; changed(); }, { min: p.min, max: p.max, step: p.step, unit: p.unit });
-  });
-  const placement = def.placement === 'wall'
-    ? [selectField('Wall', item.wall || 'back', WALL_OPTIONS, (v) => { item.wall = v; changed(); }),
-      numberField('Along wall', at.pos ?? 0, (v) => { item.pos = v; changed(); }, { min: 0, unit: 'cm' }),
-      numberField('Centre height', at.elev ?? 0, (v) => { item.elev = v; changed(); }, { min: 0, unit: 'cm' })]
-    : [numberField('From left', at.x ?? 0, (v) => { item.x = v; changed(); }, { min: 0, unit: 'cm' }),
-      numberField('From back', at.y ?? 0, (v) => { item.y = v; changed(); }, { min: 0, unit: 'cm' }),
-      selectField('Turn', at.rot || 0, [[0, '0°'], [90, '90°'], [180, '180°'], [270, '270°']], (v) => { item.rot = Number(v); changed(); })];
-  const matFilter = def.mat === 'fabric' ? () => true : (m) => m.kind !== 'fabric';
-  return [
-    inspHead('Piece', def.label, `${cm(w)} × ${cm(d)} × ${cm(hgt)} cm · ${def.group}`, { back: true }),
-    clash ? notice('danger', 'Overlaps another piece.', 'Move one of them on the floor plan.') : null,
-    insSec('Size and shape', h('div', { class: nums.length >= 3 ? 'grid3' : 'grid2' }, params)),
-    insSec('Material',
-      h('label', { class: 'field' }, h('select', { 'aria-label': 'Material', onchange: (ev) => { item.material = ev.target.value; restructured(); } },
-        matOptions(matFilter).map(([v, t]) => h('option', { value: v, selected: v === item.material }, t)))),
-      h('p', { class: 'hint' }, materialHint(item.material))),
-    section('Position', [h('div', { class: 'grid3' }, placement), h('p', { class: 'hint' }, 'Or drag it on the floor plan.')], { open: false }),
-    h('div', { class: 'insp-actions' },
-      h('button', { type: 'button', class: 'mm-btn mm-btn--sm', onclick: () => planAction('duplicate') }, 'Duplicate'),
-      def.placement === 'floor' ? h('button', { type: 'button', class: 'mm-btn mm-btn--sm', onclick: () => planAction('rotate') }, 'Rotate') : null,
-      h('span', { class: 'grow' }),
-      h('button', { type: 'button', class: 'mm-btn mm-btn--sm mm-btn--danger', onclick: () => planAction('delete') }, 'Remove')),
-  ];
-}
-
-function openingInspector(e) {
-  const o = e.obj;
-  const label = OPENING_KINDS.find((k) => k[0] === o.kind)?.[1] || 'Opening';
-  return [
-    inspHead(isDoor(o) ? 'Door' : 'Window', label, `${o.wall} wall · ${cm(o.width)} × ${cm(o.height)} cm`, { back: true }),
-    insSec('Size and shape',
-      h('div', { class: 'grid2' },
-        selectField('Type', o.kind, OPENING_KINDS, (v) => { o.kind = v; restructured(); }),
-        isDoor(o) ? h('span') : numberField('Sill height', o.sill, (v) => { o.sill = v; changed(); }, { min: 0, unit: 'cm' }),
-        numberField('Width', o.width, (v) => { o.width = v; changed(); }, { min: 5, unit: 'cm' }),
-        numberField('Height', o.height, (v) => { o.height = v; changed(); }, { min: 5, unit: 'cm' })),
-      checkField('Add a trim frame', o.trim, (v) => { o.trim = v; changed(); })),
-    insSec('Where',
-      h('div', { class: 'grid2' },
-        selectField('Wall', o.wall, WALL_OPTIONS, (v) => { o.wall = v; restructured(); }),
-        numberField(o.wall === 'back' ? 'From left' : 'From front', o.pos, (v) => { o.pos = v; changed(); }, { min: 0, unit: 'cm' })),
-      h('p', { class: 'hint' }, 'Measured to the centre. Or slide it along its wall on the floor plan.')),
-    h('div', { class: 'insp-actions' }, h('span', { class: 'grow' }),
-      h('button', { type: 'button', class: 'mm-btn mm-btn--sm mm-btn--danger', onclick: () => planAction('delete') }, 'Remove')),
-  ];
-}
-
-function ledInspector(e) {
-  const led = e.obj;
-  const place = led.mount === 'wall'
-    ? [selectField('Wall', led.wall || 'back', WALL_OPTIONS, (v) => { led.wall = v; changed(); }),
-      numberField('Along wall', led.pos ?? 0, (v) => { led.pos = v; changed(); }, { min: 0, unit: 'cm' }),
-      numberField('Height', led.elev ?? 0, (v) => { led.elev = v; changed(); }, { min: 0, unit: 'cm' })]
-    : [numberField('From left', led.x ?? 0, (v) => { led.x = v; changed(); }, { min: 0, unit: 'cm' }),
-      numberField('From back', led.y ?? 0, (v) => { led.y = v; changed(); }, { min: 0, unit: 'cm' })];
-  const colour = LED_COLORS[led.color] || LED_COLORS.warm;
-  return [
-    inspHead('Light', `L${e.index + 1}${led.name ? ` · ${led.name}` : ''}`, `${led.mount} · ${colour.name}`, { back: true }),
-    insSec('Light',
-      h('label', { class: 'field' }, 'Name', h('input', { value: led.name || '', oninput: (ev) => { led.name = ev.target.value; changed(); } })),
-      h('div', { class: 'grid2' },
-        selectField('Mounted on', led.mount, [['wall', 'Wall'], ['ceiling', 'Ceiling'], ['floor', 'Floor or a lamp']], (v) => { led.mount = v; restructured(); }),
-        selectField('Colour', led.color || 'warm', Object.entries(LED_COLORS).map(([k, c]) => [k, c.name]), (v) => { led.color = v; restructured(); })),
-      renderEffectFields(led, { selectField, numberField, changed, restructured })), // [T5] effect picker
-    insSec('Where', h('div', { class: led.mount === 'wall' ? 'grid3' : 'grid2' }, place)),
-    h('div', { class: 'insp-actions' }, h('span', { class: 'grow' }),
-      h('button', { type: 'button', class: 'mm-btn mm-btn--sm mm-btn--danger', onclick: () => planAction('delete') }, 'Remove')),
-  ];
-}
-
-function addLed(mount, { selectIt = true } = {}) {
-  const L = kit.lighting;
-  L.enabled = true;
-  const led = { name: '', mount, color: 'warm' };
-  if (mount === 'wall') Object.assign(led, { wall: 'back', pos: Math.round(kit.room.width / 2), elev: 180 });
-  else Object.assign(led, { x: Math.round(kit.room.width / 2), y: Math.round(kit.room.depth / 2) });
-  if (mount === 'ceiling' && !kit.room.ceiling) { kit.room.ceiling = true; toast('Turned on the ceiling for the ceiling light.'); }
-  L.leds.push(led);
-  if (selectIt) view.sel = { kind: 'led', index: L.leds.length - 1 };
-  restructured();
-}
-
-function lightingInspector() {
-  const L = kit.lighting;
-  // >>> T2 shells: a shell that places its own LEDs (#16) lists them instead of the room's
-  if (shellWiresLights(kit)) {
-    const shellLeds = (compiled?.lighting?.leds || []).filter((l) => l.inside);
-    const powerFields = lightingInspectorPower(L);
-    const on = L.enabled && compiled?.lighting?.enabled;
-    return [
-      inspHead('Lighting', 'Circuit', `${shellLeds.length} light${shellLeds.length === 1 ? '' : 's'}`),
-      on ? renderCircuitSummary(compiled.lighting.circuit) : !L.enabled ? lightsOffNotice('to wire the shell\'s LEDs') : null,
-      section('Lights', [
-        h('p', { class: 'hint', 'data-shell-lights': '' }, 'The shell places these LEDs itself (behind an alley\'s lit windows, under shelves, floors and roofs). Change the shell in its panel to move them.'),
-        h('div', { class: 'insp-list' }, shellLeds.map((led) => h('div', { class: 'insp-row' },
-          h('span', { class: 'led-dot', style: `background:${LED_COLORS[led.color]?.hex || LED_COLORS.warm.hex}` }),
-          h('span', { class: 'grow' }, `${led.label}${led.name ? ` · ${led.name}` : ''}`),
-          h('span', { class: 'k2' }, led.where)))),
-      ], { count: shellLeds.length }),
-      section('Power', powerFields, { open: false }),
-    ];
-  }
-  // <<< T2 shells
-  if (!L.leds.length) {
-    return [
-      inspHead('Lighting', 'Lights', ''),
-      h('div', { class: 'mm-empty' }, frag(MIMI.sleep),
-        h('h3', {}, 'No lights yet'),
-        h('p', {}, 'Add a light and Mimi will plan the wiring, the battery and the lead lengths.'),
-        h('button', { type: 'button', class: 'mm-btn mm-btn--primary', onclick: () => addLed('wall', { selectIt: false }) }, ic('plus'), 'Add a wall light')),
-    ];
-  }
-  const rows = L.leds.map((led, i) => h('button', { type: 'button', class: 'insp-row', 'data-select-led': i, onclick: () => select({ kind: 'led', index: i }) },
-    h('span', { class: 'led-dot', style: `background:${LED_COLORS[led.color]?.hex || LED_COLORS.warm.hex}` }),
-    h('span', { class: 'grow' }, `L${i + 1}${led.name ? ` · ${led.name}` : ''}`),
-    h('span', { class: 'k2' }, led.mount)));
-  const on = L.enabled && compiled?.lighting?.enabled;
-  return [
-    inspHead('Lighting', 'Circuit', `${L.leds.length} light${L.leds.length === 1 ? '' : 's'}`),
-    on ? renderCircuitSummary(compiled.lighting.circuit) : !L.enabled ? lightsOffNotice('to cut the wire holes') : null, // [T5] circuit summary
-    section('Lights', [
-      h('div', { class: 'insp-list' }, rows),
-      h('div', { class: 'add-row' },
-        h('button', { type: 'button', class: 'mm-btn mm-btn--sm', onclick: () => addLed('wall') }, ic('plus'), 'Wall'),
-        h('button', { type: 'button', class: 'mm-btn mm-btn--sm', onclick: () => addLed('ceiling') }, ic('plus'), 'Ceiling'),
-        h('button', { type: 'button', class: 'mm-btn mm-btn--sm', onclick: () => addLed('floor') }, ic('plus'), 'Floor')),
-    ], { count: L.leds.length }),
-    section('Power', lightingInspectorPower(L), { open: false }),
-  ];
-}
-
-/** "Lights are off" with a button that turns them on (the Power section starts closed). */
-function lightsOffNotice(why) {
-  const n = notice('info', 'Lights are off.', `Turn them on ${why}.`);
-  n.querySelector('div').append(' ', h('button', { type: 'button', class: 'mm-btn mm-btn--sm', 'data-action': 'lights-on', onclick: turnLightsOn }, 'Turn lights on'));
-  return n;
-}
-function turnLightsOn() { kit.lighting.enabled = true; restructured(); }
-
-/** Which wall the power box is on; a shell that wires its own LEDs keeps it on its back wall. */
-function powerWallField(L) {
-  const field = selectField('Power box', L.power.wall, WALL_OPTIONS, (v) => { L.power.wall = v; changed(); });
-  if (shellWiresLights(kit)) {
-    const sel = field.querySelector('select');
-    sel.disabled = true;
-    sel.title = 'The shell wires its LEDs through its back wall, so the power box stays there.';
-  }
-  return field;
-}
-
-function lightingInspectorPower(L) {
-  return [
-    checkField('Lights on (cut the wire holes)', L.enabled, (v) => { L.enabled = v; restructured(); }),
-    h('div', { class: 'grid2' },
-      renderSupplyField(L.power, changed), // [T5] supply picker
-      numberField('Wire hole', L.holeDiameter, (v) => { L.holeDiameter = Math.max(1, v); changed(); }, { min: 1, max: 8, step: 0.5, unit: 'mm' })),
-    renderMountField(L.power, restructured), // [T5] mount picker (restructured: the base adds switch fields)
-    renderSwitchFields(L.power, changed), // [T5] hidden base switch
-    renderCoverField(L, { checkField, restructured, toast, range: () => compiled?.lighting?.coverRange }), // read on change: the supply may have changed since // [T5] cable cover
-    renderShoppingButton(() => { const f = shoppingFile(compiled.lighting); if (f) download(f.name, f.data, f.type); }), // [T5] shopping list
-    // a hidden base sits on the floor, so its height does nothing there
-    h('div', { class: L.power.mount === 'base' ? 'grid2' : 'grid3' },
-      powerWallField(L),
-      numberField('Along wall', L.power.pos, (v) => { L.power.pos = v; changed(); }, { min: 0, unit: 'cm' }),
-      L.power.mount === 'base' ? null : numberField('Height', L.power.elev, (v) => { L.power.elev = v; changed(); }, { min: 0, unit: 'cm' })),
-  ];
-}
-
-/** Keep the circuit card live while fields in the Light inspector change. */
-function refreshCircuit() {
-  const card = document.querySelector('#sidebar .t5-circuit');
-  if (card && compiled.lighting?.enabled) card.replaceWith(renderCircuitSummary(compiled.lighting.circuit)); // [T5]
-}
+const { renderInspector, refreshCircuit, markPlanPoint, turnLightsOn } = createInspector({
+  getKit: () => kit, getCompiled: () => compiled, view, update, changed, restructured,
+  select, selectedEntity, planAction, openDrawer, addOpening, download,
+});
 
 // ------------------------------------------------------------ piece drawer
 const thumbCache = new Map();
