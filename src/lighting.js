@@ -13,13 +13,13 @@
 // y up, origin at the back wall's bottom-left corner). The map is drawn
 // mirrored (seen from behind), which is the side you work on when wiring.
 
-import { ellipsePoly, pointInPolygon, bbox } from './geometry.js';
-import { planCircuit, supplyFor } from './lighting/circuit.js';
+import { ellipsePoly, pointInPolygon, bbox, distToPolys } from './geometry.js';
+import { planCircuit, supplyFor, SUPPLIES } from './lighting/circuit.js';
 import { EFFECTS, effectOf, effectLoad, effectWarnings, effectValue, cleanEffectFields } from './lighting/effects.js';
 import { planCutouts } from './lighting/cutouts.js';
 import { planCover, coverRange } from './lighting/cover.js';
 import { wiredLights, planShellLed } from './lighting/shell.js';
-import { baseLayout } from './lighting/base.js';
+import { baseLayout, SWITCHES, SWITCH_FACES } from './lighting/base.js';
 import { effectHoles, planMotion } from './lighting/motion.js';
 
 export const LED_COLORS = {
@@ -99,18 +99,109 @@ export function routeWire(a, b, dims, obstacles = []) {
   return { points: clear || routes[0], crossesOpening: !clear };
 }
 
+// Values a kit's lighting may hold. A kit from a link, a file or the gallery
+// skips the inspector, and these end up in the plan's markup and the maps.
+const LIGHT_WALLS = ['back', 'left', 'right'];
+const LED_MOUNTS = ['wall', 'ceiling', 'floor'];
+const POWER_MOUNTS = ['outside', 'flush', 'base']; // MOUNT_OPTIONS in ui/t5.js
+/** Most lights a kit keeps: more is no room anyone builds, and each one is routed. */
+export const MAX_LEDS = 200;
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const oneOf = (list) => list.join(', ');
+
+/**
+ * The one cleaning pass for kit.lighting: values that are present and wrong
+ * are replaced (or removed, so their default applies), missing ones are left
+ * alone. Returns the cleaned copy and a `field: what's wrong` list.
+ */
+export function cleanLighting(L, at = '') {
+  const problems = [];
+  const bad = (path, msg) => problems.push(`${[at, path].filter(Boolean).join('.')} ${msg}`);
+  if (!isObj(L)) {
+    if (L != null) bad(at ? '' : 'lighting', 'must be an object');
+    return { lighting: {}, problems };
+  }
+  const out = { ...L };
+  if ('enabled' in out && typeof out.enabled !== 'boolean') { bad('enabled', 'must be true or false'); out.enabled = !!out.enabled; }
+  if ('holeDiameter' in out && !(isNum(out.holeDiameter) && out.holeDiameter >= 1 && out.holeDiameter <= 8)) {
+    bad('holeDiameter', 'must be a number of mm from 1 to 8');
+    out.holeDiameter = isNum(out.holeDiameter) ? Math.min(8, Math.max(1, out.holeDiameter)) : 3;
+  }
+  if ('power' in out) {
+    if (!isObj(out.power)) { bad('power', 'must be an object'); delete out.power; } else {
+      const p = out.power = { ...out.power };
+      const pick = (key, list, fallback) => {
+        if (!(key in p) || list.includes(p[key])) return;
+        bad(`power.${key}`, `must be one of ${oneOf(list)}`);
+        if (fallback === undefined) delete p[key]; else p[key] = fallback;
+      };
+      pick('wall', LIGHT_WALLS, 'back');
+      pick('kind', Object.keys(POWER_KINDS), 'battery');
+      pick('supply', Object.keys(SUPPLIES));
+      pick('mount', POWER_MOUNTS);
+      pick('switch', Object.keys(SWITCHES));
+      pick('switchAt', SWITCH_FACES);
+      for (const key of ['pos', 'elev']) if (key in p && !isNum(p[key])) { bad(`power.${key}`, 'must be a number of cm'); p[key] = 20; }
+    }
+  }
+  if ('leds' in out) {
+    if (!Array.isArray(out.leds)) { bad('leds', 'must be a list'); out.leds = []; } else {
+      if (out.leds.length > MAX_LEDS) bad('leds', `has ${out.leds.length} lights; only the first ${MAX_LEDS} are kept`);
+      out.leds = out.leds.slice(0, MAX_LEDS).map((l, i) => {
+        if (isObj(l)) return cleanLed(l, (path, msg) => bad(`leds[${i}].${path}`, msg));
+        bad(`leds[${i}]`, 'must be an object');
+        return null;
+      }).filter(Boolean);
+    }
+  }
+  if ('cover' in out) {
+    if (!isObj(out.cover)) { bad('cover', 'must be an object'); delete out.cover; } else {
+      const c = out.cover = { ...out.cover };
+      if ('enabled' in c && typeof c.enabled !== 'boolean') { bad('cover.enabled', 'must be true or false'); c.enabled = !!c.enabled; }
+      for (const key of ['frameMaterial', 'panelMaterial']) if (key in c && typeof c[key] !== 'string') { bad(`cover.${key}`, 'must be a material id'); delete c[key]; }
+      const pair = (v) => Array.isArray(v) && v.length === 2 && v.every(isNum);
+      if ('moved' in c && !(isObj(c.moved) && pair(c.moved.from) && pair(c.moved.to))) { bad('cover.moved', 'must be { from: [pos, elev], to: [pos, elev] }'); delete c.moved; }
+    }
+  }
+  return { lighting: out, problems };
+}
+
+function cleanLed(led, bad) {
+  const out = { ...led };
+  const pick = (key, list, fallback) => {
+    if (!(key in out) || list.includes(out[key])) return;
+    bad(key, `must be one of ${oneOf(list)}`);
+    if (fallback === undefined) delete out[key]; else out[key] = fallback;
+  };
+  pick('mount', LED_MOUNTS, 'wall');
+  pick('wall', LIGHT_WALLS, 'back');
+  pick('color', Object.keys(LED_COLORS), 'warm');
+  pick('effect', Object.keys(EFFECTS));
+  if ('name' in out && typeof out.name !== 'string') { bad('name', 'must be text'); out.name = ''; }
+  for (const key of ['pos', 'elev', 'x', 'y']) if (key in out && !isNum(out[key])) { bad(key, 'must be a number of cm'); delete out[key]; }
+  // numbers from a link or a file skip the inspector: hold them to its ranges
+  return cleanEffectFields(out);
+}
+
+/** What is wrong with a kit's lighting, as `field: what's wrong` messages ([] when it's fine). */
+export function lightingProblems(L) {
+  return cleanLighting(L).problems;
+}
+
 /**
  * kit.lighting as loaded from storage, a file, a link or an undo step: fills
  * the defaults and keeps everything else it holds (the cable cover, and
  * whatever is added later) instead of rebuilding it from a fixed list.
+ * Values that aren't one the app could have stored are cleaned (cleanLighting).
  */
 export function normalizeLighting(L = {}) {
+  const { lighting: c } = cleanLighting(L ?? {});
   return {
-    ...L,
-    enabled: !!L.enabled, holeDiameter: L.holeDiameter || 3,
-    power: { wall: 'back', pos: 20, elev: 20, kind: 'battery', ...(L.power || {}) },
-    // numbers from a link or a file skip the inspector: hold them to its ranges
-    leds: Array.isArray(L.leds) ? L.leds.filter((l) => l && typeof l === 'object').map(cleanEffectFields) : [],
+    ...c,
+    enabled: !!c.enabled, holeDiameter: c.holeDiameter || 3,
+    power: { wall: 'back', pos: 20, elev: 20, kind: 'battery', ...(c.power || {}) },
+    leds: Array.isArray(c.leds) ? c.leds : [],
   };
 }
 
@@ -139,6 +230,9 @@ export function planLighting(lighting, ctx) {
     obstacles.push({ x0: b.x0 - 0.5, y0: b.y0 - 0.5, x1: b.x1 + 0.5, y1: b.y1 + 0.5, window: true });
   }
   const inOpening = (face, u, v) => ctx.openings.some((o) => o.wall === face && pointInPolygon([u, v], o.poly));
+  // a hole of radius r at (u, v) with less than 1 mm of board between it and an opening
+  const holeNearOpening = (face, u, v) => ctx.openings.some((o) => o.wall === face && distToPolys([u, v], [o.poly]) < r + 1);
+  const cm = (mm) => `${Math.ceil((mm / s) * 10) / 10} cm`; // model mm back to the kit's centimetres
 
   // power box (outside a wall)
   const pw = lighting.power || {};
@@ -161,6 +255,14 @@ export function planLighting(lighting, ctx) {
   if (!base && pWall === 'back' && obstacles.some((o) => o.window && power.p[0] > o.x0 - 15 && power.p[0] < o.x1 + 15 && power.p[1] > o.y0 - 10 && power.p[1] < o.y1 + 10)) {
     warnings.push('The power box sits over a window in the back wall — move it lower or to one side.');
   }
+  // the room's own windows and doors, on whichever wall the box is on (same reach as above)
+  if (!base && ctx.openings.some((o) => {
+    if (o.wall !== pWall) return false;
+    const b = bbox([o.poly]);
+    return pu > b.x0 - 15 && pu < b.x1 + 15 && pv > b.y0 - 10 && pv < b.y1 + 10;
+  })) {
+    warnings.push(`The power box sits over a window or door in the ${pWall} wall — move it lower or to one side.`);
+  }
 
   (lighting.leds || []).forEach((led, i) => {
     const label = `L${i + 1}`;
@@ -171,7 +273,12 @@ export function planLighting(lighting, ctx) {
       if (face === 'top' && !ctx.ceiling) { warnings.push(`${title} is a ceiling light, but the room has no ceiling — turn the ceiling on or move it to a wall.`); return; }
       u = t + (led.x ?? 0) * s;
       v = D - t - (led.y ?? 0) * s;
-      if (led.x < 0 || led.y < 0 || (led.x ?? 0) * s > Wi - 1 || (led.y ?? 0) * s > Di - 1) warnings.push(`${title} is outside the room.`);
+      const x = (led.x ?? 0) * s, y = (led.y ?? 0) * s;
+      if (led.x < 0 || led.y < 0 || x > Wi - 1 || y > Di - 1) warnings.push(`${title} is outside the room.`);
+      // its hole needs 1 mm of board left before the wall joint (or the open front edge)
+      else if (x < r + 1 || y < r + 1 || x > Wi - r - 1 || y > Di - r - 1) {
+        warnings.push(`${title}'s hole is on the wall joint or the front edge — move it at least ${cm(r + 1)} in from the edges.`);
+      }
     } else {
       face = wallInfo[led.wall] ? led.wall : 'back';
       const wi = wallInfo[face];
@@ -179,6 +286,7 @@ export function planLighting(lighting, ctx) {
       v = t + (led.elev ?? 0) * s;
       if (u < wi.u0 + r + 1 || u > wi.u0 + wi.len - r - 1 || v < t + r + 1 || v > t + Hi - r - 1) warnings.push(`${title} is off the ${face} wall.`);
       if (inOpening(face, u, v)) warnings.push(`${title} sits inside a window or door opening.`);
+      else if (holeNearOpening(face, u, v)) warnings.push(`${title}'s hole runs into a window or door — move it at least ${cm(r + 1)} clear of the opening.`);
     }
     const place = face === 'top' || face === 'bottom'
       ? { face, mount: led.mount, start: u - t, span: Wi }
@@ -201,6 +309,13 @@ export function planLighting(lighting, ctx) {
       size: EFFECTS[fx]?.limits?.sizeMm ? effectValue(led, 'sizeMm', fx) : Number.isFinite(led.sizeMm) ? Math.min(200, Math.max(20, led.sizeMm)) : 50,
     });
   });
+  // two holes in the same panel need 1 mm of board between them
+  for (let i = 0; i < leds.length; i++) for (let j = i + 1; j < leds.length; j++) {
+    const a = leds[i], b = leds[j];
+    if (a.face === b.face && Math.hypot(a.u - b.u, a.v - b.v) < 2 * r + 1) {
+      warnings.push(`${a.label} and ${b.label} are too close: their holes overlap — move them at least ${cm(2 * r + 1)} apart.`);
+    }
+  }
   // LEDs the shell places itself: its own holes, wired from there (#16)
   for (const light of wiredLights(ctx.shellLights)) {
     const led = planShellLed(light, leds.length, { power, t: t + (base ? base.inRun : 0), route: (a, b) => routeWire(a, b, ctx, obstacles) });

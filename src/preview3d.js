@@ -12,28 +12,55 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const normalize = (a) => { const l = Math.hypot(...a); return a.map((v) => v / l); };
 
+// Work done ordering faces (pairs looked at, segment tests, point-in-polygon
+// edge visits, heap steps), so tests can hold it to a budget without timing.
+export const sceneWork = { steps: 0 };
+let steps = 0;
+
+// a point or segment further than this outside a box can't touch what's in it
+const SLACK = 1e-6;
+const outside = (x, y, bb) => x < bb[0] - SLACK || x > bb[2] + SLACK || y < bb[1] - SLACK || y > bb[3] + SLACK;
+
 function pointInPoly([x, y], poly) {
   let inside = false;
+  steps += poly.length;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [xi, yi] = poly[i], [xj, yj] = poly[j];
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
   }
   return inside;
 }
+/** pointInPoly, skipping the edge walk when the point is clear of the outline's box (it can't be inside). */
+const inBox = (p, poly, bb) => !outside(p[0], p[1], bb) && pointInPoly(p, poly);
 function segmentsCross(a, b, c, d) {
+  steps++;
   const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
   const d1 = o(c, d, a), d2 = o(c, d, b), d3 = o(a, b, c), d4 = o(a, b, d);
   const e = 1e-9;
   return ((d1 > e && d2 < -e) || (d1 < -e && d2 > e)) && ((d3 > e && d4 < -e) || (d3 < -e && d4 > e));
 }
-/** Do two screen-space outlines overlap (more than just touching)? */
-function outlinesOverlap(A, B) {
+const centroid = (P) => P.reduce((s, p) => [s[0] + p[0] / P.length, s[1] + p[1] / P.length], [0, 0]);
+/**
+ * Do two faces' screen outlines overlap (more than just touching)? Edges of A
+ * that lie clear of B's box can't cross B, and points clear of a box can't be
+ * inside it, so those tests are skipped: the answer is the same.
+ */
+function outlinesOverlap(FA, FB) {
+  const A = FA.outline, B = FB.outline, bA = FA.bb, bB = FB.bb;
   for (let i = 0; i < A.length; i++) {
     const a = A[i], b = A[(i + 1) % A.length];
-    for (let j = 0; j < B.length; j++) if (segmentsCross(a, b, B[j], B[(j + 1) % B.length])) return true;
+    const x0 = Math.min(a[0], b[0]) - SLACK, x1 = Math.max(a[0], b[0]) + SLACK;
+    const y0 = Math.min(a[1], b[1]) - SLACK, y1 = Math.max(a[1], b[1]) + SLACK;
+    if (x1 < bB[0] || x0 > bB[2] || y1 < bB[1] || y0 > bB[3]) continue;
+    for (let j = 0; j < B.length; j++) {
+      const c = B[j], d = B[(j + 1) % B.length];
+      if ((c[0] < x0 && d[0] < x0) || (c[0] > x1 && d[0] > x1) || (c[1] < y0 && d[1] < y0) || (c[1] > y1 && d[1] > y1)) continue; // the edges' boxes are apart
+      if (segmentsCross(a, b, c, d)) return true;
+    }
   }
-  const centroid = (P) => P.reduce((s, p) => [s[0] + p[0] / P.length, s[1] + p[1] / P.length], [0, 0]);
-  return pointInPoly(centroid(A), B) || pointInPoly(centroid(B), A) || A.some((p) => pointInPoly(p, B)) || B.some((p) => pointInPoly(p, A));
+  if (!FA.centre) FA.centre = centroid(A);
+  if (!FB.centre) FB.centre = centroid(B);
+  return inBox(FA.centre, B, bB) || inBox(FB.centre, A, bA) || A.some((p) => inBox(p, B, bB)) || B.some((p) => inBox(p, A, bA));
 }
 
 /**
@@ -64,30 +91,85 @@ function compareDepth(A, B, cam) {
   return 0;
 }
 
-/** Order faces back to front using pairwise occlusion, depth as tie-break. */
-function occlusionSort(items, cam) {
+/** A binary heap of face indices, farthest first, then the lower index (as a first-found scan picks). */
+function faceHeap(items) {
+  const h = [];
+  const before = (a, b) => items[a].depth > items[b].depth || (items[a].depth === items[b].depth && a < b);
+  const swap = (i, j) => { const t = h[i]; h[i] = h[j]; h[j] = t; };
+  return {
+    get size() { return h.length; },
+    push(v) {
+      h.push(v);
+      for (let i = h.length - 1; i > 0;) {
+        steps++;
+        const p = (i - 1) >> 1;
+        if (!before(h[i], h[p])) break;
+        swap(i, p); i = p;
+      }
+    },
+    pop() {
+      const top = h[0], last = h.pop();
+      if (h.length) {
+        h[0] = last;
+        for (let i = 0; ;) {
+          steps++;
+          const l = 2 * i + 1, r = l + 1;
+          let m = i;
+          if (l < h.length && before(h[l], h[m])) m = l;
+          if (r < h.length && before(h[r], h[m])) m = r;
+          if (m === i) break;
+          swap(i, m); i = m;
+        }
+      }
+      return top;
+    },
+  };
+}
+
+/**
+ * Order faces back to front using pairwise occlusion, depth as tie-break.
+ *
+ * Only faces whose screen boxes overlap can occlude each other, so a sweep
+ * along x pairs just those. Each pair's depth test (a few dot products) runs
+ * before the outline overlap test, which only matters when the depth test has
+ * an answer. The drawing order is a topological sort that always draws the
+ * farthest face with nothing left behind it (the first such one on a tie),
+ * falling back to the farthest face left when a cycle blocks every one: the
+ * same order as scanning every face for each pick, kept in heaps instead.
+ */
+export function occlusionSort(items, cam) {
+  steps = 0;
   const n = items.length;
   const after = items.map(() => []);
   const indeg = new Array(n).fill(0);
-  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
-    const A = items[i], B = items[j];
-    if (A.bb[2] <= B.bb[0] || B.bb[2] <= A.bb[0] || A.bb[3] <= B.bb[1] || B.bb[3] <= A.bb[1]) continue;
-    if (!outlinesOverlap(A.outline, B.outline)) continue;
-    const r = compareDepth(A, B, cam);
-    if (r === 1) { after[i].push(j); indeg[j]++; } else if (r === -1) { after[j].push(i); indeg[i]++; }
+  const byX = items.map((_, i) => i).sort((a, b) => items[a].bb[0] - items[b].bb[0] || a - b);
+  for (let s = 0; s < n; s++) {
+    const left = items[byX[s]];
+    for (let t = s + 1; t < n; t++) {
+      steps++;
+      if (items[byX[t]].bb[0] >= left.bb[2]) break; // this one and every later one start right of the box
+      const i = Math.min(byX[s], byX[t]), j = Math.max(byX[s], byX[t]);
+      const A = items[i], B = items[j];
+      if (A.bb[2] <= B.bb[0] || B.bb[2] <= A.bb[0] || A.bb[3] <= B.bb[1] || B.bb[3] <= A.bb[1]) continue;
+      const r = compareDepth(A, B, cam);
+      if (!r || !outlinesOverlap(A, B)) continue;
+      if (r === 1) { after[i].push(j); indeg[j]++; } else { after[j].push(i); indeg[i]++; }
+    }
   }
   const done = new Array(n).fill(false);
+  const ready = faceHeap(items); // faces with nothing left behind them
+  const all = faceHeap(items); // every face, for breaking cycles
+  for (let i = 0; i < n; i++) { all.push(i); if (indeg[i] === 0) ready.push(i); }
   const order = [];
   while (order.length < n) {
     let pick = -1;
-    for (let i = 0; i < n; i++) if (!done[i] && indeg[i] === 0 && (pick < 0 || items[i].depth > items[pick].depth)) pick = i;
-    if (pick < 0) { // cycle: draw the farthest remaining face
-      for (let i = 0; i < n; i++) if (!done[i] && (pick < 0 || items[i].depth > items[pick].depth)) pick = i;
-    }
+    while (pick < 0 && ready.size) { const i = ready.pop(); if (!done[i]) pick = i; }
+    while (pick < 0) { const i = all.pop(); if (!done[i]) pick = i; } // cycle: draw the farthest remaining face
     done[pick] = true;
     order.push(items[pick]);
-    for (const j of after[pick]) indeg[j]--;
+    for (const j of after[pick]) if (--indeg[j] === 0) ready.push(j);
   }
+  sceneWork.steps += steps;
   return order;
 }
 

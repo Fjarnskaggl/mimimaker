@@ -3,14 +3,16 @@
 
 import { buildBox, faceFrame, autoFingerWidth, minJointFeature, FACE_NAMES } from './box.js';
 import { foldNet, tabbedRect } from './fold.js';
-import { CATALOG, itemSize } from './catalog.js';
-import { TOOL_NAMES, effectiveSheet, machineFor, materialProblems } from './materials.js';
-import { packBest, SHEET_MARGIN } from './nest.js';
-import { labelAnchor } from './labels.js';
-import { planLighting, LED_COLORS, POWER_KINDS } from './lighting.js';
+import { CATALOG, itemSize, defaultKit } from './catalog.js';
+import { TOOL_NAMES, effectiveSheet, machineFor, materialProblems, SCALES, DEFAULT_MATERIALS } from './materials.js';
+import { packBestCached, SHEET_MARGIN } from './nest.js';
+import { partLabel } from './labels.js';
+import { planLighting, cleanLighting, LED_COLORS, POWER_KINDS } from './lighting.js';
+import { checkTextureSpec } from './textures/look.js';
 import { archPoly, ellipsePoly, rectPoly, bbox, translatePolys, narrowestStrip } from './geometry.js';
 // T2 shells
 import { prepareShell, compileShell, compileRoof, shellLighting } from './shells/kit.js';
+import { SHELLS } from './shells/index.js';
 import { buildBase } from './lighting/base.js';
 import { HARDWARE_COLORS, hardwareName } from './hardware.js';
 import { fanRotor, turntableDisc, MOTION } from './lighting/motion.js';
@@ -63,37 +65,189 @@ const fmtIds = (ids) => ids.map((i) => `#${i}`).join(', ');
 
 // ------------------------------------------------------------ kit input
 // A kit can come from anyone (a share link, an opened file, a gallery kit),
-// and its values end up in SVG and HTML. These are the values that must be one
-// of a known set: anything else is dropped before the kit is used.
+// and its values end up in SVG and HTML and decide how much work a compile
+// does. One cleaning pass (cleanKitInput) both fixes and reports them, so
+// sanitizeKit and kitInputProblems can't disagree. It only touches values that
+// are present and wrong: missing ones keep their usual defaults, and a kit the
+// app saved comes back unchanged.
 export const KIT_WALLS = ['back', 'left', 'right'];
 const badWall = (w) => !KIT_WALLS.includes(w);
 // A piece type that is a name every object has (toString, __proto__) rather
 // than a catalogue piece. Unknown names are left alone: the compiler skips them.
 const inheritedType = (t) => typeof t !== 'string' || (t in CATALOG && !Object.hasOwn(CATALOG, t));
-const badItem = (it) => !it || typeof it !== 'object' || inheritedType(it.type) || (it.wall != null && badWall(it.wall));
+/** Most pieces a kit keeps: more is no room anyone builds, and each one is compiled. */
+export const MAX_ITEMS = 500;
+export const OPENING_KINDS = ['window', 'arch', 'round', 'door', 'archdoor'];
+const ROTATIONS = [0, 90, 180, 270];
+// the inspector's ranges
+const ROOM_RANGE = [20, 1000]; // cm
+// a book-nook shell sets the room from its own size (at 1:87 that is metres), and the compiler recomputes it
+const SHELL_ROOM_RANGE = [5, 5000]; // cm
+const OPENING_RANGE = [5, 1000]; // cm
+const FINGER_RANGE = [0, 30]; // mm, 0 = automatic
+const TAB_RANGE = [1, 15]; // mm
 
-/** Every value in `kit` that isn't safe to use, as `path: what's wrong` messages. */
-export function kitInputProblems(kit) {
-  const out = [];
-  (Array.isArray(kit?.materials) ? kit.materials : []).forEach((m, i) => materialProblems(m).forEach((p) => {
-    const [field] = p.split(' ');
-    out.push(`materials[${i}].${field}: ${p}`);
-  }));
-  (Array.isArray(kit?.openings) ? kit.openings : []).forEach((o, i) => { if (badWall(o?.wall)) out.push(`openings[${i}].wall must be one of ${KIT_WALLS.join(', ')}`); });
-  (Array.isArray(kit?.items) ? kit.items : []).forEach((it, i) => {
-    if (!it || typeof it !== 'object' || inheritedType(it.type)) out.push(`items[${i}].type must be the name of a catalogue piece`);
-    else if (it.wall != null && badWall(it.wall)) out.push(`items[${i}].wall must be one of ${KIT_WALLS.join(', ')}`);
-  });
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const clampTo = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
+const inRange = (v, [lo, hi]) => isNum(v) && v >= lo && v <= hi;
+
+function cleanKitInput(kit) {
+  const problems = [];
+  const bad = (path, msg) => problems.push(`${path} ${msg}`);
+  const out = { ...kit };
+  const base = defaultKit();
+  // a present number held to a range: not a number -> fallback, else clamped
+  const ranged = (obj, key, range, fallback, path, what) => {
+    if (!(key in obj) || inRange(obj[key], range)) return;
+    bad(path, `must be ${what} from ${range[0]} to ${range[1]}`);
+    obj[key] = isNum(obj[key]) ? clampTo(obj[key], range) : fallback;
+  };
+  const bool = (obj, key, path) => {
+    if (key in obj && typeof obj[key] !== 'boolean') { bad(path, 'must be true or false'); obj[key] = !!obj[key]; }
+  };
+
+  // ---------------------------------------------------------------- top level
+  if ('name' in out && typeof out.name !== 'string') { bad('name', 'must be text'); out.name = 'My room'; }
+  if ('scale' in out && !SCALES.includes(out.scale)) { bad('scale', `must be one of ${SCALES.join(', ')}`); out.scale = 24; }
+  ranged(out, 'fingerWidth', FINGER_RANGE, 0, 'fingerWidth', 'a number of mm');
+  ranged(out, 'tabWidth', TAB_RANGE, 5, 'tabWidth', 'a number of mm');
+
+  // ---------------------------------------------------------------- materials
+  if (Array.isArray(out.materials)) {
+    out.materials = out.materials.filter((m, i) => {
+      if (isObj(m) && typeof m.id === 'string' && m.id) return true;
+      bad(`materials[${i}].id`, 'must be a material id');
+      return false;
+    }).map((m, i) => {
+      materialProblems(m).forEach((p) => { const [field] = p.split(' '); problems.push(`materials[${i}].${field}: ${p}`); });
+      if (!('name' in m) || typeof m.name === 'string') return m;
+      bad(`materials[${i}].name`, 'must be text');
+      return { ...m, name: DEFAULT_MATERIALS.find((d) => d.id === m.id)?.name || `Material ${i + 1}` };
+    });
+  }
+
+  // --------------------------------------------------------------------- room
+  if ('room' in out) {
+    if (!isObj(out.room)) { bad('room', 'must be an object'); out.room = structuredClone(base.room); } else {
+      const r = out.room = { ...out.room };
+      const shelled = isObj(out.shell) && Object.hasOwn(SHELLS, out.shell.type);
+      for (const k of ['width', 'depth', 'height']) ranged(r, k, shelled ? SHELL_ROOM_RANGE : ROOM_RANGE, base.room[k], `room.${k}`, 'a number of cm');
+      bool(r, 'ceiling', 'room.ceiling');
+      for (const k of ['material', 'trimMaterial']) if (k in r && typeof r[k] !== 'string') { bad(`room.${k}`, 'must be a material id'); r[k] = base.room[k]; }
+      for (const k of ['wallpaper', 'floor']) {
+        if (!(k in r)) continue;
+        if (!isObj(r[k])) { bad(`room.${k}`, 'must be { enabled, material }'); r[k] = { enabled: false, material: base.room[k]?.material }; continue; }
+        const o = r[k] = { ...r[k] };
+        bool(o, 'enabled', `room.${k}.enabled`);
+        if ('material' in o && typeof o.material !== 'string') { bad(`room.${k}.material`, 'must be a material id'); o.material = base.room[k]?.material; }
+      }
+    }
+  }
+  const room = isObj(out.room) ? out.room : base.room;
+  const wallLength = (wall) => (isNum(room.width) && isNum(room.depth) ? (wall === 'back' ? room.width : room.depth) : 100);
+
+  // ----------------------------------------------------------------- openings
+  if ('openings' in out && !Array.isArray(out.openings)) { bad('openings', 'must be a list'); out.openings = []; }
+  if (Array.isArray(out.openings)) {
+    out.openings = out.openings.map((o, i) => {
+      if (!isObj(o) || badWall(o.wall)) { bad(`openings[${i}].wall`, `must be one of ${KIT_WALLS.join(', ')}`); return null; }
+      const c = { ...o };
+      const at = (k) => `openings[${i}].${k}`;
+      if ('kind' in c && !OPENING_KINDS.includes(c.kind)) { bad(at('kind'), `must be one of ${OPENING_KINDS.join(', ')}`); c.kind = 'window'; }
+      const door = c.kind === 'door' || c.kind === 'archdoor';
+      // as addOpening() in app.js: in the middle of the wall, a window 90 cm up
+      const fallback = { pos: Math.round(wallLength(c.wall) / 2), sill: door ? 0 : 90, width: door ? 80 : 60, height: door ? 200 : 90 };
+      // the app always writes all four when it adds an opening; one without them
+      // (a hand-made or hostile kit) gets the same defaults instead of NaN
+      for (const k of ['pos', 'sill', 'width', 'height']) if (!(k in c)) c[k] = fallback[k];
+      for (const k of ['pos', 'sill']) {
+        if (isNum(c[k]) && c[k] >= 0) continue;
+        bad(at(k), 'must be a number of cm, 0 or more');
+        c[k] = isNum(c[k]) ? 0 : fallback[k];
+      }
+      for (const k of ['width', 'height']) ranged(c, k, OPENING_RANGE, fallback[k], at(k), 'a number of cm');
+      bool(c, 'trim', at('trim'));
+      return c;
+    }).filter(Boolean);
+  }
+
+  // -------------------------------------------------------------------- items
+  if ('items' in out && !Array.isArray(out.items)) { bad('items', 'must be a list'); out.items = []; }
+  if (Array.isArray(out.items)) {
+    if (out.items.length > MAX_ITEMS) bad('items', `has ${out.items.length} pieces; only the first ${MAX_ITEMS} are kept`);
+    out.items = out.items.slice(0, MAX_ITEMS).map((it, i) => {
+      const at = (k) => `items[${i}].${k}`;
+      if (!isObj(it) || inheritedType(it.type)) { bad(at('type'), 'must be the name of a catalogue piece'); return null; }
+      if (it.wall != null && badWall(it.wall)) { bad(at('wall'), `must be one of ${KIT_WALLS.join(', ')}`); return null; }
+      const c = { ...it };
+      if ('material' in c && typeof c.material !== 'string') { bad(at('material'), 'must be a material id'); delete c.material; }
+      if ('name' in c && typeof c.name !== 'string') { bad(at('name'), 'must be text'); delete c.name; }
+      for (const k of ['x', 'y', 'pos', 'elev']) if (k in c && !isNum(c[k])) { bad(at(k), 'must be a number of cm'); delete c[k]; }
+      if ('rot' in c && !ROTATIONS.includes(c.rot)) { bad(at('rot'), `must be one of ${ROTATIONS.join(', ')}`); c.rot = 0; }
+      if ('params' in c) {
+        if (!isObj(c.params)) { bad(at('params'), 'must be an object'); delete c.params; } else {
+          const def = Object.hasOwn(CATALOG, c.type) ? CATALOG[c.type] : null;
+          if (def) c.params = cleanParams(c.params, def, (k, msg) => bad(at(`params.${k}`), msg));
+        }
+      }
+      return c;
+    }).filter(Boolean);
+  }
+
+  // ----------------------------------------------------------------- lighting
+  if ('lighting' in out) {
+    const res = cleanLighting(out.lighting, 'lighting');
+    out.lighting = res.lighting;
+    problems.push(...res.problems);
+  }
+
+  // --------------------------------------------------------- textures (look)
+  if ('look' in out) {
+    if (!isObj(out.look)) { bad('look', 'must be an object'); delete out.look; } else if ('textures' in out.look) {
+      const look = out.look = { ...out.look };
+      if (!isObj(look.textures)) { bad('look.textures', 'must be an object'); delete look.textures; } else {
+        const textures = {};
+        for (const [mat, raw] of Object.entries(look.textures)) {
+          const res = checkTextureSpec(raw, `look.textures.${mat}`);
+          problems.push(...res.problems);
+          textures[mat] = res.spec;
+        }
+        look.textures = textures;
+      }
+    }
+  }
+  return { kit: out, problems };
+}
+
+/** A piece's params with each one the piece defines held to its range or options; unknown keys dropped. */
+function cleanParams(params, def, bad) {
+  const out = {};
+  for (const [k, v] of Object.entries(params)) {
+    const p = def.params.find((q) => q.key === k);
+    if (!p) { bad(k, `is not a setting of ${def.label}`); continue; }
+    if (p.type === 'select') {
+      if (p.options.includes(v)) out[k] = v;
+      else { bad(k, `must be one of ${p.options.join(', ')}`); out[k] = def.defaults[k]; }
+      continue;
+    }
+    const range = [p.min ?? -Infinity, p.max ?? Infinity];
+    if (inRange(v, range)) out[k] = v;
+    else { bad(k, `must be a number from ${range[0]} to ${range[1]}`); out[k] = isNum(v) ? clampTo(v, range) : def.defaults[k]; }
+  }
   return out;
 }
 
-/** A copy of `kit` without openings or pieces on an unknown wall or of an
- * inherited type. Materials are cleaned by withMaterialDefaults(). */
+/** Every value in `kit` that isn't safe to use, as `path: what's wrong` messages. */
+export function kitInputProblems(kit) {
+  if (!isObj(kit)) return ['kit must be an object'];
+  return cleanKitInput(kit).problems;
+}
+
+/** A copy of `kit` with every value that isn't safe to use fixed or dropped
+ * (see cleanKitInput). Material colours and sizes are cleaned by withMaterialDefaults(). */
 export function sanitizeKit(kit) {
-  const out = { ...kit };
-  if (Array.isArray(kit.openings)) out.openings = kit.openings.filter((o) => !badWall(o?.wall));
-  if (Array.isArray(kit.items)) out.items = kit.items.filter((it) => !badItem(it));
-  return out;
+  return cleanKitInput(kit).kit;
 }
 
 
@@ -132,7 +286,7 @@ export function compileKit(kit) {
       scores: scores.map((seg) => seg.map(([x, y]) => [x - bb.x0, y - bb.y0])),
       w: bb.w, h: bb.h,
     };
-    part.label = labelAnchor(part);
+    part.label = partLabel(part); // { fits: false } when even the smallest number runs off the part
     parts.push(part);
     group.parts.push(part.id);
     return part.id;
@@ -689,7 +843,7 @@ export function compileKit(kit) {
   for (const m of usedMats) {
     const [sw, sh] = effectiveSheet(m, machine);
     const mine = parts.filter((p) => p.material === m.id);
-    const packed = packBest(mine, sw, sh);
+    const packed = packBestCached(mine, sw, sh); // the same layout as packBest, reused while the parts keep their sizes
     for (const p of packed.oversize) {
       warn(`Part #${p.id} (${p.group} – ${p.name}, ${p.w.toFixed(0)}×${p.h.toFixed(0)} mm) is larger than a ${sw}×${sh} mm ${m.name} sheet. Shrink the design or use a bigger sheet/mat.`, 'error');
     }

@@ -19,6 +19,8 @@ function rng(seed) {
   };
 }
 const pick = (r, list) => list[Math.floor(r() * list.length) % list.length];
+// colours can come from a kit (kit.look.textures): never markup in the SVG
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 function shade(hex, k) {
   const n = parseInt(hex.slice(1), 16);
@@ -104,10 +106,10 @@ function sprig({ width, height, mm, r, p }) {
 // Motifs drawn once in unit coordinates (about −1…1), placed with <use>.
 const fuzzPath = 'M-0.8 0.1Q-0.3 -0.5 0.1 0Q0.5 0.5 0.9 -0.1M-0.5 0.6Q0 0.1 0.6 0.5M-0.4 -0.6Q0.1 -0.2 0.5 -0.7';
 const SYMBOLS = {
-  fuzz: (p) => `<path d="${fuzzPath}" fill="none" stroke="${p.colors[1]}" stroke-width="0.12" stroke-linecap="round"/>`,
-  fuzzLight: (p) => `<path d="${fuzzPath}" fill="none" stroke="${p.colors[2]}" stroke-width="0.12" stroke-linecap="round"/>`,
-  sprig: (p) => `<path d="M0 0.9Q0.1 0.2 0 -0.5M0 0.3Q0.6 0.2 0.7 -0.2Q0.3 0 0 0.3M0 0Q-0.6 -0.1 -0.6 -0.5Q-0.2 -0.3 0 0" fill="${p.colors[1]}" stroke="${p.colors[1]}" stroke-width="0.08" stroke-linecap="round"/>`
-    + `<circle cx="0" cy="-0.65" r="0.2" fill="${p.colors[2]}"/>`,
+  fuzz: (p) => `<path d="${fuzzPath}" fill="none" stroke="${esc(p.colors[1])}" stroke-width="0.12" stroke-linecap="round"/>`,
+  fuzzLight: (p) => `<path d="${fuzzPath}" fill="none" stroke="${esc(p.colors[2])}" stroke-width="0.12" stroke-linecap="round"/>`,
+  sprig: (p) => `<path d="M0 0.9Q0.1 0.2 0 -0.5M0 0.3Q0.6 0.2 0.7 -0.2Q0.3 0 0 0.3M0 0Q-0.6 -0.1 -0.6 -0.5Q-0.2 -0.3 0 0" fill="${esc(p.colors[1])}" stroke="${esc(p.colors[1])}" stroke-width="0.08" stroke-linecap="round"/>`
+    + `<circle cx="0" cy="-0.65" r="0.2" fill="${esc(p.colors[2])}"/>`,
 };
 
 // The same motifs as structured shapes (unit coordinates, absolute M L H V Q C Z
@@ -300,10 +302,10 @@ export function textureSVG(id, opts = {}) {
   const used = [...new Set(shapes.filter((s) => s.type === 'use').map((s) => s.symbol))];
   const symbols = used.map((name) => `<g id="${cid}-${name}">${SYMBOLS[name](p)}</g>`).join('');
   const body = shapes.map((s) => {
-    if (s.type === 'rect') return `<rect x="${f(s.x)}" y="${f(s.y)}" width="${f(s.w)}" height="${f(s.h)}" fill="${s.fill}"${s.opacity != null && s.opacity < 1 ? ` fill-opacity="${f(s.opacity)}"` : ''}/>`;
+    if (s.type === 'rect') return `<rect x="${f(s.x)}" y="${f(s.y)}" width="${f(s.w)}" height="${f(s.h)}" fill="${esc(s.fill)}"${s.opacity != null && s.opacity < 1 ? ` fill-opacity="${f(s.opacity)}"` : ''}/>`;
     if (s.type === 'use') return `<use href="#${cid}-${s.symbol}" transform="translate(${f(s.x)} ${f(s.y)}) rotate(${f(s.angle)}) scale(${f(s.size)})"/>`;
     const op = s.opacity != null && s.opacity < 1 ? ` opacity="${f(s.opacity)}"` : '';
-    return `<path d="${s.d}" fill="${s.fill || 'none'}"${s.stroke ? ` stroke="${s.stroke}" stroke-width="${f(s.width)}" stroke-linecap="round"` : ''}${op}/>`;
+    return `<path d="${s.d}" fill="${esc(s.fill || 'none')}"${s.stroke ? ` stroke="${esc(s.stroke)}" stroke-width="${f(s.width)}" stroke-linecap="round"` : ''}${op}/>`;
   }).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${f(width)}mm" height="${f(height)}mm" viewBox="0 0 ${f(width)} ${f(height)}">`
     + `<defs>${symbols}<clipPath id="${cid}"><rect x="0" y="0" width="${f(width)}" height="${f(height)}"/></clipPath></defs>`

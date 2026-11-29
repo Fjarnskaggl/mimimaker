@@ -18,6 +18,7 @@ import { shellSection, applyRoomLocks, appendRoofControls, shellWiresLights } fr
 import { renderSupplyField, renderCircuitSummary, renderEffectFields, renderMountField, renderShoppingButton, renderCoverField, renderSwitchFields } from '../ui/t5.js';
 import { texturePicker, hoverPiece } from '../ui/t6.js';
 import { remixCredit } from '../ui/t7.js';
+import { keepFocus } from '../ui/focus.js';
 
 /**
  * ctx: getKit and getCompiled (the kit and its compiled parts on screen, read
@@ -34,7 +35,7 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
   function inspHead(kind, title, meta, { back = false } = {}) {
     return h('div', { class: 'insp-head' },
       h('span', { class: 'insp-kind' }, kind),
-      h('h2', { class: 'insp-title' }, title),
+      h('h2', { class: 'insp-title', tabindex: '-1' }, title), // focus lands here when the control it was on is gone
       meta ? h('span', { class: 'insp-meta' }, meta) : null,
       back ? h('button', { type: 'button', class: 'mm-btn mm-btn--sm mm-btn--quiet', 'data-action': 'back', onclick: () => select(null) }, 'Done') : null);
   }
@@ -73,7 +74,9 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
     else if (e?.kind === 'opening') content = openingInspector(e);
     else if (e?.kind === 'led') content = ledInspector(e);
     else content = roomInspector();
-    sb.replaceChildren(...content.filter(Boolean));
+    // a rebuild keeps keyboard focus on the same control (or the heading),
+    // so it never falls to <body>, where the 3D view's shortcuts would take keys
+    keepFocus(sb, () => sb.replaceChildren(...content.filter(Boolean)), () => sb.querySelector('.insp-title'));
     sb.scrollTop = e && !keepScroll ? 0 : scroll;
   }
 
@@ -123,9 +126,9 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
     const r = getKit().room;
     const el = section('Room box', [
       h('div', { class: 'grid3' },
-        numberField('Width', r.width, (v) => { r.width = v; changed(); }, { min: 20, unit: 'cm' }),
-        numberField('Depth', r.depth, (v) => { r.depth = v; changed(); }, { min: 20, unit: 'cm' }),
-        numberField('Height', r.height, (v) => { r.height = v; changed(); }, { min: 20, unit: 'cm' }),
+        numberField('Width', r.width, (v) => { r.width = v; changed(); }, { min: 20, max: 1000, unit: 'cm' }),
+        numberField('Depth', r.depth, (v) => { r.depth = v; changed(); }, { min: 20, max: 1000, unit: 'cm' }),
+        numberField('Height', r.height, (v) => { r.height = v; changed(); }, { min: 20, max: 1000, unit: 'cm' }),
       ),
       selectField('Structure board', r.material, matOptions((m) => m.kind !== 'fabric'), (v) => { r.material = v; changed(); }),
       checkField('Ceiling', r.ceiling, (v) => { r.ceiling = v; changed(); }),
@@ -195,8 +198,8 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
         h('div', { class: 'grid2' },
           selectField('Type', o.kind, OPENING_KINDS, (v) => { o.kind = v; restructured(); }),
           isDoor(o) ? h('span') : numberField('Sill height', o.sill, (v) => { o.sill = v; changed(); }, { min: 0, unit: 'cm' }),
-          numberField('Width', o.width, (v) => { o.width = v; changed(); }, { min: 5, unit: 'cm' }),
-          numberField('Height', o.height, (v) => { o.height = v; changed(); }, { min: 5, unit: 'cm' })),
+          numberField('Width', o.width, (v) => { o.width = v; changed(); }, { min: 5, max: 1000, unit: 'cm' }),
+          numberField('Height', o.height, (v) => { o.height = v; changed(); }, { min: 5, max: 1000, unit: 'cm' })),
         checkField('Add a trim frame', o.trim, (v) => { o.trim = v; changed(); })),
       insSec('Where',
         h('div', { class: 'grid2' },

@@ -39,7 +39,7 @@ function cuttingFor(family, machine, { tools, scored, drawLabels }) {
       need: `${esc(machine.name)} with: ${tools.map(esc).join(', ')}${drawLabels ? ', a sketch pen' : ''}`,
       heading: 'Cutting in Silhouette Studio',
       steps: [
-        'Each sheet comes as an <code>.svg</code> and a <code>.dxf</code> in millimetres. In the free Basic edition, open the <code>.dxf</code>; Designer edition and up can open the <code>.svg</code>, which keeps the colours. Open it at its original size.',
+        'Each sheet comes as an <code>.svg</code> and a <code>.dxf</code> in millimetres. In the free Basic edition, open the <code>.dxf</code>; Designer edition and up can open the <code>.svg</code>. Both use the same colours. Open it at its original size.',
         `Set the line actions: <span class="chip" style="background:${LAYER_COLORS.cut}">black</span> = Cut${scored ? `, <span class="chip" style="background:${LAYER_COLORS.score}">magenta</span> = Score or Sketch` : ''}${drawLabels ? `, <span class="chip" style="background:${LAYER_COLORS.draw}">blue</span> = Sketch with the pen (part numbers)` : ''}.`,
         'Choose the matching material, blade and passes from each sheet\'s settings line below. For board, tape the edges to the mat and check the cut is through before unloading.',
       ],
@@ -65,7 +65,7 @@ export function guideHTML(kit, compiled) {
   const tools = [...new Set(usedMats.map((m) => bladeName(family, m.tool)))];
   const scored = parts.some((p) => p.scores.length);
   const cutting = cuttingFor(family, machine, { tools, scored, drawLabels: kit.drawLabels });
-  const fileName = (s) => (laser ? laserFileName(s, 'svg') : sheetFileName(s));
+  const fileName = (s) => (laser ? laserFileName(s, 'svg', sheets) : sheetFileName(s, sheets));
 
   const materialRows = sheetCounts.map(({ m, n }) => `<tr><td><span class="sw" style="background:${esc(m.color)}"></span>${esc(m.name)}</td><td>${esc(m.thickness)} mm</td><td>${n} × ${esc(m.sheet[0])}×${esc(m.sheet[1])} mm</td>${laser ? '' : `<td>${esc(bladeName(family, m.tool))}</td>`}</tr>`).join('');
 
@@ -189,7 +189,7 @@ export function guideHTML(kit, compiled) {
   <div class="hero">
     <div>
       <h1>${esc(kit.name)}</h1>
-      <p class="sub">1:${kit.scale} miniature room kit · finished size ${dims.W.toFixed(0)} × ${dims.D.toFixed(0)} × ${dims.H.toFixed(0)} mm · ${parts.length} parts on ${sheets.length} sheet${sheets.length === 1 ? '' : 's'}${bom ? ` · ${esc(bom.difficulty.level)} · about ${formatMinutes(bom.time.totalMin)} to make · about ${esc(totalText(bom))}` : ''}</p>
+      <p class="sub">1:${esc(kit.scale)} miniature room kit · finished size ${dims.W.toFixed(0)} × ${dims.D.toFixed(0)} × ${dims.H.toFixed(0)} mm · ${parts.length} parts on ${sheets.length} sheet${sheets.length === 1 ? '' : 's'}${bom ? ` · ${esc(bom.difficulty.level)} · about ${formatMinutes(bom.time.totalMin)} to make · about ${esc(totalText(bom))}` : ''}</p>
       <table><tr><th>Material</th><th>Thick</th><th>Sheets</th>${laser ? '' : '<th>Blade</th>'}</tr>${materialRows}</table>
     </div>
     ${renderScene(compiled.faces3d)}
