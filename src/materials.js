@@ -45,13 +45,33 @@ const TOOL_DEFAULTS = {
 };
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
+const positive = (v) => num(v) && v > 0;
 
-/** Fill in cut settings and price missing from materials saved by older versions. */
+// A material can come from a share link, an opened file or a gallery kit, and
+// its colour and sizes end up in SVG and HTML, so they must be plain values.
+export const isHexColor = (v) => typeof v === 'string' && /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v);
+const isSheet = (v) => Array.isArray(v) && v.length === 2 && v.every(positive);
+const FALLBACK = { color: '#d9cfc1', thickness: 0.3, sheet: [305, 305] }; // as newMaterial()
+
+/** What is wrong with a material's colour, thickness or sheet size, as messages. */
+export function materialProblems(m) {
+  const out = [];
+  if (!isHexColor(m?.color)) out.push('color must be a hex colour like "#b8956a"');
+  if (!positive(m?.thickness)) out.push('thickness must be a positive number of mm');
+  if (!isSheet(m?.sheet)) out.push('sheet must be [width, height] in mm');
+  return out;
+}
+
+/** Fill in cut settings and price missing from materials saved by older versions,
+ * and replace a colour, thickness or sheet size that isn't a plain value. */
 export function withMaterialDefaults(m) {
   const preset = { ...DEFAULT_MATERIALS.find((d) => d.id === m.id), ...PRESET_EXTRAS[m.id] };
   const tool = TOOL_DEFAULTS[m.tool] || TOOL_DEFAULTS.fine;
   return {
     ...m,
+    color: isHexColor(m.color) ? m.color : preset.color || FALLBACK.color,
+    thickness: positive(m.thickness) ? m.thickness : preset.thickness || FALLBACK.thickness,
+    sheet: isSheet(m.sheet) ? m.sheet : [...(preset.sheet || FALLBACK.sheet)],
     cricut: m.cricut || preset.cricut || tool.cricut,
     passes: m.passes || preset.passes || tool.passes,
     speed: m.speed || preset.speed || tool.speed,
