@@ -5,6 +5,7 @@
 
 import { THEMES } from '../catalog.js';
 import { pieceInfo, searchPieces, DIFFICULTY } from '../pieces/meta.js';
+import { h as el } from './dom.js';
 
 const state = { query: '', difficulty: 0 };
 
@@ -29,19 +30,6 @@ function ensureStyles() {
   document.head.append(s);
 }
 
-function el(tag, props = {}, ...children) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (v == null || v === false) continue;
-    if (k === 'class') e.className = v;
-    else if (k === 'html') e.innerHTML = v;
-    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else if (k === 'value') e.value = v;
-    else e.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of children.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : String(c));
-  return e;
-}
 
 function pieceCard(def, { addPiece, thumb }) {
   const info = pieceInfo(def.id);

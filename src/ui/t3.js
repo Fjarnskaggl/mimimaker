@@ -8,17 +8,8 @@ import { kitPrintCutFiles, printableParts } from '../export/printcut.js';
 import { makeZip } from '../zip.js';
 import { kitMaterialCost } from '../export/cost.js';
 import { DEFAULT_MATERIALS, TOOL_NAMES, withMaterialDefaults, newMaterial, duplicateMaterial, materialInUse, defaultCurrency, formatMoney, toolSettings, switchBlade, MACHINES, machineFor, BED_LIMITS, cleanOverrides } from '../materials.js';
+import { h as el } from './dom.js';
 
-function el(tag, attrs = {}, ...children) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else if (k === 'class') e.className = v;
-    else e.setAttribute(k, v);
-  }
-  e.append(...children);
-  return e;
-}
 
 /** Download buttons for one sheet card (one per file the machine needs). */
 export function sheetDownloadButtons(sheet, machine, opts, download) {

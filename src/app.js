@@ -42,6 +42,7 @@ import { creatorBundle } from './share/bundle.js';
 // [T5] lighting UI
 import { renderSupplyField, renderCircuitSummary, renderEffectFields, renderMountField, renderShoppingButton, renderCoverField, renderSwitchFields } from './ui/t5.js';
 import { shoppingFile } from './lighting/shopping.js';
+import { h } from './ui/dom.js';
 
 const STORE_KEY = 'mimimaker.kit.v1';
 const $ = (sel) => document.querySelector(sel);
@@ -60,20 +61,6 @@ const stats = { compiles: 0 }; // work counters for the perf budgets (test/e2e/p
 const sectionOpen = new Map(); // inspector sections the viewer opened or closed, by title
 
 // ------------------------------------------------------------------ helpers
-function h(tag, attrs = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v == null || v === false) continue;
-    if (k === 'class') el.className = v;
-    else if (k === 'html') el.innerHTML = v;
-    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k === 'value') el.value = v;
-    else if (k === 'checked') el.checked = v;
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of children.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
-  return el;
-}
 /** An element from an SVG or HTML string (icons, Mimi). */
 function frag(html) {
   const t = document.createElement('template');
