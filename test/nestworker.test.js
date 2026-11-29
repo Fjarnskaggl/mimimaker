@@ -5,13 +5,14 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { compileKit } from '../src/kit.js';
 import { defaultKit } from '../src/catalog.js';
+import { applyRoomType } from '../src/templates.js';
 import { placementTransform, SHEET_MARGIN } from '../src/nest.js';
 import { trueShapeCore, workerSource } from '../src/export/trueshape.js';
 import { nestJobs, applyNestResults } from '../src/export/nestjobs.js';
 
 const joyKit = () => ({ ...defaultKit(), machine: 'joyxtra' });
-// a kit where true-shape nesting still beats shelf rows either way round
-const savingKit = () => ({ ...defaultKit(), machine: 'joy', scale: 12 });
+// a kit where true-shape nesting still beats shelf rows and MaxRects
+const savingKit = () => ({ ...applyRoomType(defaultKit(), 'bedroom'), machine: 'joy', scale: 12 });
 
 test('the worker source is self-contained and answers like the core', () => {
   const posted = [];

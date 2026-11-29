@@ -5,7 +5,7 @@ import { buildBox, faceFrame, autoFingerWidth, minJointFeature, FACE_NAMES } fro
 import { foldNet, tabbedRect } from './fold.js';
 import { CATALOG, itemSize } from './catalog.js';
 import { TOOL_NAMES, effectiveSheet, machineFor, materialProblems } from './materials.js';
-import { packShelves, SHEET_MARGIN } from './nest.js';
+import { packBest, SHEET_MARGIN } from './nest.js';
 import { labelAnchor } from './labels.js';
 import { planLighting, LED_COLORS, POWER_KINDS } from './lighting.js';
 import { archPoly, ellipsePoly, rectPoly, bbox, translatePolys } from './geometry.js';
@@ -611,7 +611,7 @@ export function compileKit(kit) {
   for (const m of usedMats) {
     const [sw, sh] = effectiveSheet(m, machine);
     const mine = parts.filter((p) => p.material === m.id);
-    const packed = packShelves(mine, sw, sh);
+    const packed = packBest(mine, sw, sh);
     for (const p of packed.oversize) {
       warn(`Part #${p.id} (${p.group} – ${p.name}, ${p.w.toFixed(0)}×${p.h.toFixed(0)} mm) is larger than a ${sw}×${sh} mm ${m.name} sheet. Shrink the design or use a bigger sheet/mat.`, 'error');
     }
