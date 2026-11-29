@@ -26,7 +26,7 @@ export function sheetCutSVG(sheet, { drawLabels = false, title = '' } = {}) {
     const p = pl.part;
     cut.push(`<path id="part-${p.id}" d="${pathD(p.polys, T)}"/>`);
     if (p.scores.length) score.push(`<path id="score-${p.id}" d="${linesD(p.scores, T)}"/>`);
-    if (drawLabels) {
+    if (drawLabels && p.label.fits !== false) { // a number that can't fit on the part is left off
       // keep numbers upright on the mat even when the part is rotated
       const [lx, ly] = T([p.label.x, p.label.y]);
       const segs = strokeText(String(p.id), lx, ly, Math.min(p.label.size, 4));

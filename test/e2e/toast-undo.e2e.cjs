@@ -66,8 +66,8 @@ test('"Back to mine" after opening a link: gone once you edit the link\'s design
   const back = toastButton(page, 'Back to mine');
   await back.waitFor();
   await page.evaluate(() => { window.mimimaker.kit.name = 'From a link, edited'; window.mimimaker.refresh(); });
-  await page.waitForFunction(() => !document.querySelector('#toasts .mm-toast button'), null, { timeout: 2000 }).catch(() => {});
-  if (await back.count()) await back.click();
+  await back.waitFor({ state: 'detached', timeout: 2000 }).catch(() => {}); // asserted just below
+  assert.equal(await back.count(), 0, 'the button is withdrawn once the link\'s design is edited');
   assert.equal(await page.evaluate(() => window.mimimaker.kit.name), 'From a link, edited');
   assert.deepEqual(page.problems(), []);
   await page.context().close();
