@@ -23,7 +23,7 @@ const materialRows = (html) => {
   assert.ok(at >= 0, 'materials table');
   const table = html.slice(at, html.indexOf('</table>', at));
   return [...table.matchAll(/<tr><td>([\s\S]*?)<\/tr>/g)]
-    .map((m) => m[1].split(/<\/td><td>/).map((c) => c.replace(/<[^>]*>/g, '')));
+    .map((m) => m[1].split(/<\/td><td>/).map((c) => c.replace(/<[^>]*>/g, '').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')));
 };
 const joy = () => ({ ...defaultKit(), machine: 'joy', currency: '$' });
 
