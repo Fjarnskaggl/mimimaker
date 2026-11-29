@@ -15,7 +15,7 @@ A full-screen choice with `display-xl` heading "Make a tiny world": every room t
 
 ## 2 · Light
 
-- **Stage:** the same room in Night mode by default; LEDs glow; click a wall, ceiling or floor spot to add a light.
+- **Stage:** the same room in Night mode by default; LEDs glow. Add a light with the Wall, Ceiling or Floor button under Lights in the inspector, then set where it sits.
 - **Inspector:** the selected light (where, colour, effect) or, with nothing selected, the circuit card (supply, current, battery life) and the wiring map.
 - **Empty state:** `mimi-sleep`, "No lights yet".
 

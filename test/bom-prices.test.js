@@ -17,7 +17,7 @@ test('sheet lines cost exactly what the material library says', () => {
   assert.equal(bom.sheets.length, lib.lines.length);
   for (const l of lib.lines) {
     const line = bom.sheets.find((s) => s.id === l.id);
-    assert.equal(line.qty, l.sheets);
+    assert.equal(line.qty, l.boards);
     assert.equal(line.cost.low, l.cost);
     assert.equal(line.cost.high, l.cost);
     assert.equal(line.cost.currency, '$');
