@@ -21,3 +21,10 @@ export function h(tag, attrs = {}, ...children) {
   for (const c of children.flat(Infinity)) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
   return el;
 }
+
+/** An element from an SVG or HTML string (icons, Mimi). */
+export function frag(html) {
+  const t = document.createElement('template');
+  t.innerHTML = html.trim();
+  return t.content.firstChild;
+}

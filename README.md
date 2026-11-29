@@ -235,7 +235,8 @@ trapezoid glue tab on the face that folds last.
 
 ```
 index.html, styles.css   UI shell
-src/app.js               UI controller (state, forms, downloads)
+src/app.js               UI controller (state, views, downloads)
+src/app/                 kit loading, saving and cleaning; undo history
 src/kit.js               compiles a kit → parts, 3D faces, steps, sheets, warnings
 src/catalog.js           themed furniture and decor pieces
 src/templates.js         room types (starter layouts)
@@ -257,7 +258,7 @@ src/build/               build mode: steps, joints, exploded views, parts list
 src/lighting/            LED effects, circuits, hidden base, cable cover, shopping list
 src/render/              Realistic 3D viewer (three.js)
 src/textures/            procedural textures (wood, tiles, brick, wallpaper)
-src/ui/                  panels, handles, checks and design-system art
+src/ui/                  panels, handles, checks, form fields, toasts and design-system art
 docs/design-system/      tokens, components and Mimi
 docs/readme/             this README's pictures and the script that makes them
 docs/threads/            how the workstreams are organised

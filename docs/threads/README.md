@@ -14,7 +14,7 @@ branch, owning its own files, and keeping its own tracking issue current.
 | T5 Lighting circuits | [#6](https://github.com/Fjarnskaggl/mimimaker/issues/6) | `thread/t5-light` | `src/lighting.js`, `src/ledmap.js`, `src/lighting/**` |
 | T6 Renderer & textures | [#7](https://github.com/Fjarnskaggl/mimimaker/issues/7) | `thread/t6-look` | `src/preview3d.js`, `src/render/**`, `src/textures/**` |
 | T7 Community & sharing | [#8](https://github.com/Fjarnskaggl/mimimaker/issues/8) | `thread/t7-share` | `src/share.js`, `gallery/**`, `kits/**` |
-| Coordinator | #1 | `main` | `src/app.js`, `index.html`, `styles.css`, `src/kit.js`, `.github/**`, `docs/threads/**` |
+| Coordinator | #1 | `main` | `src/app.js`, `src/app/**`, `src/ui/{dom,fields,toast}.js`, `index.html`, `styles.css`, `src/kit.js`, `.github/**`, `docs/threads/**` |
 
 Shared, low-risk modules (`src/geometry.js`, `src/box.js`, `src/fold.js`,
 `src/labels.js`, `src/plan.js`, `src/planview.js`, `src/history.js`) may be

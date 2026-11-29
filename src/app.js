@@ -5,13 +5,12 @@
 // shows only the selected thing; a Checks pill instead of warning banners;
 // the piece library in a drawer; room types in a Start dialog.
 
-import { compileKit, sanitizeKit } from './kit.js';
+import { compileKit } from './kit.js';
 import { CATALOG, defaultKit, defaultMaterialFor } from './catalog.js';
 import { ROOM_TYPES, applyRoomType } from './templates.js';
-import { LED_COLORS, normalizeLighting } from './lighting.js';
+import { LED_COLORS } from './lighting.js';
 import { ledMapSVG, ledRows } from './ledmap.js';
 import { DEFAULT_MATERIALS, MACHINES, SCALES, TOOL_NAMES, withMaterialDefaults, formatMoney } from './materials.js';
-import { History } from './history.js';
 import { collisions, moveItem, rotateItem, slideOnWall, snap, itemParams, findFreeSpot, snapFloorMove, snapWallMove } from './plan.js';
 import { planSVG, posOnWall } from './planview.js';
 import { fitCoupon, couponSVG, calibrate, estimateCutMinutes, formatMinutes } from './make.js';
@@ -42,9 +41,12 @@ import { creatorBundle } from './share/bundle.js';
 // [T5] lighting UI
 import { renderSupplyField, renderCircuitSummary, renderEffectFields, renderMountField, renderShoppingButton, renderCoverField, renderSwitchFields } from './ui/t5.js';
 import { shoppingFile } from './lighting/shopping.js';
-import { h } from './ui/dom.js';
+import { h, frag } from './ui/dom.js';
+import { numberField, selectField, checkField, section } from './ui/fields.js';
+import { toast } from './ui/toast.js';
+import { normalizeKit, loadKit, saveKit, newKitId, replaceInPlace } from './app/kitio.js';
+import { createHistory } from './app/history.js';
 
-const STORE_KEY = 'mimimaker.kit.v1';
 const $ = (sel) => document.querySelector(sel);
 
 let kit = loadKit();
@@ -58,128 +60,20 @@ const view = {
   yaw: -32, pitch: 26, theme: 'Basics', night: false, sel: null, snap: 5,
 };
 const stats = { compiles: 0 }; // work counters for the perf budgets (test/e2e/perf-*.e2e.cjs)
-const sectionOpen = new Map(); // inspector sections the viewer opened or closed, by title
 
 // ------------------------------------------------------------------ helpers
-/** An element from an SVG or HTML string (icons, Mimi). */
-function frag(html) {
-  const t = document.createElement('template');
-  t.innerHTML = html.trim();
-  return t.content.firstChild;
-}
 const ic = (name) => frag(icon(name));
 
-function numberField(label, value, onChange, { min, max, step = 1, unit } = {}) {
-  // While typing, only a value inside the limits is applied (typing "200"
-  // passes through "2", which mustn't build a 2 cm room). On leaving the field,
-  // an out-of-range value is pulled to the nearest limit and an empty or
-  // unreadable one goes back to the last value, and the field shows the result.
-  const lo = min ?? -Infinity, hi = max ?? Infinity;
-  let last = value;
-  const apply = (v) => { if (v !== last) { last = v; onChange(v); } };
-  const input = h('input', {
-    type: 'number', value, min, max, step, inputmode: 'decimal',
-    oninput: (e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v) && v >= lo && v <= hi) apply(v); },
-    onchange: (e) => {
-      const v = parseFloat(e.target.value);
-      const next = Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : last;
-      if (next !== v) e.target.value = next ?? '';
-      if (Number.isFinite(next)) apply(next);
-    },
-  });
-  return h('label', { class: 'field' }, label, unit ? h('span', { class: 'unit-wrap' }, input, h('span', { class: 'unit' }, unit)) : input);
-}
-function selectField(label, value, options, onChange, { ariaLabel } = {}) {
-  // a select with no visible label (it sits beside its checkbox) still needs a name
-  const sel = h('select', { onchange: (e) => onChange(e.target.value), 'aria-label': ariaLabel },
-    options.map(([v, text]) => h('option', { value: v, selected: String(v) === String(value) }, text)));
-  return h('label', { class: 'field' }, label, sel);
-}
-function checkField(label, checked, onChange) {
-  return h('label', { class: 'check' }, h('input', { type: 'checkbox', checked, onchange: (e) => onChange(e.target.checked) }), label);
-}
-/** A collapsible inspector section; remembers whether the viewer opened it. */
-function section(title, body, { open = true, count } = {}) {
-  const d = h('details', { class: 'section', open: sectionOpen.has(title) ? sectionOpen.get(title) : open },
-    h('summary', {}, title, count != null ? h('span', { class: 'count' }, count) : null),
-    h('div', { class: 'section-body' }, body));
-  d.addEventListener('toggle', () => sectionOpen.set(title, d.open));
-  return d;
-}
 const matOptions = (filter = () => true) => kit.materials.filter(filter).map((m) => [m.id, m.name]);
 const titleCase = (s) => s[0].toUpperCase() + s.slice(1);
 const cm = (n) => Math.round(n);
 
-function loadKit() {
-  try {
-    const raw = localStorage.getItem(STORE_KEY);
-    if (!raw) return null;
-    return normalizeKit(JSON.parse(raw));
-  } catch { return null; }
-}
-function saveKit() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(kit)); } catch { /* storage unavailable */ }
-}
-function newKitId() {
-  try { return [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join(''); } catch { return Math.random().toString(36).slice(2) + Date.now().toString(36); }
-}
-/** Make `target` hold exactly `source`'s own fields, keeping the same object. */
-function replaceInPlace(target, source) {
-  for (const k of Object.keys(target)) if (!Object.hasOwn(source, k)) delete target[k];
-  Object.assign(target, source);
-}
-function normalizeKit(k) {
-  const base = defaultKit();
-  // a kit can come from a link, a file or the gallery: drop values that aren't safe to draw
-  const out = sanitizeKit({ ...base, ...k, room: { ...base.room, ...(k.room || {}) } });
-  // a stable id for this room, kept across renames: build progress is saved under it.
-  // A room from before ids remembers its name so its old build progress can move over.
-  if (typeof out.id !== 'string' || !out.id) { out.id = newKitId(); if (out.name) out.progressName = out.name; }
-  if (!Array.isArray(out.materials) || !out.materials.length) out.materials = structuredClone(DEFAULT_MATERIALS);
-  out.materials = out.materials.map(withMaterialDefaults);
-  if (!Array.isArray(out.openings)) out.openings = [];
-  if (!Array.isArray(out.items)) out.items = [];
-  out.lighting = normalizeLighting(k.lighting || {}); // keeps the cable cover across undo, reload and files
-  return out;
-}
 
 // Inside a claude.ai artifact, plain <a download> links are blocked, so use the
 // viewer's save capability when it's available.
 const inArtifact = typeof window !== 'undefined' && !!window.claude?.use;
 const savesReady = inArtifact ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null);
 
-/** A short confirmation at the bottom of the screen; `action` is [label, fn] (e.g. Undo). */
-function toast(msg, opts = {}) {
-  if (typeof opts === 'string') opts = { level: opts };
-  const el = h('div', { class: `mm-toast${opts.level === 'error' ? ' error' : ''}`, role: 'status' },
-    opts.level === 'error' ? ic('alert') : null,
-    h('span', {}, msg),
-    opts.action ? h('button', { type: 'button', onclick: () => { el.remove(); opts.action[1](); } }, opts.action[0]) : null);
-  const box = $('#toasts');
-  box.append(el);
-  while (box.children.length > 3) box.firstChild.remove();
-  setTimeout(() => el.remove(), opts.action || opts.level === 'error' ? 6000 : 4000);
-  return el;
-}
-
-// A toast that offers to undo the change it reports. Its button undoes only
-// that change: it is withdrawn as soon as history moves on (another edit, or
-// an undo or redo), so it can never undo something else.
-const undoToasts = new Set();
-function undoToast(msg, label = 'Undo') {
-  if (commitTimer) commitNow();
-  const at = undoHistory.i, state = undoHistory.states[at];
-  const current = () => undoHistory.i === at && undoHistory.states[at] === state;
-  const el = toast(msg, { action: [label, () => { if (commitTimer) commitNow(); if (current()) undo(); }] });
-  undoToasts.add({ el, current });
-}
-function withdrawStaleUndoToasts() {
-  for (const t of undoToasts) {
-    if (t.el.isConnected && t.current()) continue;
-    t.el.querySelector('button')?.remove();
-    undoToasts.delete(t);
-  }
-}
 
 async function download(name, data, type) {
   const saver = await savesReady;
@@ -213,7 +107,7 @@ function update({ sidebar = false } = {}) {
     showBuildError(err);
     return;
   }
-  saveKit();
+  saveKit(kit);
   if (sidebar) {
     if (view.step === 'make') $('#view').dataset.key = ''; // rebuild Make's controls too
     renderInspector();
@@ -222,26 +116,14 @@ function update({ sidebar = false } = {}) {
   renderChecks();
   renderView();
   nestInBackground(compiled, (c) => { if (c !== compiled) return; renderSummary(); if (view.tab === 'sheets' || view.tab === 'guide') renderView(); }); // T3
-  if (!restoring) (sidebar ? commitNow() : scheduleCommit());
+  if (!hist.restoring) (sidebar ? hist.commitNow() : hist.scheduleCommit());
 }
 
 // ---------------------------------------------------------------- history
-const undoHistory = new History(150);
-let commitTimer = null;
-let restoring = false;
-function commitNow() {
-  clearTimeout(commitTimer);
-  commitTimer = null;
-  undoHistory.push(JSON.stringify(kit));
-  updateUndoButtons();
-}
-function scheduleCommit() {
-  clearTimeout(commitTimer);
-  commitTimer = setTimeout(commitNow, 400); // typing in a field becomes one undo step
-}
-function restore(state) {
-  if (!state) return;
-  restoring = true;
+// recording, undo, redo and undo toasts live in app/history.js; putting a
+// recorded state back on screen is the app's part
+const hist = createHistory({ getKit: () => kit, apply: applyState, onChange: updateUndoButtons, toast });
+function applyState(state) {
   const before = kit;
   kit = normalizeKit(JSON.parse(state));
   $('#kit-name').value = kit.name;
@@ -250,8 +132,6 @@ function restore(state) {
   // stay for another try); drop it when pieces came or went, as indexes shift
   if (!sameThing(before, kit, view.sel)) view.sel = null;
   update({ sidebar: true });
-  restoring = false;
-  updateUndoButtons();
 }
 function sameThing(a, b, sel) {
   if (!sel) return false;
@@ -259,13 +139,12 @@ function sameThing(a, b, sel) {
   const A = list(a), B = list(b);
   return A.length === B.length && B[sel.index] != null && (sel.kind !== 'item' || A[sel.index]?.type === B[sel.index].type);
 }
-function undo() { if (commitTimer) commitNow(); restore(undoHistory.undo()); }
-function redo() { if (commitTimer) commitNow(); restore(undoHistory.redo()); }
+const undo = () => hist.undo();
+const redo = () => hist.redo();
 function updateUndoButtons() {
-  withdrawStaleUndoToasts();
   const u = document.getElementById('btn-undo'), r = document.getElementById('btn-redo');
-  if (u) u.disabled = !undoHistory.canUndo;
-  if (r) r.disabled = !undoHistory.canRedo;
+  if (u) u.disabled = !hist.canUndo;
+  if (r) r.disabled = !hist.canRedo;
 }
 const changed = () => update();
 const restructured = () => update({ sidebar: true });
@@ -901,7 +780,7 @@ function planAction(action) {
     list.splice(e.index, 1);
     view.sel = null;
     restructured();
-    undoToast(`Removed ${name}.`);
+    hist.undoToast(`Removed ${name}.`);
     return;
   }
   restructured();
@@ -1231,7 +1110,7 @@ function replaceKit(next, message, { keepId = false } = {}) {
   closeDrawer();
   if ($('#start').open) $('#start').close();
   restructured();
-  undoToast(message);
+  hist.undoToast(message);
 }
 
 function buildStart() {
@@ -1292,10 +1171,10 @@ async function openSharedHash(hash, { atStart = false } = {}) {
     // the design that was open before the link: the first undo step, so the
     // link's design can't overwrite it for good
     hadOwn = hadStoredKit;
-    if (hadOwn) undoHistory.push(JSON.stringify(kit));
+    if (hadOwn) hist.commitNow();
     kit = next;
   } else {
-    if (commitTimer) commitNow();
+    hist.flush();
     kit = next;
     resetZoom();
     $('#kit-name').value = kit.name;
@@ -1305,7 +1184,7 @@ async function openSharedHash(hash, { atStart = false } = {}) {
     restructured();
   }
   const text = openedSharedText(kit); // T7
-  setTimeout(() => (hadOwn ? undoToast(text, 'Back to mine') : toast(text)), 0);
+  setTimeout(() => (hadOwn ? hist.undoToast(text, 'Back to mine') : toast(text)), 0);
   return true;
 }
 
@@ -1348,9 +1227,9 @@ async function init() {
   // the name changes no part, so typing it saves without recompiling the kit
   nameInput.addEventListener('input', () => {
     kit.name = nameInput.value;
-    saveKit();
+    saveKit(kit);
     if (view.step === 'build' || view.step === 'make') renderView(); // the guide's title, the sheet files' titles
-    scheduleCommit();
+    hist.scheduleCommit();
   });
   $('#btn-new').addEventListener('click', openStart);
   $('#btn-submit').addEventListener('click', () => { closePops(); openSubmitDialog($('#submit'), kit, { h, download, ic }); }); // T7
