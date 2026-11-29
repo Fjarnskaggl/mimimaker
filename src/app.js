@@ -171,6 +171,26 @@ function toast(msg, opts = {}) {
   box.append(el);
   while (box.children.length > 3) box.firstChild.remove();
   setTimeout(() => el.remove(), opts.action || opts.level === 'error' ? 6000 : 4000);
+  return el;
+}
+
+// A toast that offers to undo the change it reports. Its button undoes only
+// that change: it is withdrawn as soon as history moves on (another edit, or
+// an undo or redo), so it can never undo something else.
+const undoToasts = new Set();
+function undoToast(msg, label = 'Undo') {
+  if (commitTimer) commitNow();
+  const at = undoHistory.i, state = undoHistory.states[at];
+  const current = () => undoHistory.i === at && undoHistory.states[at] === state;
+  const el = toast(msg, { action: [label, () => { if (commitTimer) commitNow(); if (current()) undo(); }] });
+  undoToasts.add({ el, current });
+}
+function withdrawStaleUndoToasts() {
+  for (const t of undoToasts) {
+    if (t.el.isConnected && t.current()) continue;
+    t.el.querySelector('button')?.remove();
+    undoToasts.delete(t);
+  }
 }
 
 async function download(name, data, type) {
@@ -254,6 +274,7 @@ function sameThing(a, b, sel) {
 function undo() { if (commitTimer) commitNow(); restore(undoHistory.undo()); }
 function redo() { if (commitTimer) commitNow(); restore(undoHistory.redo()); }
 function updateUndoButtons() {
+  withdrawStaleUndoToasts();
   const u = document.getElementById('btn-undo'), r = document.getElementById('btn-redo');
   if (u) u.disabled = !undoHistory.canUndo;
   if (r) r.disabled = !undoHistory.canRedo;
@@ -876,7 +897,7 @@ function planAction(action) {
     list.splice(e.index, 1);
     view.sel = null;
     restructured();
-    toast(`Removed ${name}.`, { action: ['Undo', undo] });
+    undoToast(`Removed ${name}.`);
     return;
   }
   restructured();
@@ -1206,7 +1227,7 @@ function replaceKit(next, message, { keepId = false } = {}) {
   closeDrawer();
   if ($('#start').open) $('#start').close();
   restructured();
-  toast(message, { action: ['Undo', undo] });
+  undoToast(message);
 }
 
 function buildStart() {
@@ -1280,7 +1301,7 @@ async function openSharedHash(hash, { atStart = false } = {}) {
     restructured();
   }
   const text = openedSharedText(kit); // T7
-  setTimeout(() => toast(text, hadOwn ? { action: ['Back to mine', undo] } : {}), 0);
+  setTimeout(() => (hadOwn ? undoToast(text, 'Back to mine') : toast(text)), 0);
   return true;
 }
 
