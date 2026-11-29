@@ -83,9 +83,22 @@ function frag(html) {
 const ic = (name) => frag(icon(name));
 
 function numberField(label, value, onChange, { min, max, step = 1, unit } = {}) {
+  // While typing, only a value inside the limits is applied (typing "200"
+  // passes through "2", which mustn't build a 2 cm room). On leaving the field,
+  // an out-of-range value is pulled to the nearest limit and an empty or
+  // unreadable one goes back to the last value, and the field shows the result.
+  const lo = min ?? -Infinity, hi = max ?? Infinity;
+  let last = value;
+  const apply = (v) => { if (v !== last) { last = v; onChange(v); } };
   const input = h('input', {
     type: 'number', value, min, max, step, inputmode: 'decimal',
-    oninput: (e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) onChange(v); },
+    oninput: (e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v) && v >= lo && v <= hi) apply(v); },
+    onchange: (e) => {
+      const v = parseFloat(e.target.value);
+      const next = Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : last;
+      if (next !== v) e.target.value = next ?? '';
+      if (Number.isFinite(next)) apply(next);
+    },
   });
   return h('label', { class: 'field' }, label, unit ? h('span', { class: 'unit-wrap' }, input, h('span', { class: 'unit' }, unit)) : input);
 }
@@ -121,6 +134,11 @@ function saveKit() {
 }
 function newKitId() {
   try { return [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join(''); } catch { return Math.random().toString(36).slice(2) + Date.now().toString(36); }
+}
+/** Make `target` hold exactly `source`'s own fields, keeping the same object. */
+function replaceInPlace(target, source) {
+  for (const k of Object.keys(target)) if (!Object.hasOwn(source, k)) delete target[k];
+  Object.assign(target, source);
 }
 function normalizeKit(k) {
   const base = defaultKit();
@@ -350,7 +368,9 @@ function roomInspector() {
     remixCredit(kit, { h }), // T7 remix credit
     roomSection(),
     shellSection(kit, { h, section, numberField, selectField, checkField, changed, restructured }), // T2 shells
-    texturePicker({ section, selectField, getKit: () => kit, setKit: (next) => { kit = next; update(); } }), // T6 textures
+    // the change goes into the kit object itself, so the inspector's sections
+    // (which hold on to it) keep editing the kit that is on screen
+    texturePicker({ section, selectField, getKit: () => kit, setKit: (next) => { replaceInPlace(kit, next); update(); } }), // T6 textures
     section('Furniture & decor', [
       items.length ? h('div', { class: 'insp-list' }, items) : h('p', { class: 'hint' }, 'No pieces yet.'),
       h('div', { class: 'add-row' }, h('button', { type: 'button', class: 'mm-btn mm-btn--sm', onclick: openDrawer }, ic('plus'), 'Add a piece')),
@@ -964,8 +984,11 @@ function buildPlan(bar) {
 function onKey(ev) {
   const tag = ev.target?.tagName;
   const typing = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+  // an open dialog (Start, Creator bundle, Submit) owns the keyboard: Escape
+  // closes it, and the room behind it takes no shortcuts
+  const dialogOpen = !!document.querySelector('dialog[open]');
   if (ev.key === 'Escape') {
-    if ($('#start').open) return; // the dialog closes itself
+    if (dialogOpen) return; // the dialog closes itself
     if (closePops()) return;
     if (!$('#drawer').hidden) { closeDrawer(); return; }
     if (typing) ev.target.blur();
@@ -977,8 +1000,8 @@ function onKey(ev) {
   // a checkbox, radio or select has no text of its own to undo, so the app's
   // undo works there too, the same as the Undo button
   const textEntry = tag === 'TEXTAREA' || (tag === 'INPUT' && !/^(checkbox|radio|button|submit|reset|range|color)$/.test(ev.target.type));
-  if (mod && !textEntry && !document.querySelector('dialog[open]') && (key === 'z' || key === 'y')) { ev.preventDefault(); key === 'y' || ev.shiftKey ? redo() : undo(); return; }
-  if (typing) return;
+  if (mod && !textEntry && !dialogOpen && (key === 'z' || key === 'y')) { ev.preventDefault(); key === 'y' || ev.shiftKey ? redo() : undo(); return; }
+  if (typing || dialogOpen) return;
   if (mod || ev.altKey) return;
   // the plan and Design's 3D view share the shortcuts; in 3D only while nothing
   // else has focus, so a focused list button keeps its own keys
