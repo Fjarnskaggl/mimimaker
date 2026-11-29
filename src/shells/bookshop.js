@@ -29,6 +29,7 @@ export const BOOKSHOP_PARAMS = [
 
 /** Room left for books between shelves (mm). */
 const MIN_BOOK = 12;
+const MIN_COUNTER = 20; // mm: narrowest counter worth a box
 /** Slots are this much bigger than their tabs all round (mm). */
 const CLEAR = 0.1;
 
@@ -98,8 +99,13 @@ export function buildBookshop({ W, D, H, t, fingerWidth, holes = {} }, params) {
 
   // --------------------------------------------------------------- counter
   let counterBox = null;
-  if (P.counter) {
-    const cw = Math.max(20, Wi * 0.35);
+  // the counter stands against the right wall, clear of the left side shelves
+  const counterRoom = Wi - (P.sideShelves ? sdL : 0) - 2;
+  if (P.counter && counterRoom < MIN_COUNTER) {
+    warnings.push({ level: 'info', msg: `The shop is too narrow for its counter (${Math.max(0, counterRoom).toFixed(0)} mm free beside the shelves, it needs ${MIN_COUNTER} mm), so it's left out — make the shelf gap wider${P.sideShelves ? ' or turn off the side shelves' : ''} to have one.` });
+  }
+  if (P.counter && counterRoom >= MIN_COUNTER) {
+    const cw = Math.min(counterRoom, Math.max(MIN_COUNTER, Wi * 0.35));
     const cd = Math.min(30, Di * 0.22);
     const ch = P.counterHeight > 0 ? clamp(P.counterHeight, 15, Hi * 0.6) : clamp(Hi * 0.25, 20, Hi * 0.5);
     const cy0 = Math.min(Di * 0.35, yB - cd - 5);

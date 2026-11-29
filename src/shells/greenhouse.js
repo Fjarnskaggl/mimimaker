@@ -139,7 +139,8 @@ export function buildGreenhouse({ W, D, H, t, fingerWidth, holes = {}, materials
     const k = WIRE_R + WIRE_KEEP;
     const zr = H - t - 3, xc = t + k, yc = Di - k;
     const bench = parts.find((p) => p.key === 'bench');
-    const zx = bench ? under(benchTop - t) : kneeZ - OVERLAP - k;
+    // with no bench the hole goes low in the knee wall, but never into the floor joint
+    const zx = bench ? under(benchTop - t) : Math.max(t + k, kneeZ - OVERLAP - k);
     if (bench) bench.polys.push(wireHole(xc - t, yc - bench.plane.o[1]));
     lights.unshift(wiredLight({
       p: [W / 2, D / 2, zr], name: 'Under the roof', where: 'Roof', backHoles: wallHoles.back,
