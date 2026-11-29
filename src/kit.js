@@ -181,6 +181,7 @@ export function compileKit(kit) {
   const worldXf = { p: (q) => q, n: (q) => q };
 
   const openings = [];
+  const glueSills = new Set(); // part ids whose thin strip is a deliberate sill glued along a joint
   const holes = { back: [], left: [], right: [] };
   (kit.openings || []).forEach((o) => {
     const wi = wallInfo[o.wall];
@@ -393,6 +394,7 @@ export function compileKit(kit) {
         for (const p of b.panels) {
           const id = addPart(bg, p.name, bm, p.polys);
           ids.base.push(id);
+          if (p.face === 'back') glueSills.add(id); // BASE.keepBottom under the hatch, glued to the bottom
           add3d(0, p.polys, faceFrame(p.face, L.W, L.D, L.H, bm.thickness, 'inner'), under, bm.color, { thickness: bm.thickness, material: bm.id, part: id });
         }
         for (const p of b.parts) {
@@ -652,12 +654,13 @@ export function compileKit(kit) {
   // tears or comes out ragged; at the user's own sizes and materials, say so
   // (one warning per part shape: repeated parts share it)
   const stripSeen = new Map();
-  // a room wall with a door keeps a deliberate DOOR_SILL strip under it,
-  // glued down on the floor: not what this check is for
+  // a room wall with a door keeps a deliberate DOOR_SILL strip under it, and
+  // the hidden base's back a strip under its hatch, both glued down along
+  // their joint: not what this check is for
   const doorWalls = new Set(openings.filter((o) => o.door).map((o) => `Room box/${ROOM_FACE_NAMES[o.wall]}`));
   for (const part of parts) {
     const m = mats.get(part.material);
-    if (!m || part.w < 1e-6 || part.h < 1e-6 || doorWalls.has(`${part.group}/${part.name}`)) continue;
+    if (!m || part.w < 1e-6 || part.h < 1e-6 || doorWalls.has(`${part.group}/${part.name}`) || glueSills.has(part.id)) continue;
     const min = minJointFeature(machine, m);
     // even a big part can hide a thin strip between holes, so every part
     // shape is measured once
