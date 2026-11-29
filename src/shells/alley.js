@@ -138,8 +138,11 @@ export function buildAlley({ W, D, H, t, fingerWidth, holes = {}, materials, mat
   const tr = reliefMat ? reliefMat.thickness : t;
   const sx0 = t + c + t + (layers - 1) * tr, sx1 = W - sx0;
   const street = sx1 - sx0;
+  if (street <= 0) {
+    throw new Error(`The facades don't fit across the ${W.toFixed(0)} mm shell: their walls, light cavities and layers take ${(2 * sx0).toFixed(1)} mm, leaving no street between them — make the shelf gap wider, or use fewer layers or a thinner light cavity.`);
+  }
   if (street < 20) {
-    throw new Error(`The street between the facades is only ${street.toFixed(1)} mm wide — make the shelf gap wider, or use fewer layers or a thinner light cavity.`);
+    throw new Error(`The street between the facades is only ${street.toFixed(1)} mm wide (it needs 20 mm) — make the shelf gap wider, or use fewer layers or a thinner light cavity.`);
   }
   if (c < 4) warnings.push({ level: 'warn', msg: `The light cavity is only ${c} mm deep — micro LEDs need about 4 mm behind the facade.` });
 

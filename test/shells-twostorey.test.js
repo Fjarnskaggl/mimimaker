@@ -166,3 +166,13 @@ test('review: no light hangs in the stairwell', () => {
   const upstairs = sh.lights.filter((l) => l.p[2] > sh.twostorey.floorTop);
   for (const l of upstairs) assert.ok(l.p[0] > t + sw, `light at x=${l.p[0].toFixed(1)} is over the floor`);
 });
+
+test('a storey too low is named, with its own height, not the whole inside', () => {
+  const g = { w: 120, h: 130, d: 180 };
+  assert.throws(() => house({ floorHeight: 0.3 }, 2, g), (e) => {
+    assert.match(e.message, /^The ground floor is only \d+ mm tall/);
+    assert.match(e.message, /each storey needs at least 40 mm/);
+    return true;
+  });
+  assert.throws(() => house({ floorHeight: 0.7 }, 2, g), /The upper floor is only \d+ mm tall/);
+});

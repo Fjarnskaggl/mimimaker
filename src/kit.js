@@ -9,7 +9,7 @@ import { packBestCached, SHEET_MARGIN } from './nest.js';
 import { partLabel } from './labels.js';
 import { planLighting, cleanLighting, LED_COLORS, POWER_KINDS } from './lighting.js';
 import { checkTextureSpec } from './textures/look.js';
-import { archPoly, ellipsePoly, rectPoly, bbox, translatePolys } from './geometry.js';
+import { archPoly, ellipsePoly, rectPoly, bbox, translatePolys, narrowestStrip } from './geometry.js';
 // T2 shells
 import { prepareShell, compileShell, compileRoof, shellLighting } from './shells/kit.js';
 import { SHELLS } from './shells/index.js';
@@ -29,8 +29,28 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const v3 = {
   add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
   mul: (a, s) => [a[0] * s, a[1] * s, a[2] * s],
+  sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
 };
 const onPlane = (pl) => ([u, v]) => v3.add(pl.o, v3.add(v3.mul(pl.U, u), v3.mul(pl.V, v)));
+
+/** A piece component's solid as [lo, hi] in the piece's frame (null for rods and wall-hung flats). */
+function componentBounds(c, mat) {
+  const at = c.at || [0, 0, 0];
+  if (c.kind === 'box') return [at, v3.add(at, c.size)];
+  if (c.kind === 'rod' || c.wall || !c.plane || !c.polys?.length) return null;
+  const th = c.surface ? 0 : mat.thickness;
+  const pts = c.polys[0].map(onPlane(c.plane)).flatMap((q) => [q, v3.add(q, v3.mul(c.plane.n, -th))]).map((q) => v3.add(q, at));
+  return [[0, 1, 2].map((i) => Math.min(...pts.map((q) => q[i]))), [0, 1, 2].map((i) => Math.max(...pts.map((q) => q[i])))];
+}
+
+/** Narrowest strip (mm) of each part shape seen, keyed by its outline: recompiles reuse it. */
+const STRIP_CACHE = new Map();
+
+/** A laminated stack this much (mm) thicker than its space is taken up by glue and squeeze. */
+const STACK_TOL = 0.35;
+
+/** Do the boxes [lo, hi] overlap with some volume? */
+const boxesMeet = ([a0, a1], [b0, b1]) => [0, 1, 2].every((i) => Math.min(a1[i], b1[i]) - Math.max(a0[i], b0[i]) > 1e-6);
 
 function rotZ(rot, w, d) {
   switch (rot) {
@@ -318,6 +338,7 @@ export function compileKit(kit) {
   const worldXf = { p: (q) => q, n: (q) => q };
 
   const openings = [];
+  const glueSills = new Set(); // part ids whose thin strip is a deliberate sill glued along a joint
   const holes = { back: [], left: [], right: [] };
   (kit.openings || []).forEach((o) => {
     const wi = wallInfo[o.wall];
@@ -397,7 +418,7 @@ export function compileKit(kit) {
       } else if (o.kind === 'arch') {
         polys = [archPoly(o.x - b, o.y - b, o.w + 2 * b, o.h + 2 * b), o.poly];
       } else {
-        const mb = Math.max(0.8, b * 0.45);
+        const mb = Math.max(0.8, minJointFeature(machine, tm), b * 0.45); // glazing bars the cutter can make
         const pw = (o.w - mb) / 2, ph = (o.h - mb) / 2;
         polys = [rectPoly(o.x - b, o.y - b, o.w + 2 * b, o.h + 2 * b),
           rectPoly(o.x, o.y, pw, ph), rectPoly(o.x + pw + mb, o.y, pw, ph),
@@ -530,6 +551,7 @@ export function compileKit(kit) {
         for (const p of b.panels) {
           const id = addPart(bg, p.name, bm, p.polys);
           ids.base.push(id);
+          if (p.face === 'back') glueSills.add(id); // BASE.keepBottom under the hatch, glued to the bottom
           add3d(0, p.polys, faceFrame(p.face, L.W, L.D, L.H, bm.thickness, 'inner'), under, bm.color, { thickness: bm.thickness, material: bm.id, part: id });
         }
         for (const p of b.parts) {
@@ -592,11 +614,18 @@ export function compileKit(kit) {
     }
 
     const firstFace = faces3d.length;
-    for (const c of def.build(p, { t: mat.thickness, mf: minJointFeature(machine, mat), board: mat.kind === 'board' })) {
+    const comps = def.build(p, { t: mat.thickness, mf: minJointFeature(machine, mat), board: mat.kind === 'board' });
+    // what a laminated block must not grow into: the piece's other parts,
+    // and the floor under a floor piece or the wall behind a wall piece
+    const BIG = 1e6;
+    const solids = comps.map((c) => componentBounds(c, mat));
+    const ground = def.placement === 'wall' ? [[-BIG, id, -BIG], [BIG, BIG, BIG]] : [[-BIG, -BIG, -BIG], [BIG, BIG, 0]];
+    comps.forEach((c, ci) => {
       const at = c.at || [0, 0, 0];
       const cxf = { p: (q) => xf.p(v3.add(q, at)), n: xf.n };
+      const others = () => [ground, ...solids.filter((b, k) => b && k !== ci)].map(([lo, hi]) => [v3.sub(lo, at), v3.sub(hi, at)]);
       if (c.kind === 'rod') addRod(c, mat, group, cxf, title);
-      else if (c.kind === 'box') compileBox(c, mat, group, cxf, title);
+      else if (c.kind === 'box') compileBox(c, mat, group, cxf, title, others);
       else {
         const plane = c.wall ? wallPlane : c.plane;
         const fmat = c.material ? getMat(c.material, title) : mat;
@@ -604,7 +633,7 @@ export function compileKit(kit) {
         add3d(c.surface ? 1.5 : 2, c.polys, plane, c.wall ? worldXf : cxf, fmat.color, { cull: false, thickness: c.surface ? undefined : fmat.thickness, material: fmat.id, part: pid });
         group.steps.push(`Glue the ${c.name.toLowerCase()} (#${pid}) in place.`);
       }
-    }
+    });
     if (def.note) group.steps.push(def.note);
     // thick board can need more room than the plan's size (parts no thinner
     // than the cutter makes): say so, so the plan leaves space round it
@@ -659,7 +688,7 @@ export function compileKit(kit) {
     group.steps.push(h.text);
   }
 
-  function compileBox(c, mat, group, xf, title) {
+  function compileBox(c, mat, group, xf, title, others = null) {
     let [bw, bd, bh] = c.size;
     const mt = mat.thickness;
     // an open board box (a shelf, a cabinet) too thin to joint keeps its
@@ -691,16 +720,33 @@ export function compileKit(kit) {
       // near-face holes through every layer but the last
       const holes = c.holes || {}, scores = c.scores || {};
       const far = holes[farFace] || [], near = holes[nearFace] || [];
-      const k = Math.max(far.length || near.length ? 2 : 1, Math.round(dims[ax] / mt));
+      // whole layers seldom make exactly the block's thickness: the nearest
+      // count can come out thicker, so the stack grows out of whichever face
+      // has nothing beside it (an arm's outer side, not into the seat). With
+      // parts on both sides the piece itself must space them by whole layers
+      // (see the book stack); if it doesn't, say so.
+      const least = far.length || near.length ? 2 : 1;
+      const k = Math.max(least, Math.round(dims[ax] / mt));
+      let shift = 0; // where the stack starts along the axis, from the near face
+      const over = k * mt - dims[ax];
+      if (over > 1e-6 && others) {
+        const lo = [0, 0, 0], hi = [bw, bd, bh];
+        const beyond = (a, b) => { const l = [...lo], h = [...hi]; l[ax] = a; h[ax] = b; return [l, h]; };
+        const around = others();
+        const clear = (region) => !around.some((o) => boxesMeet(region, o));
+        if (clear(beyond(dims[ax], dims[ax] + over))) shift = 0;
+        else if (clear(beyond(-over, 0))) shift = -over;
+        else if (over > STACK_TOL) warn(`${title}: ${c.name} is ${(k * mt).toFixed(1)} mm thick in ${k} layers of ${mat.name}, ${over.toFixed(1)} mm more than its ${dims[ax].toFixed(1)} mm space — the parts either side of it sit that much further apart.`);
+      }
       if (Math.abs(k * mt - dims[ax]) > 0.5 * mt + 1e-6) warn(`${title}: ${c.name} is ${(k * mt).toFixed(1)} mm thick in ${k} layers of ${mat.name}, not ${dims[ax].toFixed(1)} mm.`);
       const lost = FACE_NAMES.filter((f) => f !== nearFace && f !== farFace && ((holes[f] || []).length || (scores[f] || []).length));
       if (lost.length || (c.shelves || []).length) warn(`${title}: ${c.name} is a solid block, so its ${[...lost, ...((c.shelves || []).length ? ['shelves'] : [])].join(', ')} ${lost.length + ((c.shelves || []).length ? 1 : 0) > 1 ? 'are' : 'is'} left out.`);
       const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
       const ids = [];
       for (let i = 0; i < k; i++) {
-        const [plane, poly] = ax === 2 ? [{ o: [0, 0, (i + 1) * mt], U: X, V: Y, n: Z }, rectPoly(0, 0, bw, bd)]
-          : ax === 0 ? [{ o: [i * mt, 0, 0], U: Y, V: Z, n: [-1, 0, 0] }, rectPoly(0, 0, bd, bh)]
-          : [{ o: [0, i * mt, 0], U: X, V: Z, n: [0, -1, 0] }, rectPoly(0, 0, bw, bh)];
+        const [plane, poly] = ax === 2 ? [{ o: [0, 0, shift + (i + 1) * mt], U: X, V: Y, n: Z }, rectPoly(0, 0, bw, bd)]
+          : ax === 0 ? [{ o: [shift + i * mt, 0, 0], U: Y, V: Z, n: [-1, 0, 0] }, rectPoly(0, 0, bd, bh)]
+          : [{ o: [0, shift + i * mt, 0], U: X, V: Z, n: [0, -1, 0] }, rectPoly(0, 0, bw, bh)];
         const polys = [poly, ...(i > 0 ? far : []), ...(i < k - 1 ? near : [])];
         // the outside layers keep the face's score lines (drawers, keys, doors)
         const sc = [...(i === 0 ? scores[nearFace] || [] : []), ...(i === k - 1 ? scores[farFace] || [] : [])];
@@ -757,6 +803,38 @@ export function compileKit(kit) {
   for (const m of usedMats) {
     if (!machine.tools.includes(m.tool)) {
       warn(`${m.name} needs the ${TOOL_NAMES[m.tool]}, which the ${machine.name} can't use — switch machines or materials.`, 'error');
+    }
+  }
+
+  // ------------------------------------------------------------ thin strips
+  // a strip of material narrower than the cutter's smallest clean feature
+  // tears or comes out ragged; at the user's own sizes and materials, say so
+  // (one warning per part shape: repeated parts share it)
+  const stripSeen = new Map();
+  // a room wall with a door keeps a deliberate DOOR_SILL strip under it, and
+  // the hidden base's back a strip under its hatch, both glued down along
+  // their joint: not what this check is for
+  const doorWalls = new Set(openings.filter((o) => o.door).map((o) => `Room box/${ROOM_FACE_NAMES[o.wall]}`));
+  for (const part of parts) {
+    const m = mats.get(part.material);
+    if (!m || part.w < 1e-6 || part.h < 1e-6 || doorWalls.has(`${part.group}/${part.name}`) || glueSills.has(part.id)) continue;
+    const min = minJointFeature(machine, m);
+    // even a big part can hide a thin strip between holes, so every part
+    // shape is measured, once: repeats in this kit share one warning, and
+    // shapes unchanged since the last compile come from the cache
+    const shape = JSON.stringify(part.polys);
+    const key = `${m.id}|${shape}`;
+    if (stripSeen.has(key)) continue;
+    stripSeen.set(key, true);
+    let w = STRIP_CACHE.get(shape);
+    if (w === undefined) {
+      if (STRIP_CACHE.size > 4000) STRIP_CACHE.clear();
+      w = narrowestStrip(part.polys);
+      STRIP_CACHE.set(shape, w);
+    }
+    if (w < min - 1e-6) {
+      const cutter = machine.family === 'laser' ? 'laser' : TOOL_NAMES[m.tool] || 'cutter';
+      warn(`${part.group}: ${part.name} (#${part.id}) has a ${w.toFixed(1)} mm strip of ${m.name}, narrower than the ${min} mm the ${cutter} cuts cleanly — make it bigger or cut it from another material.`);
     }
   }
 

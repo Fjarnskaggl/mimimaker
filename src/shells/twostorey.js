@@ -65,7 +65,12 @@ export function buildTwoStorey({ W, D, H, t, fingerWidth, holes = {} }, params) 
   const floorTop = t + zF;
   const ground = zF - t, upper = H - t - floorTop; // clear storey heights
   if (ground < STOREY_MIN || upper < STOREY_MIN) {
-    throw new Error(`The inside is only ${Hi.toFixed(0)} mm tall — each storey needs at least ${STOREY_MIN} mm of headroom. Use a taller shelf gap or move the upper floor.`);
+    const low = [['ground floor', ground], ['upper floor', upper]].filter(([, h]) => h < STOREY_MIN);
+    const what = low.length > 1
+      ? `Both storeys are too low (the ground floor ${ground.toFixed(0)} mm, the upper floor ${upper.toFixed(0)} mm)`
+      : `The ${low[0][0]} is only ${low[0][1].toFixed(0)} mm tall`;
+    const fix = low.length > 1 ? 'Use a taller shelf gap' : `Use a taller shelf gap or move the upper floor ${low[0][0] === 'ground floor' ? 'up' : 'down'}`;
+    throw new Error(`${what} — each storey needs at least ${STOREY_MIN} mm of headroom. ${fix}.`);
   }
 
   // ---------------------------------------------------------------- stairs

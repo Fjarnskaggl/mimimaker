@@ -16,6 +16,7 @@ import { billOfMaterials, bomText } from '../src/build/bom.js';
 import { faceParts } from '../src/build/exploded.js';
 import { validatePiece } from '../src/pieces/schema.js';
 import { loadPiece } from '../src/pieces/load.js';
+import { readdirSync, readFileSync } from 'node:fs';
 
 /** Pieces from the audit still waiting for their fix (each later PR empties this). */
 const PENDING = new Set([]);
@@ -450,5 +451,81 @@ test('in a book-nook shell, the cable cover, motor mounts and shafts are drawn t
       const sz = c.faces3d.filter((f) => f.shaft).flatMap((f) => f.polys.flat().map((q) => q[2]));
       assert.ok(sz.length && Math.min(...sz) <= Math.min(...bz) + 0.01 && Math.max(...sz) > Math.max(...bz), `${type} ${JSON.stringify(params)}: shaft ${Math.min(...sz)}–${Math.max(...sz)}, blades at ${Math.min(...bz)}`);
     }
+  }
+});
+
+// A block laminated from whole layers of the user's own board or card must
+// never come out thicker than its space and run into the parts beside it,
+// whichever board or card the user picks (not just the default one).
+function crossingsWith(type, matId) {
+  const def = CATALOG[type];
+  const out = [];
+  for (const [label, params] of sizes(def)) {
+    const kit = soloKit(base, type, params, matId);
+    const compiled = compileKit(kit);
+    const [r] = attachmentReport(kit, compiled);
+    if (!r) continue;
+    const name = (id) => r.parts.find((p) => p.id === id)?.name ?? id;
+    for (const p of r.floating) out.push(`${label} in ${matId}: ${p.name} floats`);
+    for (const [a, b] of r.crossings) out.push(`${label} in ${matId}: ${name(a)} runs through ${name(b)}`);
+  }
+  return out;
+}
+
+test('every catalogue piece builds in every board and card material, at every size', () => {
+  const mats = base.materials.filter((m) => m.kind === 'board' || m.kind === 'card').map((m) => m.id);
+  const out = [];
+  for (const type of Object.keys(CATALOG)) for (const m of mats) out.push(...crossingsWith(type, m).map((s) => `${type} ${s}`));
+  assert.deepEqual(out, []);
+});
+
+test('laminated arms grow away from the seat, not into it (sofa family at their smallest, loveseat at its default)', () => {
+  for (const [type, params, mat] of [['sofa', 'min', 'chip2'], ['armchair', 'min', 'chip2'], ['loveseat', 'min', 'chip2'], ['loveseat', {}, 'bass16'], ['cornersofa', 'min', 'bass16']]) {
+    const def = CATALOG[type];
+    const p = params === 'min' ? Object.fromEntries(def.params.filter((q) => q.type === 'number').map((q) => [q.key, q.min])) : params;
+    const kit = soloKit(base, type, p, mat);
+    const [r] = attachmentReport(kit, compileKit(kit));
+    assert.deepEqual(r.crossings, [], `${type} in ${mat}`);
+  }
+});
+
+test('a stack of thick books at 1:24 sits book on book, each as thick as its layers', () => {
+  const def = CATALOG.books;
+  const params = Object.fromEntries(def.params.filter((q) => q.type === 'number').map((q) => [q.key, q.max]));
+  const kit = soloKit(base, 'books', params, 'bass16');
+  const c = compileKit(kit);
+  const [r] = attachmentReport(kit, c);
+  assert.deepEqual(r.crossings, []);
+  assert.deepEqual(r.floating, []);
+});
+
+// The cutter can't make a strip narrower than its smallest clean feature:
+// the compile says so for the user's own sizes and materials.
+const stripWarnings = (c) => c.warnings.filter((w) => /strip/.test(w.msg));
+
+test('a felt curtain at its smallest size warns about its thin strip', () => {
+  const def = CATALOG.curtains;
+  const params = Object.fromEntries(def.params.filter((q) => q.type === 'number').map((q) => [q.key, q.min]));
+  const c = compileKit(soloKit(base, 'curtains', params, 'felt'));
+  const ws = stripWarnings(c);
+  assert.ok(ws.length > 0, JSON.stringify(c.warnings));
+  assert.match(ws[0].msg, /curtain/i);
+  assert.match(ws[0].msg, /4 mm/);
+});
+
+test('default kits and every catalogue piece at its default size and material warn of no thin strips', () => {
+  assert.deepEqual(stripWarnings(compileKit(defaultKit())), []);
+  // a hidden battery base keeps its deliberate strip under the hatch
+  const based = defaultKit();
+  based.lighting.power = { ...based.lighting.power, supply: 'aaa2', mount: 'base' };
+  assert.deepEqual(stripWarnings(compileKit(based)), []);
+  // and the kits in the gallery (their window trims' glazing bars included)
+  const dir = new URL('../kits/', import.meta.url).pathname;
+  for (const f of readdirSync(dir).filter((n) => n.endsWith('.kit.json'))) {
+    assert.deepEqual(stripWarnings(compileKit(JSON.parse(readFileSync(dir + f, 'utf8')).kit)), [], f);
+  }
+  for (const type of Object.keys(CATALOG)) {
+    const c = compileKit(soloKit(base, type, {}, defaultMaterialFor(CATALOG[type], base.materials)));
+    assert.deepEqual(stripWarnings(c), [], type);
   }
 });

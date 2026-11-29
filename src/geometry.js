@@ -275,3 +275,34 @@ export function chainSegments(segs) {
   }
   return loops;
 }
+
+/**
+ * Narrowest strip of material in a flat part (mm): from the middle of each
+ * edge, straight across the material to the next edge.
+ */
+export function narrowestStrip(polys) {
+  const edges = polys.flatMap((poly) => poly.map((p, i) => [p, poly[(i + 1) % poly.length]]));
+  const inside = (q) => { let c = false; for (const poly of polys) if (pointInPolygon(q, poly)) c = !c; return c; };
+  let best = Infinity;
+  for (const [a, b] of edges) {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 0.5) continue;
+    const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    let nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
+    if (!inside([m[0] + nx * 0.01, m[1] + ny * 0.01])) { nx = -nx; ny = -ny; }
+    if (!inside([m[0] + nx * 0.01, m[1] + ny * 0.01])) continue;
+    let hit = Infinity;
+    for (const [c, d] of edges) {
+      if (c === a && d === b) continue;
+      const ex = d[0] - c[0], ey = d[1] - c[1];
+      const den = nx * ey - ny * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      const wx = c[0] - m[0], wy = c[1] - m[1];
+      const tt = (wx * ey - wy * ex) / den, uu = (wx * ny - wy * nx) / den;
+      if (tt > 1e-6 && uu >= -1e-9 && uu <= 1 + 1e-9) hit = Math.min(hit, tt);
+    }
+    // only strips whose sides run roughly parallel: a sharp corner isn't a strip
+    if (hit < Infinity && hit < L * 4) best = Math.min(best, hit);
+  }
+  return best;
+}

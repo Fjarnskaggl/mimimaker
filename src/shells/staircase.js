@@ -59,7 +59,8 @@ export function pickSteps(zTop, run, t, want = 0, {
     }
   }
   if (!n || !fits(n)) {
-    throw new Error(`${n || 'No'} steps fit a ${zTop.toFixed(0)} mm climb over ${run.toFixed(0)} mm — ${hint}.`);
+    const what = n ? `${n} steps don't fit` : 'No number of steps fits';
+    throw new Error(`${what} a ${zTop.toFixed(0)} mm climb over ${run.toFixed(0)} mm — ${hint}.`);
   }
   return n;
 }

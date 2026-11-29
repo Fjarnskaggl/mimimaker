@@ -104,16 +104,34 @@ export function buildGreenhouse({ W, D, H, t, fingerWidth, holes = {}, materials
 
   // ------------------------------------------------------------- glazing
   const glass = (materials || []).find((mt) => mt.id === P.glazingMaterial && mt.kind !== 'fabric');
+  // each pane lies flat on its wall's inner face, so it stands `tp` into the
+  // room: the panes beside it in the inside corners stop short of that, and
+  // the wall panes stop at the floor
+  const tp = glass ? glass.thickness : 0;
+  const keep = { // panel-coordinate limits [u0, u1, v0, v1] each pane stays within
+    top: [t + tp + CLEAR, W - t - tp - CLEAR, -Infinity, D - t - tp - CLEAR],
+    back: [t + tp + CLEAR, W - t - tp - CLEAR, t, H - t - tp - CLEAR],
+    left: [-Infinity, D - t - tp - CLEAR, t, H - t - tp - CLEAR],
+    right: [-Infinity, D - t - tp - CLEAR, t, H - t - tp - CLEAR],
+  };
   const panes = []; // { face, u0, u1, v0, v1 } in panel coordinates
+  let margin = OVERLAP; // the least glue margin a pane keeps round its windows
   for (const face of ['top', 'back', 'left', 'right']) {
     const ws = windows[face];
     if (!ws.length) continue;
     const us = ws.flat().map(([u]) => u), vs = ws.flat().map(([, v]) => v);
-    panes.push({ face, u0: Math.min(...us) - OVERLAP, u1: Math.max(...us) + OVERLAP, v0: Math.min(...vs) - OVERLAP, v1: Math.max(...vs) + OVERLAP });
+    const [a0, a1, b0, b1] = keep[face];
+    const [wu0, wu1, wv0, wv1] = [Math.min(...us), Math.max(...us), Math.min(...vs), Math.max(...vs)];
+    const p = { face, u0: Math.max(a0, wu0 - OVERLAP), u1: Math.min(a1, wu1 + OVERLAP), v0: Math.max(b0, wv0 - OVERLAP), v1: Math.min(b1, wv1 + OVERLAP) };
+    // (a low knee wall's panes stop at the floor: that margin isn't the pane's thickness)
+    margin = Math.min(margin, wu0 - p.u0, p.u1 - wu1, p.v1 - wv1, face === 'top' ? wv0 - p.v0 : OVERLAP);
+    panes.push(p);
+  }
+  if (glass && panes.length && margin < 1) {
+    warnings.push({ level: 'warn', msg: `${glass.name ?? glass.id} is too thick for greenhouse panes in this frame: they barely overlap their windows in the corners. Cut the panes from a thinner sheet such as clear acetate.` });
   }
   const NAMES = { top: 'Roof', back: 'Back', left: 'Left side', right: 'Right side' };
   if (glass) {
-    const tp = glass.thickness;
     const planeOf = {
       left: { o: [t + tp, 0, 0], U: [0, 1, 0], V: [0, 0, 1], n: [1, 0, 0] },
       right: { o: [W - t - tp, 0, 0], U: [0, 1, 0], V: [0, 0, 1], n: [-1, 0, 0] },
@@ -157,12 +175,11 @@ export function buildGreenhouse({ W, D, H, t, fingerWidth, holes = {}, materials
   const steps = [
     { group: 'Shell', text: 'Dry-fit the floor, back and side walls. Handle the glazed walls gently: the bars are thin until the panes are glued on.' },
     ...(benchTop !== null ? [{ group: 'Bench', text: 'Before the second side wall goes on, push the potting bench\'s tabs into the slots in the back wall and the first side wall, then close up and glue the shell.' }] : []),
-    glass
-      ? { group: 'Glazing', text: 'Glue each acetate pane to the inside of its wall or roof with a thin line of clear glue on the bars only — keep glue off the openings. Do the roof last.' }
-      : { group: 'Shell', text: `Cut clear acetate panes (${paneList}) and glue each to the inside of its wall or roof, glue on the bars only.` },
+    ...(!panes.length ? [] : glass
+      ? [{ group: 'Glazing', text: `Glue each pane (${glass.name ?? glass.id}) to the inside of its wall or roof with a thin line of clear glue on the bars only — keep glue off the openings. Do the roof last.` }]
+      : [{ group: 'Shell', text: `Cut clear acetate panes (${paneList}) and glue each to the inside of its wall or roof, glue on the bars only.` }]),
     { group: 'Shell', text: 'Add plants and pots, an LED under the roof and one under the bench, then glue the roof on.' },
   ];
-  if (!panes.length) steps.splice(steps.findIndex((s) => /acetate/.test(s.text)), 1);
 
   return {
     parts, joints, lights, steps, warnings, minFinger: shell.minFinger,
