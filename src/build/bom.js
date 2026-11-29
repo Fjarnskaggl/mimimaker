@@ -130,7 +130,7 @@ export function billOfMaterials(kit, compiled, steps = buildSteps(kit, compiled)
   // -------------------------------------------------------------- time
   // planned LEDs, or the shell's suggested spots (both are on the bill above)
   const leds = (compiled.lighting?.enabled ? compiled.lighting.leds?.length || 0 : 0) + spots;
-  const cutMin = sheets.reduce((s, sh) => s + estimateCutMinutes(sh), 0);
+  const cutMin = sheets.reduce((s, sh) => s + estimateCutMinutes(sh, compiled.machine), 0); // at the kit's machine's speed
   let assemblyMin = 0, glueMin = 0;
   steps.forEach((st, i) => {
     assemblyMin += (MIN_PER_STEP[st.kind] ?? MIN_PER_STEP.build) + MIN_PER_PART * st.parts.length + MIN_PER_JOINT * st.joints.length;
