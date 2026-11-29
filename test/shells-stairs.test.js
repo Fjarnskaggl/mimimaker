@@ -157,3 +157,11 @@ test('staircase suggests LEDs and has steps for every group; impossible sizes ar
   for (const g of new Set(sh.parts.map((p) => p.group))) assert.ok(sh.steps.some((s) => s.group === g), g);
   assert.throws(() => shellOf({}, 2, { w: 100, h: 60, d: 180 }), /landing|headroom/i);
 });
+
+test('a step count that does not fit says it does not fit', () => {
+  assert.throws(() => shellOf({ steps: 40 }), (e) => {
+    assert.match(e.message, /^40 steps don't fit a \d+ mm climb over \d+ mm/);
+    assert.doesNotMatch(e.message, /steps fit/);
+    return true;
+  });
+});

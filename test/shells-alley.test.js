@@ -286,3 +286,14 @@ test('cavity spacers: a full-height one closes the front, the rest are a foot bl
     }
   }
 });
+
+test('facades wider than the gap say they do not fit, never a negative street', () => {
+  assert.throws(() => alley({ layers: 4, cavity: 20 }, 2, { w: 50, h: 200, d: 150 }), (e) => {
+    assert.doesNotMatch(e.message, /-\d/);
+    assert.match(e.message, /don't fit/);
+    assert.match(e.message, /street/);
+    return true;
+  });
+  // a street that exists but is too narrow still gives its width
+  assert.throws(() => alley({ layers: 3, cavity: 10 }, 2, { w: 50, h: 200, d: 150 }), /street between the facades is only 12\.0 mm wide/);
+});

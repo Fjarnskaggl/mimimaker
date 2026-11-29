@@ -130,3 +130,57 @@ test('greenhouse suggests LEDs and has steps for every group', () => {
   for (const l of sh.lights) assert.ok(l.p.every((v, i) => v > 0 && v < [sh.dims.W, sh.dims.D, sh.dims.H][i]));
   for (const g of new Set(sh.parts.map((p) => p.group))) assert.ok(sh.steps.some((s) => s.group === g), g);
 });
+
+// Panes cut from a sheet thicker than the frame board must not run into each
+// other in the inside corners, nor into the floor under a low knee wall.
+const THICK = [
+  { id: 'bass08', name: 'Basswood 0.8 mm', thickness: 0.8, kind: 'board' },
+  { id: 'chip2', name: 'Chipboard 2.0 mm', thickness: 2, kind: 'board' },
+  { id: 'acetate', name: 'Clear acetate 0.25 mm', thickness: 0.25, kind: 'card' },
+];
+const thickHouse = (params, g, t = 0.8) => buildShell({ type: 'greenhouse', gap: g, clearance: 2, material: 'bass08', params }, { t, materials: THICK });
+
+test('panes thicker than the frame board never meet in the corners, and still cover every window', () => {
+  for (const params of [{ glazingMaterial: 'chip2' }, { glazingMaterial: 'chip2', kneeHeight: 0.6, paneSize: 12 }]) {
+    const sh = thickHouse(params, { w: 150, h: 200, d: 120 });
+    assert.deepEqual(findOverlaps(sh.parts, 0.8), [], JSON.stringify(params));
+    assert.deepEqual(outsideEnvelope(sh.parts, 0.8, sh.dims), []);
+    for (const [face, holes] of Object.entries(sh.greenhouse.windows)) {
+      if (!holes.length) continue;
+      const wall = sh.parts.find((p) => p.key === `shell-${face}`);
+      const pane = sh.parts.find((p) => p.role === 'glazing' && p.face === face);
+      for (const h of holes) {
+        const xs = h.map(([x]) => x), ys = h.map(([, y]) => y);
+        for (const c of [[Math.min(...xs) - 0.5, Math.min(...ys) - 0.5], [Math.max(...xs) + 0.5, Math.max(...ys) + 0.5]]) {
+          const p = at(wall.plane, c).map((v, i) => v + wall.plane.n[i] * 0.1);
+          assert.ok(partContains(pane, 0.8, p), `${face}: pane still covers the window`);
+        }
+      }
+    }
+  }
+});
+
+test('a low knee wall in a small (24 mm) gap keeps the panes off the floor', () => {
+  for (const t of [0.8, 2]) {
+    const sh = thickHouse({ kneeHeight: 0.1, glazingMaterial: 'acetate' }, { w: 30, h: 24, d: 26 }, t);
+    assert.deepEqual(findOverlaps(sh.parts, t), [], `t ${t}`);
+    for (const p of sh.parts.filter((q) => q.role === 'glazing' && q.face !== 'top')) {
+      const [, , [z0]] = partBox(p, t);
+      assert.ok(z0 >= t - 1e-9, `${p.key} starts at ${z0}, under the floor top ${t}`);
+    }
+  }
+});
+
+test('the glazing step names the material the panes are cut from', () => {
+  const chip = thickHouse({ glazingMaterial: 'chip2' }, { w: 150, h: 200, d: 120 });
+  const step = chip.steps.find((s) => s.group === 'Glazing');
+  assert.ok(step, chip.steps.map((s) => s.text).join('\n'));
+  assert.match(step.text, /Chipboard 2\.0 mm/);
+  assert.doesNotMatch(step.text, /acetate/i);
+  const clear = thickHouse({}, { w: 150, h: 200, d: 120 });
+  assert.match(clear.steps.find((s) => s.group === 'Glazing').text, /Clear acetate 0\.25 mm/);
+  // no glazed walls, no glazing step, and the other steps stay
+  const none = thickHouse({ glazingMaterial: 'chip2', glazeRoof: false, glazeSides: false, glazeBack: false }, { w: 150, h: 200, d: 120 });
+  assert.equal(none.steps.filter((s) => s.group === 'Glazing').length, 0);
+  assert.ok(none.steps.some((s) => /plants and pots/.test(s.text)), 'the last step is kept');
+});
