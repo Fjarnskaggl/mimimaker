@@ -121,7 +121,7 @@ function layoutWindows({ a, b, roofA, roofB, side, roof, bottom, bridge, winW, w
 
 export function buildAlley({ W, D, H, t, fingerWidth, holes = {}, materials, material }, params) {
   const P = { ...ALLEY_DEFAULTS, ...params };
-  const nb = clampInt(P.buildings, 1, 6);
+  const nbWanted = clampInt(P.buildings, 1, 6);
   const layers = clampInt(P.layers, 1, 4);
   const c = clamp(P.cavity, 1, 40);
   const cb = clamp(P.backCavity, 1, 40);
@@ -158,9 +158,26 @@ export function buildAlley({ W, D, H, t, fingerWidth, holes = {}, materials, mat
   const bridge = BRIDGE + 2 * FRAME * relief;
 
   // building lengths shrink geometrically with depth, ending at Lv
-  const r = Math.pow(sAt(Lv), 1 / nb);
-  const weights = Array.from({ length: nb }, (_, j) => Math.pow(r, j));
-  const wsum = weights.reduce((a, b) => a + b, 0);
+  const lengthsFor = (n) => {
+    const r = Math.pow(sAt(Lv), 1 / n);
+    const w = Array.from({ length: n }, (_, j) => Math.pow(r, j));
+    const sum = w.reduce((a, b) => a + b, 0);
+    return w.map((x) => (Lv * x) / sum);
+  };
+  // each building must hold its cavity spacers (one at the front, one t thick
+  // between buildings, one at the back wall: so 1.5 t for the first, t for the
+  // rest, 1.5 t for the last when there's no backdrop) and stay longer than its
+  // relief layers' insets. A shallow gap gets as many buildings as fit.
+  const minRelief = 2 * INSET * relief + 2;
+  const fits = (lens) => lens.every((L, j) => L >= Math.max(minRelief,
+    (j === 0 ? 1.5 * t : t) + 0.5, !backdrop && j === lens.length - 1 ? 1.5 * t + 0.5 : 0));
+  let nb = nbWanted;
+  while (nb > 1 && !fits(lengthsFor(nb))) nb--;
+  if (!(Lv > 0) || !fits(lengthsFor(nb))) {
+    throw new Error(`The alley is only ${Math.max(0, Lv).toFixed(1)} mm deep in front of the backdrop — too shallow for a building with ${layers} layer${layers === 1 ? '' : 's'}. Make the shelf gap deeper, or use a smaller backdrop cavity, fewer layers or no backdrop.`);
+  }
+  if (nb < nbWanted) warnings.push({ level: 'warn', msg: `Only ${nb} building${nb === 1 ? '' : 's'} per side fit in this depth (you asked for ${nbWanted}) — make the shelf gap deeper for more.` });
+  const lens = lengthsFor(nb);
 
   const parts = [], lights = [], steps = [], joints = [];
   const glue = (a, b) => joints.push({ a, b, kind: 'flat' });
@@ -183,7 +200,7 @@ export function buildAlley({ W, D, H, t, fingerWidth, holes = {}, materials, mat
     const blds = [];
     let y = 0;
     for (let j = 0; j < nb; j++) {
-      const y0 = y, y1 = j === nb - 1 ? Lv : y + (Lv * weights[j]) / wsum;
+      const y0 = y, y1 = j === nb - 1 ? Lv : y + lens[j];
       y = y1;
       const R = Hi * (0.72 + 0.25 * rng());
       const shape = rng() < 0.5 ? 'rect' : 'arch';
