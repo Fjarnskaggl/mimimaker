@@ -699,11 +699,11 @@
    "box:Book 3"
   ],
   "cases": {
-   "defaults@board": "e629c4ec8a23a6e2",
+   "defaults@board": "fa6a93c5fd2dd46f",
    "defaults@card": "e629c4ec8a23a6e2",
-   "min@board": "c448b31fce6481f6",
+   "min@board": "c3fa2b79ebcc59b2",
    "min@card": "c448b31fce6481f6",
-   "max@board": "83bc6857217f438d",
+   "max@board": "9ddf1fdd8a5ad8bd",
    "max@card": "83bc6857217f438d"
   }
  },

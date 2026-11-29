@@ -32,10 +32,12 @@ export const LIBRARY = [
     defaults: { w: 30, d: 22, h: 4, count: 3 },
     size: ['w', 'd', 'h * round(count)'],
     components: [{
-      repeat: 'round(count)', as: 'k', let: { shrink: '1 - 0.08 * (k % 3)' },
+      // board books are glued up from whole layers, so each is spaced by the
+      // thickness its layers really make, not the thickness asked for
+      repeat: 'round(count)', as: 'k', let: { shrink: '1 - 0.08 * (k % 3)', bh: 'board ? max(1, round(h / t)) * t : h' },
       each: {
-        kind: 'box', name: 'Book {k + 1}', size: ['w * shrink', 'd * shrink', 'h'], faces: 'all',
-        at: ['(w * (1 - shrink)) / 2', '(d * (1 - shrink)) / 2', 'k * h'],
+        kind: 'box', name: 'Book {k + 1}', size: ['w * shrink', 'd * shrink', 'bh'], faces: 'all',
+        at: ['(w * (1 - shrink)) / 2', '(d * (1 - shrink)) / 2', 'k * bh'],
       },
     }],
   },
