@@ -160,6 +160,7 @@ export function packMaxRects(parts, sheetW, sheetH, { margin = SHEET_MARGIN, gap
     if ((part.w <= W && part.h <= H) || (part.h <= W && part.w <= H)) items.push({ part, i, W: part.w + gap, H: part.h + gap });
     else oversize.push(part);
   });
+  if (!items.length) return { sheets: [], oversize };
   let best = null;
   for (const order of Object.keys(ORDERS)) for (const score of Object.keys(SCORES)) for (const firstFit of [true, false]) {
     const sheets = maxRectsRun(items, sheetW, sheetH, margin, gap, { order, score, firstFit });

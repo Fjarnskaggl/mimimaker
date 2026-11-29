@@ -6,6 +6,7 @@
 
 import { placementTransform } from './nest.js';
 import { strokeText } from './labels.js';
+import { sheetSlug } from './export/filenames.js';
 
 export const LAYER_COLORS = { cut: '#000000', score: '#d81b60', draw: '#1e63c6' };
 
@@ -65,7 +66,7 @@ export function sheetPreviewSVG(sheet, { highlight = null, className = '' } = {}
     + '</svg>';
 }
 
-export function sheetFileName(sheet) {
-  const slug = sheet.material.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  return `sheet-${slug}-${sheet.index}.svg`;
+/** Cut-file name; pass the kit's `sheets` so materials that slug the same get their own names. */
+export function sheetFileName(sheet, sheets = []) {
+  return `sheet-${sheetSlug(sheet, sheets)}-${sheet.index}.svg`;
 }
