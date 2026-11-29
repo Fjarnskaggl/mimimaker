@@ -138,8 +138,11 @@ function cleanKitInput(kit) {
       const door = c.kind === 'door' || c.kind === 'archdoor';
       // as addOpening() in app.js: in the middle of the wall, a window 90 cm up
       const fallback = { pos: Math.round(wallLength(c.wall) / 2), sill: door ? 0 : 90, width: door ? 80 : 60, height: door ? 200 : 90 };
+      // the app always writes all four when it adds an opening; one without them
+      // (a hand-made or hostile kit) gets the same defaults instead of NaN
+      for (const k of ['pos', 'sill', 'width', 'height']) if (!(k in c)) c[k] = fallback[k];
       for (const k of ['pos', 'sill']) {
-        if (!(k in c) || (isNum(c[k]) && c[k] >= 0)) continue;
+        if (isNum(c[k]) && c[k] >= 0) continue;
         bad(at(k), 'must be a number of cm, 0 or more');
         c[k] = isNum(c[k]) ? 0 : fallback[k];
       }
