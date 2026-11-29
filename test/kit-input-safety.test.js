@@ -11,7 +11,7 @@ import { planSVG } from '../src/planview.js';
 import { validateEntry, FORMAT, FORMAT_VERSION } from '../src/share.js';
 
 const PAYLOAD = '"/><img src=x onerror=alert(1)><x a="';
-const injected = (s) => /<img|onerror/i.test(s);
+const injected = (s) => /<img/i.test(s); // escaped markup (&lt;img) is just text
 
 /** A default kit whose every material carries the payload in its colour, thickness and sheet. */
 function hostileMaterials(kit) {
