@@ -64,7 +64,7 @@ export function createMakeView({ getKit, getCompiled, changed, restructured }) {
       el.dataset.key = 'make';
       el.replaceChildren(h('div', { class: 'page make' },
         h('div', { class: 'page-head' },
-          h('h2', {}, 'Make'),
+          h('h2', { tabindex: '-1' }, 'Make'), // focus lands here when a rebuild takes its control away
           h('div', { class: 'mm-meter', id: 'make-meter' }),
           h('span', { class: 'grow' }),
           handCutButton(() => ({ kit: getKit(), compiled: getCompiled() }), download, ic('download')), // T3
@@ -104,7 +104,7 @@ export function createMakeView({ getKit, getCompiled, changed, restructured }) {
     const calib = renderCalibration();
     el.querySelector('#make-calib').replaceChildren(...(calib ? [calib] : []));
     el.querySelector('#make-legend').replaceChildren(sheetLegend(getCompiled().machine, 'Numbers match the assembly guide. Hover a part for details.', getCompiled().nesting)); // T3
-    const fileOpts = { drawLabels: getKit().drawLabels, title: (s) => `${getKit().name} – ${s.material.name} ${s.index}` };
+    const fileOpts = { drawLabels: getKit().drawLabels, title: (s) => `${getKit().name} – ${s.material.name} ${s.index}`, sheets: getCompiled().sheets };
     el.querySelector('#make-sheets').replaceChildren(...getCompiled().sheets.map((s) => h('article', { class: 'sheet-card' },
       h('header', {},
         h('span', { class: 'sw', style: `background:${s.material.color}` }),

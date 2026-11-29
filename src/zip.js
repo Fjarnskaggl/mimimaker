@@ -23,6 +23,12 @@ export function makeZip(files, date = new Date()) {
   const day = (((date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate()) & 0xffff;
   const chunks = [], central = [];
   let offset = 0;
+  // two entries with one name would overwrite each other when unzipped
+  const seen = new Set();
+  for (const { name } of files) {
+    if (seen.has(name)) throw new Error(`Two files in the zip are both named "${name}"`);
+    seen.add(name);
+  }
   for (const file of files) {
     const name = enc.encode(file.name);
     const data = typeof file.data === 'string' ? enc.encode(file.data) : file.data;

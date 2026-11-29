@@ -162,6 +162,20 @@ export function createPlanEditor({ getKit, view, select, renderInspector, markPl
     return h('div', { class: 'stage-wrap' }, canvas, bar, foot);
   }
 
+  // <body> (or the inspector's heading, where focus lands when a pick or a
+  // rebuild takes its control away) counts as "in the 3D view" only while the
+  // person last pressed or moved the pointer on the stage: focus that fell
+  // there from the inspector or a closed popover must not nudge, turn or remove
+  const restingFocus = (t) => t === document.body || !!t?.matches?.('#sidebar .insp-title');
+  let stageLast = true;
+  if (typeof document !== 'undefined') {
+    const onStage = (ev) => !!ev.target?.closest?.('.stage-wrap'); // the stage and its 3D handles
+    document.addEventListener('pointerdown', (ev) => { stageLast = onStage(ev); }, true);
+    document.addEventListener('pointermove', (ev) => { if (!stageLast && onStage(ev)) stageLast = true; }, { passive: true });
+    // (the heading taking focus back after a rebuild is not a move of its own)
+    document.addEventListener('focusin', (ev) => { if (!restingFocus(ev.target)) stageLast = !!ev.target?.closest?.('.stage'); });
+  }
+
   function onKey(ev) {
     const tag = ev.target?.tagName;
     const typing = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
@@ -177,7 +191,7 @@ export function createPlanEditor({ getKit, view, select, renderInspector, markPl
       return;
     }
     const mod = ev.ctrlKey || ev.metaKey;
-    const key = ev.key.toLowerCase();
+    const key = (ev.key || '').toLowerCase(); // autofill and some extensions send keydowns without a key
     // a checkbox, radio or select has no text of its own to undo, so the app's
     // undo works there too, the same as the Undo button
     const textEntry = tag === 'TEXTAREA' || (tag === 'INPUT' && !/^(checkbox|radio|button|submit|reset|range|color)$/.test(ev.target.type));
@@ -186,7 +200,7 @@ export function createPlanEditor({ getKit, view, select, renderInspector, markPl
     if (mod || ev.altKey) return;
     // the plan and Design's 3D view share the shortcuts; in 3D only while nothing
     // else has focus, so a focused list button keeps its own keys
-    const in3d = view.tab === 'preview' && view.step === 'design' && (ev.target === document.body || ev.target?.closest?.('.stage'));
+    const in3d = view.tab === 'preview' && view.step === 'design' && ((restingFocus(ev.target) && stageLast) || ev.target?.closest?.('.stage'));
     if (view.tab !== 'plan' && !in3d) return;
     const step = ev.shiftKey ? 10 : 1;
     const actions = {
