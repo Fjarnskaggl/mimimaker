@@ -1,0 +1,136 @@
+// Make step: the machine and scale, the fit test, the cut sheets, the
+// materials and advanced settings, and Download kit (the zip).
+
+import { zipCutFiles, zipFileList } from '../export/bundle.js';
+import { kitHandCutFiles } from '../export/handcut.js';
+import { kitPrintCutFiles } from '../export/printcut.js';
+import { guideHTML } from '../guide.js';
+import { compileKit } from '../kit.js';
+import { ledMapSVG } from '../ledmap.js';
+import { shoppingFile } from '../lighting/shopping.js';
+import { calibrate, couponSVG, estimateCutMinutes, fitCoupon, formatMinutes } from '../make.js';
+import { MACHINES, SCALES, formatMoney } from '../materials.js';
+import { sheetPreviewSVG } from '../svg.js';
+import { h } from '../ui/dom.js';
+import { checkField, numberField, section, selectField } from '../ui/fields.js';
+import { ic } from '../ui/icons.js';
+import { allMachinesField, handCutButton, kitCost, machineBedFields, materialLibrary, printCutButton, sheetDownloadButtons, sheetLegend, sheetSettings, updatePrintCutButton } from '../ui/t3.js';
+import { toast } from '../ui/toast.js';
+import { makeZip } from '../zip.js';
+import { download, slug } from '../app/files.js';
+
+/**
+ * ctx: getKit and getCompiled (read each time: undo and new kits replace
+ * them), changed() and restructured() (recompile and redraw).
+ */
+export function createMakeView({ getKit, getCompiled, changed, restructured }) {
+  function renderCalibration() {
+    const boards = getCompiled().usedMats.filter((m) => m.kind === 'board');
+    if (!boards.length) return null;
+    const cards = boards.map((m) => {
+      const c = fitCoupon(m);
+      return h('article', { class: 'calib-card', 'data-calibrate': m.id },
+        h('header', {},
+          h('span', { class: 'sw', style: `background:${m.color}` }),
+          h('strong', {}, m.name),
+          m.calibrated ? h('span', { class: 'calibrated' }, `Calibrated · ${m.thickness.toFixed(2)} mm`) : h('span', { class: 'uncal' }, 'Not calibrated'),
+          h('button', { class: 'mm-btn mm-btn--sm', type: 'button', onclick: () => download(`fit-test-${m.id}.svg`, couponSVG(m, getCompiled().machine), 'image/svg+xml') }, ic('download'), 'Fit test')),
+        h('div', { class: 'slots', role: 'group', 'aria-label': `Snug slot for ${m.name}` }, c.slots.map((sl) => h('button', {
+          class: 'slot', type: 'button', 'aria-pressed': String(Math.abs(sl.width - m.thickness) < 1e-6 && !!m.calibrated),
+          onclick: () => {
+            const i = getKit().materials.findIndex((x) => x.id === m.id);
+            getKit().materials[i] = calibrate(getKit().materials[i], sl.width);
+            restructured();
+            toast(`${m.name} set to ${sl.width.toFixed(2)} mm. Every joint now fits that board.`);
+          },
+        }, h('b', {}, sl.index), ` ${sl.width.toFixed(2)}`))));
+    });
+    return h('section', { class: 'calib' },
+      h('h3', {}, 'Fit test'),
+      h('p', { class: 'hint' }, 'Cut the comb, push a scrap of each board into the numbered slots, and pick the first one that holds it snugly without forcing.'),
+      h('div', { class: 'calib-grid' }, cards));
+  }
+
+  // T3 material library (src/ui/t3.js); rebuilt when the getKit() object is replaced (undo, templates)
+  let matLib = null, matsOpen = false, advOpen = false; // keep the Materials and Advanced panels open across Make rebuilds (undo, redo)
+  const matSettingsOpen = new Set(); // materials whose machine settings are open, kept when undo rebuilds the library
+  function materialsPanel() {
+    if (!matLib || matLib.kit !== getKit()) matLib = materialLibrary({ kit: getKit(), machine: () => getCompiled()?.machine, onChange: changed, onRestructure: restructured, open: matSettingsOpen });
+    return matLib;
+  }
+
+  function renderMake(el) {
+    if (el.dataset.key !== 'make' || !el.querySelector('.page.make')) {
+      el.dataset.key = 'make';
+      el.replaceChildren(h('div', { class: 'page make' },
+        h('div', { class: 'page-head' },
+          h('h2', {}, 'Make'),
+          h('div', { class: 'mm-meter', id: 'make-meter' }),
+          h('span', { class: 'grow' }),
+          handCutButton(() => ({ kit: getKit(), compiled: getCompiled() }), download, ic('download')), // T3
+          printCutButton(() => ({ kit: getKit(), compiled: getCompiled() }), download, ic('download')), // T3
+          h('button', { id: 'btn-zip', type: 'button', class: 'mm-btn mm-btn--primary', onclick: exportZip }, ic('download'), 'Download kit')),
+        h('div', { class: 'make-setup' },
+          selectField('Cutting machine', getKit().machine, Object.entries(MACHINES).map(([k, m]) => [k, m.name]), (v) => { getKit().machine = v; changed(); }),
+          Object.assign(selectField('Scale', getKit().scale, SCALES.map((sc) => [sc, `1:${sc}`]), (v) => { getKit().scale = Number(v); changed(); }), { className: 'field narrow' }),
+          allMachinesField(() => getKit(), changed)), // T3: changed() so the toggle is an undo step
+        h('div', { id: 'make-calib' }),
+        h('section', { class: 'calib' }, h('h3', {}, 'Sheets'), h('div', { id: 'make-legend' }), h('div', { id: 'make-sheets', class: 'sheets-grid' })),
+        h('details', { class: 'more', open: advOpen, ontoggle: (e) => { advOpen = e.target.open; } }, h('summary', {}, ic('sliders'), 'Advanced'), h('div', {},
+          h('div', { class: 'grid2' },
+            numberField('Finger width (0 = auto)', getKit().fingerWidth, (v) => { getKit().fingerWidth = Math.max(0, v); changed(); }, { min: 0, max: 30, step: 0.5, unit: 'mm' }),
+            numberField('Glue tab width', getKit().tabWidth, (v) => { getKit().tabWidth = Math.max(1, v); changed(); }, { min: 1, max: 15, step: 0.5, unit: 'mm' })),
+          checkField('Draw part numbers with a Cricut pen', getKit().drawLabels, (v) => { getKit().drawLabels = v; changed(); }),
+          h('div', { id: 'make-bed' }))),
+        h('details', { class: 'more', open: matsOpen, ontoggle: (e) => { matsOpen = e.target.open; } }, h('summary', {}, ic('sheets'), 'Materials'), h('div', { id: 'make-materials' }))));
+    }
+    const { dims, parts, sheets } = getCompiled();
+    const minutes = sheets.reduce((t, s) => t + estimateCutMinutes(s, getCompiled().machine), 0);
+    const cost = kitCost(getKit(), getCompiled()); // T3
+    el.querySelector('#make-meter').replaceChildren(
+      h('div', {}, h('span', {}, 'Model'), h('b', {}, `${dims.W.toFixed(0)} × ${dims.D.toFixed(0)} × ${dims.H.toFixed(0)}`, h('small', {}, ' mm'))),
+      h('div', {}, h('span', {}, 'Parts'), h('b', {}, parts.length)),
+      h('div', {}, h('span', {}, 'Sheets'), h('b', {}, sheets.length)),
+      h('div', {}, h('span', {}, 'Cutting'), h('b', {}, `≈ ${formatMinutes(minutes)}`)),
+      h('div', { title: 'Sheets × price per sheet (set prices under Materials)' }, h('span', {}, 'Material'), h('b', {}, formatMoney(cost.total, cost.currency)))); // T3
+    const bedSlot = el.querySelector('#make-bed'); // T3 machine bed size / kerf
+    if (!bedSlot.firstChild) bedSlot.append(machineBedFields(() => getKit(), changed));
+    bedSlot.firstChild.update();
+    const lib = materialsPanel(); // T3
+    const slot = el.querySelector('#make-materials');
+    if (slot.firstChild !== lib) slot.replaceChildren(lib);
+    lib.update(getCompiled());
+    updatePrintCutButton(el, getKit(), getCompiled()); // T3
+    const calib = renderCalibration();
+    el.querySelector('#make-calib').replaceChildren(...(calib ? [calib] : []));
+    el.querySelector('#make-legend').replaceChildren(sheetLegend(getCompiled().machine, 'Numbers match the assembly guide. Hover a part for details.', getCompiled().nesting)); // T3
+    const fileOpts = { drawLabels: getKit().drawLabels, title: (s) => `${getKit().name} – ${s.material.name} ${s.index}` };
+    el.querySelector('#make-sheets').replaceChildren(...getCompiled().sheets.map((s) => h('article', { class: 'sheet-card' },
+      h('header', {},
+        h('span', { class: 'sw', style: `background:${s.material.color}` }),
+        h('strong', {}, `${s.material.name} · ${s.index} of ${s.count}`),
+        ...sheetDownloadButtons(s, getCompiled().machine, fileOpts, download)), // T3
+      h('div', { html: sheetPreviewSVG(s) }),
+      sheetSettings(s, getCompiled().machine), // T3
+      h('div', { class: 'meta' }, `${s.w} × ${s.h} mm · ${s.placements.length} parts: ${s.placements.map((p) => '#' + p.part.id).sort((a, b) => a.slice(1) - b.slice(1)).join(' ')}`))));
+  }
+
+  // ---------------------------------------------------------------- export
+  function exportZip() {
+    const cut = zipCutFiles(getKit(), getCompiled(), compileKit, { drawLabels: getKit().drawLabels, title: (s) => `${getKit().name} – ${s.material.name} ${s.index}`, allMachines: !!getKit().zipAllMachines }); // T3
+    const files = cut.files;
+    files.push(...kitHandCutFiles(getCompiled().sheets, { title: getKit().name })); // T3
+    try { files.push(...kitPrintCutFiles(getCompiled(), getKit())); } catch (e) { console.warn('print-then-cut skipped:', e); } // T3: never block the getKit()
+    files.push({ name: 'assembly-guide.html', data: guideHTML(getKit(), getCompiled()) });
+    if (getCompiled().lighting?.enabled && getCompiled().lighting.leds.length) files.push({ name: 'led-map.svg', data: ledMapSVG(getCompiled(), { standalone: true }) });
+    if (shoppingFile(getCompiled().lighting)) files.push(shoppingFile(getCompiled().lighting)); // [T5] shopping list
+    files.push({ name: 'kit.json', data: JSON.stringify(getKit(), null, 2) });
+    files.push({
+      name: 'README.txt',
+      data: `${getKit().name}\n\nOpen assembly-guide.html in a browser for the parts list, Design Space steps and assembly instructions.\n${cut.readme}kit.json re-opens this design in mimimaker.\n\n${zipFileList([...files, { name: 'README.txt' }])}`, // T3 file list
+    });
+    download(`${slug(getKit().name)}.zip`, makeZip(files), 'application/zip');
+  }
+
+  return { renderMake, exportZip };
+}

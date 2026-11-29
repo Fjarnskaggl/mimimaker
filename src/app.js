@@ -7,42 +7,37 @@
 
 import { compileKit } from './kit.js';
 import { CATALOG, defaultKit, defaultMaterialFor } from './catalog.js';
-import { ROOM_TYPES, applyRoomType } from './templates.js';
-import { ledMapSVG, ledRows } from './ledmap.js';
-import { MACHINES, SCALES, formatMoney } from './materials.js';
+import { applyRoomType } from './templates.js';
 import { rotateItem, snap, findFreeSpot } from './plan.js';
-import { fitCoupon, couponSVG, calibrate, estimateCutMinutes, formatMinutes } from './make.js';
-import { shareHash, kitFromHash, decodeKit, shareSummary, linkSizeNote, unwrapKitFile } from './share.js';
+import { estimateCutMinutes, formatMinutes } from './make.js';
+import { unwrapKitFile } from './share.js';
 import { renderScene } from './preview3d.js';
-import { sheetPreviewSVG } from './svg.js';
-import { guideHTML } from './guide.js';
-// T4
-import { buildCompanion } from './ui/t4.js';
 import { makeZip } from './zip.js';
-import { icon, MIMI, MARK } from './ui/art.js';
+import { icon, MARK } from './ui/art.js';
 import { checksSummary } from './ui/checks.js';
 // T6: WebGL viewer + SVG fallback
-import { drawStage, rendererToggle, attachPicking, resetZoom, stageProjector, previewItem, onStageDrawn } from './ui/t6.js';
+import { drawStage, rendererToggle, attachPicking, stageProjector, previewItem, onStageDrawn } from './ui/t6.js';
 import { drawGizmo } from './ui/gizmo.js';
 // T1: piece library (search, difficulty, part counts)
 import { pieceLibrary } from './ui/t1.js';
 // T3 wiring: per-machine cut files
-import { sheetDownloadButtons, sheetSettings, sheetLegend, nestInBackground, handCutButton, printCutButton, updatePrintCutButton, materialLibrary, kitCost, allMachinesField, machineBedFields } from './ui/t3.js';
-import { zipCutFiles, zipFileList } from './export/bundle.js';
-import { kitHandCutFiles } from './export/handcut.js';
-import { kitPrintCutFiles } from './export/printcut.js';
+import { nestInBackground } from './ui/t3.js';
 // T2 shells
 import { syncShellRoom, shellWiresLights } from './ui/t2.js';
-import { openedSharedText, openSubmitDialog, openBundleDialog } from './ui/t7.js';
+import { openSubmitDialog, openBundleDialog } from './ui/t7.js';
 import { creatorBundle } from './share/bundle.js';
-import { shoppingFile } from './lighting/shopping.js';
-import { h, frag } from './ui/dom.js';
+import { h } from './ui/dom.js';
 import { ic } from './ui/icons.js';
 import { createInspector } from './views/inspector.js';
 import { createPlanEditor } from './views/plan.js';
-import { numberField, selectField, checkField, section } from './ui/fields.js';
+import { download, slug } from './app/files.js';
+import { renderWiring } from './views/wiring.js';
+import { renderBuild } from './views/build.js';
+import { createMakeView } from './views/make.js';
+import { createStart } from './views/start.js';
+import { createSharing } from './app/share.js';
 import { toast } from './ui/toast.js';
-import { normalizeKit, loadKit, saveKit, newKitId } from './app/kitio.js';
+import { normalizeKit, loadKit, saveKit } from './app/kitio.js';
 import { createHistory } from './app/history.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -60,34 +55,6 @@ const view = {
 const stats = { compiles: 0 }; // work counters for the perf budgets (test/e2e/perf-*.e2e.cjs)
 
 // ------------------------------------------------------------------ helpers
-
-
-
-// Inside a claude.ai artifact, plain <a download> links are blocked, so use the
-// viewer's save capability when it's available.
-const inArtifact = typeof window !== 'undefined' && !!window.claude?.use;
-const savesReady = inArtifact ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null);
-
-
-async function download(name, data, type) {
-  const saver = await savesReady;
-  if (saver) {
-    try {
-      await saver.save({ filename: name, data: new Blob([data], { type }) });
-    } catch (err) {
-      if (err?.code !== 'declined') toast(`Couldn't save ${name}: ${err?.message || err?.code || 'unavailable here'}.`, 'error');
-    }
-    return;
-  }
-  if (inArtifact) { toast('Downloads aren\'t available in this view.', 'error'); return; }
-  const url = URL.createObjectURL(new Blob([data], { type }));
-  const a = h('a', { href: url, download: name });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
-const slug = (s) => (s || 'kit').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kit';
 
 // ------------------------------------------------------------- recompile
 function update({ sidebar = false } = {}) {
@@ -319,7 +286,7 @@ function renderView() {
   if (!compiled) return;
   const el = $('#view');
   if (view.step === 'make') return renderMake(el);
-  if (view.step === 'build') return renderBuild(el);
+  if (view.step === 'build') return renderBuild(el, { kit, compiled });
   renderStage(el);
 }
 
@@ -344,7 +311,7 @@ function renderStage(el) {
   }
   if (name === '3d') drawScene();
   else if (name === 'plan') drawPlan();
-  else renderWiring(el.querySelector('.wiring'));
+  else renderWiring(el.querySelector('.wiring'), { kit, compiled, turnLightsOn });
 }
 
 function build3d(bar) {
@@ -443,274 +410,20 @@ function drawScene() {
   drawStage(stage, compiled.faces3d, night === view.night ? view : { ...view, night }, kit); // T6
 }
 
-// ------------------------------------------------------------ light: wiring
-function renderWiring(el) {
-  if (!el) return;
-  if (!compiled.lighting?.enabled || !compiled.lighting.leds.length) {
-    const off = !kit.lighting.enabled && (kit.lighting.leds.length || shellWiresLights(kit));
-    el.replaceChildren(off
-      ? h('div', { class: 'map-head' }, h('p', { class: 'hint' }, 'Lights are off, so no wire holes are cut. Turn them on to see each wire route, hole and lead length here.'),
-        h('button', { type: 'button', class: 'mm-btn mm-btn--sm', 'data-action': 'lights-on', onclick: turnLightsOn }, 'Turn lights on'))
-      : h('p', { class: 'hint' }, 'Add a light to see its wire route, holes and lead lengths here.'));
-    return;
-  }
-  const rows = ledRows(compiled);
-  const table = h('div', { class: 'table-wrap' }, h('table', { class: 'led-table' },
-    h('thead', {}, h('tr', {}, ['LED', 'Name', 'Mounted on', 'Colour', 'Wire run', 'Lead needed'].map((t) => h('th', {}, t)))),
-    h('tbody', {}, rows.map((r) => h('tr', {},
-      h('td', {}, h('span', { class: 'wire', style: `background:${r.wireColor}` }), r.label),
-      h('td', {}, r.name || '—'), h('td', {}, r.where), h('td', {}, r.color),
-      h('td', { class: 'num' }, `${r.runCm.toFixed(1)} cm`), h('td', { class: 'num' }, h('b', {}, `≥ ${r.leadCm} cm`)))))));
-  el.replaceChildren(
-    h('div', { class: 'map-head' },
-      h('p', { class: 'hint' }, compiled.lighting.leds.some((l) => l.inside) // T2 shells: LEDs the shell places itself (#16)
-        ? `Seen from behind the shell, the side you wire on. Dashed lines run inside the shell to the small holes in the back wall; from there run each wire along its line to the ${compiled.lighting.power.kind === 'usb' ? 'USB lead' : 'battery box'}.`
-        : `Seen from behind the room, the side you wire on. ${compiled.lighting.holeDiameter.toFixed(1)} mm holes are pre-cut at each LED; run each wire along its line to the ${compiled.lighting.power.kind === 'usb' ? 'USB lead' : 'battery box'}.`),
-      h('button', { class: 'mm-btn mm-btn--sm', type: 'button', onclick: () => download(`${slug(kit.name)}-led-map.svg`, ledMapSVG(compiled, { standalone: true }), 'image/svg+xml') }, ic('download'), 'SVG')),
-    h('div', { class: 'map-wrap', html: ledMapSVG(compiled) }),
-    table);
-}
-
-// --------------------------------------------------------------------- make
-function renderCalibration() {
-  const boards = compiled.usedMats.filter((m) => m.kind === 'board');
-  if (!boards.length) return null;
-  const cards = boards.map((m) => {
-    const c = fitCoupon(m);
-    return h('article', { class: 'calib-card', 'data-calibrate': m.id },
-      h('header', {},
-        h('span', { class: 'sw', style: `background:${m.color}` }),
-        h('strong', {}, m.name),
-        m.calibrated ? h('span', { class: 'calibrated' }, `Calibrated · ${m.thickness.toFixed(2)} mm`) : h('span', { class: 'uncal' }, 'Not calibrated'),
-        h('button', { class: 'mm-btn mm-btn--sm', type: 'button', onclick: () => download(`fit-test-${m.id}.svg`, couponSVG(m, compiled.machine), 'image/svg+xml') }, ic('download'), 'Fit test')),
-      h('div', { class: 'slots', role: 'group', 'aria-label': `Snug slot for ${m.name}` }, c.slots.map((sl) => h('button', {
-        class: 'slot', type: 'button', 'aria-pressed': String(Math.abs(sl.width - m.thickness) < 1e-6 && !!m.calibrated),
-        onclick: () => {
-          const i = kit.materials.findIndex((x) => x.id === m.id);
-          kit.materials[i] = calibrate(kit.materials[i], sl.width);
-          restructured();
-          toast(`${m.name} set to ${sl.width.toFixed(2)} mm. Every joint now fits that board.`);
-        },
-      }, h('b', {}, sl.index), ` ${sl.width.toFixed(2)}`))));
-  });
-  return h('section', { class: 'calib' },
-    h('h3', {}, 'Fit test'),
-    h('p', { class: 'hint' }, 'Cut the comb, push a scrap of each board into the numbered slots, and pick the first one that holds it snugly without forcing.'),
-    h('div', { class: 'calib-grid' }, cards));
-}
-
-// T3 material library (src/ui/t3.js); rebuilt when the kit object is replaced (undo, templates)
-let matLib = null, matsOpen = false, advOpen = false; // keep the Materials and Advanced panels open across Make rebuilds (undo, redo)
-const matSettingsOpen = new Set(); // materials whose machine settings are open, kept when undo rebuilds the library
-function materialsPanel() {
-  if (!matLib || matLib.kit !== kit) matLib = materialLibrary({ kit, machine: () => compiled?.machine, onChange: changed, onRestructure: restructured, open: matSettingsOpen });
-  return matLib;
-}
-
-function renderMake(el) {
-  if (el.dataset.key !== 'make' || !el.querySelector('.page.make')) {
-    el.dataset.key = 'make';
-    el.replaceChildren(h('div', { class: 'page make' },
-      h('div', { class: 'page-head' },
-        h('h2', {}, 'Make'),
-        h('div', { class: 'mm-meter', id: 'make-meter' }),
-        h('span', { class: 'grow' }),
-        handCutButton(() => ({ kit, compiled }), download, ic('download')), // T3
-        printCutButton(() => ({ kit, compiled }), download, ic('download')), // T3
-        h('button', { id: 'btn-zip', type: 'button', class: 'mm-btn mm-btn--primary', onclick: exportZip }, ic('download'), 'Download kit')),
-      h('div', { class: 'make-setup' },
-        selectField('Cutting machine', kit.machine, Object.entries(MACHINES).map(([k, m]) => [k, m.name]), (v) => { kit.machine = v; changed(); }),
-        Object.assign(selectField('Scale', kit.scale, SCALES.map((sc) => [sc, `1:${sc}`]), (v) => { kit.scale = Number(v); changed(); }), { className: 'field narrow' }),
-        allMachinesField(() => kit, changed)), // T3: changed() so the toggle is an undo step
-      h('div', { id: 'make-calib' }),
-      h('section', { class: 'calib' }, h('h3', {}, 'Sheets'), h('div', { id: 'make-legend' }), h('div', { id: 'make-sheets', class: 'sheets-grid' })),
-      h('details', { class: 'more', open: advOpen, ontoggle: (e) => { advOpen = e.target.open; } }, h('summary', {}, ic('sliders'), 'Advanced'), h('div', {},
-        h('div', { class: 'grid2' },
-          numberField('Finger width (0 = auto)', kit.fingerWidth, (v) => { kit.fingerWidth = Math.max(0, v); changed(); }, { min: 0, max: 30, step: 0.5, unit: 'mm' }),
-          numberField('Glue tab width', kit.tabWidth, (v) => { kit.tabWidth = Math.max(1, v); changed(); }, { min: 1, max: 15, step: 0.5, unit: 'mm' })),
-        checkField('Draw part numbers with a Cricut pen', kit.drawLabels, (v) => { kit.drawLabels = v; changed(); }),
-        h('div', { id: 'make-bed' }))),
-      h('details', { class: 'more', open: matsOpen, ontoggle: (e) => { matsOpen = e.target.open; } }, h('summary', {}, ic('sheets'), 'Materials'), h('div', { id: 'make-materials' }))));
-  }
-  const { dims, parts, sheets } = compiled;
-  const minutes = sheets.reduce((t, s) => t + estimateCutMinutes(s, compiled.machine), 0);
-  const cost = kitCost(kit, compiled); // T3
-  el.querySelector('#make-meter').replaceChildren(
-    h('div', {}, h('span', {}, 'Model'), h('b', {}, `${dims.W.toFixed(0)} × ${dims.D.toFixed(0)} × ${dims.H.toFixed(0)}`, h('small', {}, ' mm'))),
-    h('div', {}, h('span', {}, 'Parts'), h('b', {}, parts.length)),
-    h('div', {}, h('span', {}, 'Sheets'), h('b', {}, sheets.length)),
-    h('div', {}, h('span', {}, 'Cutting'), h('b', {}, `≈ ${formatMinutes(minutes)}`)),
-    h('div', { title: 'Sheets × price per sheet (set prices under Materials)' }, h('span', {}, 'Material'), h('b', {}, formatMoney(cost.total, cost.currency)))); // T3
-  const bedSlot = el.querySelector('#make-bed'); // T3 machine bed size / kerf
-  if (!bedSlot.firstChild) bedSlot.append(machineBedFields(() => kit, changed));
-  bedSlot.firstChild.update();
-  const lib = materialsPanel(); // T3
-  const slot = el.querySelector('#make-materials');
-  if (slot.firstChild !== lib) slot.replaceChildren(lib);
-  lib.update(compiled);
-  updatePrintCutButton(el, kit, compiled); // T3
-  const calib = renderCalibration();
-  el.querySelector('#make-calib').replaceChildren(...(calib ? [calib] : []));
-  el.querySelector('#make-legend').replaceChildren(sheetLegend(compiled.machine, 'Numbers match the assembly guide. Hover a part for details.', compiled.nesting)); // T3
-  const fileOpts = { drawLabels: kit.drawLabels, title: (s) => `${kit.name} – ${s.material.name} ${s.index}` };
-  el.querySelector('#make-sheets').replaceChildren(...compiled.sheets.map((s) => h('article', { class: 'sheet-card' },
-    h('header', {},
-      h('span', { class: 'sw', style: `background:${s.material.color}` }),
-      h('strong', {}, `${s.material.name} · ${s.index} of ${s.count}`),
-      ...sheetDownloadButtons(s, compiled.machine, fileOpts, download)), // T3
-    h('div', { html: sheetPreviewSVG(s) }),
-    sheetSettings(s, compiled.machine), // T3
-    h('div', { class: 'meta' }, `${s.w} × ${s.h} mm · ${s.placements.length} parts: ${s.placements.map((p) => '#' + p.part.id).sort((a, b) => a.slice(1) - b.slice(1)).join(' ')}`))));
-}
-
-// -------------------------------------------------------------------- build
-function renderBuild(el) {
-  const html = guideHTML(kit, compiled);
-  // sandboxed: the guide runs no script (it has none), so kit text in it can't
-  // either; same-origin and modals let the Print button call its print()
-  const frame = h('iframe', { class: 'guide-frame', title: 'Assembly guide', sandbox: 'allow-same-origin allow-modals' });
-  frame.srcdoc = html;
-  el.dataset.key = 'build';
-  el.replaceChildren(h('div', { class: 'page' },
-    h('div', { class: 'guide-tools' },
-      h('h2', {}, 'Build'),
-      inArtifact ? null : h('button', { type: 'button', class: 'mm-btn', onclick: () => frame.contentWindow?.print() }, 'Print guide'),
-      h('button', { type: 'button', class: 'mm-btn', onclick: () => download(`${slug(kit.name)}-guide.html`, html, 'text/html') }, ic('download'), 'Download guide')),
-    frame));
-  buildCompanion(el.querySelector('.page'), kit, compiled); // T4
-}
-
-// ---------------------------------------------------------------- export
-function exportZip() {
-  const cut = zipCutFiles(kit, compiled, compileKit, { drawLabels: kit.drawLabels, title: (s) => `${kit.name} – ${s.material.name} ${s.index}`, allMachines: !!kit.zipAllMachines }); // T3
-  const files = cut.files;
-  files.push(...kitHandCutFiles(compiled.sheets, { title: kit.name })); // T3
-  try { files.push(...kitPrintCutFiles(compiled, kit)); } catch (e) { console.warn('print-then-cut skipped:', e); } // T3: never block the kit
-  files.push({ name: 'assembly-guide.html', data: guideHTML(kit, compiled) });
-  if (compiled.lighting?.enabled && compiled.lighting.leds.length) files.push({ name: 'led-map.svg', data: ledMapSVG(compiled, { standalone: true }) });
-  if (shoppingFile(compiled.lighting)) files.push(shoppingFile(compiled.lighting)); // [T5] shopping list
-  files.push({ name: 'kit.json', data: JSON.stringify(kit, null, 2) });
-  files.push({
-    name: 'README.txt',
-    data: `${kit.name}\n\nOpen assembly-guide.html in a browser for the parts list, Design Space steps and assembly instructions.\n${cut.readme}kit.json re-opens this design in mimimaker.\n\n${zipFileList([...files, { name: 'README.txt' }])}`, // T3 file list
-  });
-  download(`${slug(kit.name)}.zip`, makeZip(files), 'application/zip');
-}
-
-async function shareLink() {
-  closePops();
-  const pop = $('#share-pop');
-  pop.hidden = false;
-  $('#share-url').value = '';
-  $('#share-url').placeholder = 'Making link…';
-  $('#share-note').textContent = '';
-  $('#share-summary').textContent = shareSummary(kit); // T7
-  pop.querySelector('.share-warn')?.remove();
-  const url = location.href.split('#')[0] + await shareHash(kit);
-  const long = linkSizeNote(url.length); // T7: some apps cut long links
-  if (long) $('#share-note').after(h('p', { class: 'hint share-warn', role: 'note' }, long));
-  $('#share-url').value = url;
-  $('#share-url').select();
-  try { await navigator.clipboard.writeText(url); $('#share-note').textContent = 'Copied. Anyone with the link gets their own copy of this design.'; } catch {
-    $('#share-note').textContent = 'Copy the link above. Anyone with it gets their own copy of this design.';
-  }
-  if (inArtifact) $('#share-note').textContent += ' Links open in the website version of mimimaker.';
-}
-
-// ------------------------------------------------------------------ start
-// T7: a room started from Start is not a remix, so it drops the remix credit.
-function freshRoom(next) { delete next.origin; return next; }
-function replaceKit(next, message, { keepId = false } = {}) {
-  if (!keepId) {
-    next.id = newKitId(); // a new room starts its own build progress
-    delete next.progressName;
-  }
-  kit = next;
-  resetZoom(); // T6: a new room starts in its fitted view
-  $('#kit-name').value = kit.name;
-  view.sel = null;
-  thumbCache.clear();
-  closeDrawer();
-  if ($('#start').open) $('#start').close();
-  restructured();
-  hist.undoToast(message);
-}
-
-function buildStart() {
-  const dlg = $('#start');
-  const cards = ROOM_TYPES.map((rt) => h('button', {
-    class: 'rt-card', type: 'button', 'aria-label': `Start from ${rt.name}`, 'data-room': rt.id,
-    onclick: () => replaceKit(freshRoom(applyRoomType(kit, rt.id)), `${rt.name} loaded. Click any piece to change it.`),
-  }, h('span', { class: 'thumb' }), h('strong', {}, rt.name), h('span', { class: 'rt-blurb' }, rt.blurb)));
-  const blank = h('button', {
-    id: 'start-blank', class: 'rt-card blank', type: 'button',
-    onclick: () => {
-      const next = structuredClone(kit);
-      Object.assign(next, { name: 'My room', items: [], openings: [], shell: null });
-      delete next.roomType;
-      next.lighting = { ...next.lighting, enabled: false, leds: [] };
-      replaceKit(freshRoom(next), 'Blank room ready. Add pieces from the Pieces drawer.');
-    },
-  }, h('span', { class: 'thumb' }, ic('plus')), h('strong', {}, 'Blank room'), h('span', { class: 'rt-blurb' }, 'An empty box at the current size. Add your own pieces.'));
-  dlg.replaceChildren(h('div', { class: 'start-inner' },
-    h('div', { class: 'start-head' }, frag(MIMI.hello),
-      h('div', {}, h('h2', {}, 'Make a tiny world'),
-        h('p', {}, 'Pick a room to start from. It replaces the room, its furniture and lights; your scale, machine and materials stay.')),
-      h('button', { type: 'button', class: 'mm-btn mm-btn--quiet mm-btn--icon', 'data-action': 'close', 'aria-label': 'Close', onclick: () => dlg.close() }, ic('close'))),
-    h('div', { class: 'rt-grid' }, cards, blank),
-    h('div', { class: 'start-foot' },
-      h('label', { class: 'mm-btn', for: 'file-open' }, ic('sheets'), 'Open a file'),
-      h('button', { type: 'button', class: 'mm-btn mm-btn--quiet', onclick: () => dlg.close() }, 'Keep my design'))));
-}
-function openStart() {
-  closePops();
-  const dlg = $('#start');
-  for (const card of dlg.querySelectorAll('.rt-card[data-room]')) {
-    const thumb = card.querySelector('.thumb');
-    if (!thumb.firstChild) thumb.innerHTML = roomThumb(card.dataset.room);
-  }
-  dlg.showModal();
-}
+// ------------------------------------------------------------------ views
+// Make, Start and share links (views/, app/); Wiring and Build take the kit
+// and its parts each time they draw
+const { renderMake, exportZip } = createMakeView({ getKit: () => kit, getCompiled: () => compiled, changed, restructured });
+const { replaceKit, buildStart, openStart } = createStart({
+  getKit: () => kit, setKit: (next) => { kit = next; }, view, undoToast: (msg) => hist.undoToast(msg),
+  restructured, closeDrawer, closePops, thumbCache, roomThumb,
+});
+const { shareLink, openSharedHash } = createSharing({
+  getKit: () => kit, setKit: (next) => { kit = next; }, view, hist, hadStoredKit,
+  restructured, closeDrawer, closePops, thumbCache,
+});
 
 // ------------------------------------------------------------------- init
-/**
- * Open the share link in `hash`, if it holds one. The person's own design
- * stays one Undo away (and on the toast's button): opening a link must never
- * lose it. Returns true when the hash held a link.
- */
-async function openSharedHash(hash, { atStart = false } = {}) {
-  const shared = kitFromHash(hash);
-  if (!shared) return false;
-  try { window.history.replaceState(null, '', location.pathname + location.search); } catch { /* ignore */ }
-  let next;
-  try {
-    next = normalizeKit(await decodeKit(shared));
-  } catch {
-    setTimeout(() => toast('That share link is damaged, so your last design was opened instead.', 'error'), 0);
-    return true;
-  }
-  let hadOwn = true;
-  if (atStart) {
-    // the design that was open before the link: the first undo step, so the
-    // link's design can't overwrite it for good
-    hadOwn = hadStoredKit;
-    if (hadOwn) hist.commitNow();
-    kit = next;
-  } else {
-    hist.flush();
-    kit = next;
-    resetZoom();
-    $('#kit-name').value = kit.name;
-    view.sel = null;
-    thumbCache.clear();
-    closeDrawer();
-    restructured();
-  }
-  const text = openedSharedText(kit); // T7
-  setTimeout(() => (hadOwn ? hist.undoToast(text, 'Back to mine') : toast(text)), 0);
-  return true;
-}
-
 async function init() {
   await openSharedHash(location.hash, { atStart: true });
   // a share link pasted into a tab that already has the studio open

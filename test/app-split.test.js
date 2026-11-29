@@ -21,7 +21,8 @@ test('app.js uses the modules instead of keeping its own copies', () => {
   for (const name of ['numberField', 'selectField', 'checkField', 'section', 'toast', 'normalizeKit', 'loadKit', 'saveKit', 'newKitId', 'replaceInPlace', 'commitNow', 'scheduleCommit', 'undoToast']) {
     assert.doesNotMatch(app, new RegExp(`^(async )?function ${name}\\(`, 'm'), `app.js no longer defines ${name}`);
   }
-  assert.match(app, /from '\.\/ui\/fields\.js'/);
+  // the field helpers are used by the screens split out of app.js (views/), not by app.js itself
+  assert.ok(['views/inspector.js', 'views/make.js'].every((f) => /from '\.\.\/ui\/fields\.js'/.test(src(f))), 'the views use ui/fields.js');
   assert.match(app, /from '\.\/ui\/toast\.js'/);
   assert.match(app, /from '\.\/app\/kitio\.js'/);
   assert.match(app, /from '\.\/app\/history\.js'/);
