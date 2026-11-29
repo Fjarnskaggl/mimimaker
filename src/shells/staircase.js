@@ -8,7 +8,7 @@
 
 import { nookWalls } from './nook.js';
 import { wiredLight, under } from './wire.js';
-import { buildStairs } from './stairs.js';
+import { buildStairs, stairCuttable } from './stairs.js';
 import { panelOutline, profilePlain, profileTabs, rectPoly } from '../geometry.js';
 
 export const STAIRCASE_DEFAULTS = {
@@ -43,20 +43,25 @@ const tabsOf = (profile) => profile.filter((s) => s.d < 0);
 export function pickSteps(zTop, run, t, want = 0, {
   pitch: [pLo, pHi] = [0, Infinity],
   hint = 'make the landing lower or shallower, or change the step count',
+  minFeature = 0,
 } = {}) {
   const fits = (n) => {
     if (!(n >= 2 && zTop / n >= t + 2 && run / (n - 1) >= 3 * t)) return false;
     const p = zTop / n / (run / (n - 1));
     return p >= pLo && p <= pHi;
   };
+  // a picked count also keeps its tabs, slots and risers cuttable (a tall
+  // climb over a long run would otherwise get 40 tiny steps), unless none does
+  const cuttable = (c) => stairCuttable({ rise: zTop / c, going: run / (c - 1), t, minFeature });
   let n = clampInt(want, 0, 40);
-  if (!n) {
+  for (const ok of n ? [] : [cuttable, () => true]) {
     let best = Infinity;
     for (let c = 2; c <= 40; c++) {
-      if (!fits(c)) continue;
+      if (!fits(c) || !ok(c)) continue;
       const err = Math.abs(zTop / c / (run / (c - 1)) - PITCH);
       if (err < best) { best = err; n = c; }
     }
+    if (n) break;
   }
   if (!n || !fits(n)) {
     const what = n ? `${n} steps don't fit` : 'No number of steps fits';
@@ -65,7 +70,7 @@ export function pickSteps(zTop, run, t, want = 0, {
   return n;
 }
 
-export function buildStaircase({ W, D, H, t, fingerWidth, holes = {} }, params) {
+export function buildStaircase({ W, D, H, t, fingerWidth, minFeature, holes = {} }, params) {
   const P = { ...STAIRCASE_DEFAULTS, ...params };
   const Wi = W - 2 * t, Di = D - t, Hi = H - 2 * t;
   const parts = [], joints = [], lights = [], warnings = [];
@@ -79,7 +84,7 @@ export function buildStaircase({ W, D, H, t, fingerWidth, holes = {} }, params) 
   const sw = P.stairWidth > 0 ? clamp(P.stairWidth, 15, Wi * 0.6) : clamp(Wi * 0.32, 18, Wi * 0.6);
   const run = Di - dL; // the stair starts at the open front and runs to the landing
 
-  const n = pickSteps(zTop, run, t, P.steps);
+  const n = pickSteps(zTop, run, t, P.steps, { minFeature });
   const rise = zTop / n, going = run / (n - 1);
 
   // ---------------------------------------------------------------- stairs

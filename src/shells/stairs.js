@@ -20,6 +20,15 @@ const CLEAR = 0.1;
 const tabsOf = (profile) => profile.filter((s) => s.d < 0);
 
 /**
+ * Whether a stair of this rise and going cuts cleanly where the smallest
+ * clean feature is `minFeature` (mm): each tread's tab (a third of the going)
+ * and the stringer left in front of its slot, and each riser's height.
+ */
+export function stairCuttable({ rise, going, t, minFeature = 0 }) {
+  return going / 3 - CLEAR >= minFeature - 1e-9 && rise - t >= minFeature - 1e-9;
+}
+
+/**
  * @param {object} o
  * @param {number} o.steps number of rises
  * @param {number} o.rise height of each rise (mm)

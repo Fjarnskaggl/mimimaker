@@ -339,6 +339,7 @@ export function compileKit(kit) {
 
   const openings = [];
   const glueSills = new Set(); // part ids whose thin strip is a deliberate sill glued along a joint
+  const misfitWalls = new Set(); // walls with an opening that runs off them (already warned about)
   const holes = { back: [], left: [], right: [] };
   (kit.openings || []).forEach((o) => {
     const wi = wallInfo[o.wall];
@@ -352,6 +353,7 @@ export function compileKit(kit) {
       : rectPoly(x, y, w, h);
     if (x < wi.u0 + 1 || x + w > wi.u0 + wi.len - 1 || y + h > t + Hi - 1) {
       warn(`${cap(o.wall)} wall ${o.kind} doesn't fit inside the wall — adjust its position or size.`);
+      misfitWalls.add(o.wall);
     }
     holes[o.wall].push(poly);
     openings.push({ ...o, x, y, w, h, poly, door });
@@ -811,13 +813,18 @@ export function compileKit(kit) {
   // tears or comes out ragged; at the user's own sizes and materials, say so
   // (one warning per part shape: repeated parts share it)
   const stripSeen = new Map();
-  // a room wall with a door keeps a deliberate DOOR_SILL strip under it, and
-  // the hidden base's back a strip under its hatch, both glued down along
-  // their joint: not what this check is for
-  const doorWalls = new Set(openings.filter((o) => o.door).map((o) => `Room box/${ROOM_FACE_NAMES[o.wall]}`));
+  // a wall with a door keeps a deliberate DOOR_SILL strip under it (a room
+  // box wall, or the same wall of a book-nook shell), and the hidden base's
+  // back a strip under its hatch, all glued down along their joint: not what
+  // this check is for. A wall whose opening runs off it (and its wallpaper)
+  // is already warned about; its sliver isn't reported twice.
+  const wallParts = (walls) => new Set([...walls].flatMap((w) => [`Room box/${ROOM_FACE_NAMES[w]}`, `Shell/${ROOM_FACE_NAMES[w]}`]));
+  const doorWalls = wallParts(openings.filter((o) => o.door).map((o) => o.wall));
+  const skipWalls = new Set([...wallParts(misfitWalls), ...[...misfitWalls].map((w) => `Wallpaper/${cap(w)} wallpaper`)]);
   for (const part of parts) {
     const m = mats.get(part.material);
-    if (!m || part.w < 1e-6 || part.h < 1e-6 || doorWalls.has(`${part.group}/${part.name}`) || glueSills.has(part.id)) continue;
+    const where = `${part.group}/${part.name}`;
+    if (!m || part.w < 1e-6 || part.h < 1e-6 || doorWalls.has(where) || skipWalls.has(where) || glueSills.has(part.id)) continue;
     const min = minJointFeature(machine, m);
     // even a big part can hide a thin strip between holes, so every part
     // shape is measured, once: repeats in this kit share one warning, and
