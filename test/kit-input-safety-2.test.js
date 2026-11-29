@@ -292,3 +292,13 @@ test('a book-nook shell keeps the room size it sets, even metres at 1:87', async
     }
   }
 });
+
+test('an opening missing its sill, width or height gets the same default as a new one, so nothing compiles to NaN', async () => {
+  const { normalizeKit } = await import('../src/app/kitio.js');
+  const { compileKit } = await import('../src/kit.js');
+  const kit = normalizeKit({ openings: [{ wall: 'back', kind: 'window' }, { wall: 'right', kind: 'door' }] });
+  assert.deepEqual(kit.openings.map(({ sill, width, height }) => [sill, width, height]), [[90, 60, 90], [0, 80, 200]]);
+  for (const o of kit.openings) assert.ok(Number.isFinite(o.pos), 'a position along the wall');
+  const c = compileKit(kit);
+  for (const p of c.parts) for (const poly of p.polys) for (const [x, y] of poly) assert.ok(Number.isFinite(x) && Number.isFinite(y), p.name);
+});
