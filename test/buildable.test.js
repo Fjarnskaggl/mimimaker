@@ -16,6 +16,7 @@ import { billOfMaterials, bomText } from '../src/build/bom.js';
 import { faceParts } from '../src/build/exploded.js';
 import { validatePiece } from '../src/pieces/schema.js';
 import { loadPiece } from '../src/pieces/load.js';
+import { readdirSync, readFileSync } from 'node:fs';
 
 /** Pieces from the audit still waiting for their fix (each later PR empties this). */
 const PENDING = new Set([]);
@@ -514,6 +515,11 @@ test('a felt curtain at its smallest size warns about its thin strip', () => {
 
 test('default kits and every catalogue piece at its default size and material warn of no thin strips', () => {
   assert.deepEqual(stripWarnings(compileKit(defaultKit())), []);
+  // and the kits in the gallery (their window trims' glazing bars included)
+  const dir = new URL('../kits/', import.meta.url).pathname;
+  for (const f of readdirSync(dir).filter((n) => n.endsWith('.kit.json'))) {
+    assert.deepEqual(stripWarnings(compileKit(JSON.parse(readFileSync(dir + f, 'utf8')).kit)), [], f);
+  }
   for (const type of Object.keys(CATALOG)) {
     const c = compileKit(soloKit(base, type, {}, defaultMaterialFor(CATALOG[type], base.materials)));
     assert.deepEqual(stripWarnings(c), [], type);

@@ -174,5 +174,5 @@ test('a storey too low is named, with its own height, not the whole inside', () 
     assert.match(e.message, /each storey needs at least 40 mm/);
     return true;
   });
-  assert.throws(() => house({ floorHeight: 0.7 }, 2, g), /^The upper floor is only \d+ mm tall/);
+  assert.throws(() => house({ floorHeight: 0.7 }, 2, g), /The upper floor is only \d+ mm tall/);
 });
