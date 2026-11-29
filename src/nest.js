@@ -175,10 +175,45 @@ export function packMaxRects(parts, sheetW, sheetH, { margin = SHEET_MARGIN, gap
  * runs when the shelf rows need two or more.
  */
 export function packBest(parts, sheetW, sheetH, opts = {}) {
+  packWork.runs++;
   const shelf = packShelves(parts, sheetW, sheetH, opts);
   if (shelf.sheets.length < 2) return shelf;
   const rects = packMaxRects(parts, sheetW, sheetH, opts);
   return rects.sheets.length < shelf.sheets.length ? rects : shelf;
+}
+
+/** How many times packBest has packed, so tests can count the nesting an edit does. */
+export const packWork = { runs: 0 };
+
+// Layouts packBest gave lately, by sheet, spacing and the parts' sizes in order.
+// A layout depends on nothing else, so an edit that leaves a material's parts
+// the same sizes (moving a piece, a light, a colour) reuses its layout.
+const recent = new Map();
+const RECENT = 32;
+
+/**
+ * packBest, remembering its last few answers. Each answer is handed back with
+ * these `parts` in it, in fresh objects, so callers may change what they get.
+ */
+export function packBestCached(parts, sheetW, sheetH, { margin = SHEET_MARGIN, gap = PART_GAP } = {}) {
+  let key = `${sheetW},${sheetH},${margin},${gap}`;
+  for (const p of parts) key += `;${p.w},${p.h}`;
+  let hit = recent.get(key);
+  if (hit) recent.delete(key); // most recent last
+  else {
+    const res = packBest(parts, sheetW, sheetH, { margin, gap });
+    const at = new Map(parts.map((p, i) => [p, i]));
+    hit = {
+      sheets: res.sheets.map((s) => ({ ...s, placements: s.placements.map((pl) => ({ ...pl, part: at.get(pl.part) })) })),
+      oversize: res.oversize.map((p) => at.get(p)),
+    };
+    if (recent.size >= RECENT) recent.delete(recent.keys().next().value);
+  }
+  recent.set(key, hit);
+  return {
+    sheets: hit.sheets.map((s) => ({ ...s, placements: s.placements.map((pl) => ({ ...pl, part: parts[pl.part] })) })),
+    oversize: hit.oversize.map((i) => parts[i]),
+  };
 }
 
 /**

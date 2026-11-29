@@ -10,7 +10,7 @@ import { resolveLook, faceTexture, textureChoices, textureChoice, setTextureChoi
 const PREF_KEY = 'mimimaker.t6.webgl';
 // zoom is the viewer's own (wheel), kept here so every redraw uses it: the app
 // may pass a fresh copy of its view each time (the Light step does)
-const state = { want: readPref(), viewer: null, loading: false, failed: null, last: null, button: null, zoom: 1, listHover: null };
+const state = { want: readPref(), viewer: null, loading: false, failed: null, last: null, button: null, zoom: 1, listHover: null, preview: null };
 
 function readPref() {
   try { return localStorage.getItem(PREF_KEY) === '1'; } catch { return false; }
@@ -242,15 +242,28 @@ function moveFaces(faces, index, { offset = [0, 0, 0], turns = 0, centre = [0, 0
   return faces.map((f) => (f.item !== index ? f : { ...f, polys: f.polys.map((poly) => poly.map(pt)), n: rot(f.n) }));
 }
 
-/** Show piece `index` moved (see moveFaces) while it's dragged; null puts it back. */
+/**
+ * Show piece `index` moved (see moveFaces) while it's dragged; null puts it back.
+ * The sketch view redraws the whole scene, so it draws once a frame with the
+ * latest move: pointer moves can come faster than frames, or in bursts.
+ */
 export function previewItem(stage, index, xf) {
   const l = state.last;
   if (!l || l.stage !== stage) return;
   if (stage.dataset.renderer === 'webgl' && state.viewer) { state.viewer.previewItem(index, xf); return; }
-  const old = stage.querySelector(':scope > svg.scene-svg');
-  const html = renderScene(xf ? moveFaces(l.faces, index, xf) : l.faces, svgOptions(l.view));
-  if (old) old.outerHTML = html; else stage.innerHTML = html; // keep anything else on the stage, like the no-WebGL note
-  paintSvgHover(stage);
+  const first = !state.preview;
+  state.preview = { stage, index, xf, faces: l.faces };
+  if (first) requestAnimationFrame(drawPreview);
+}
+function drawPreview() {
+  const p = state.preview, l = state.last;
+  state.preview = null;
+  // a redraw since (e.g. the drag was kept) already shows the kit as it is
+  if (!p || !l || l.stage !== p.stage || l.faces !== p.faces || !p.stage.isConnected || p.stage.dataset.renderer !== 'svg') return;
+  const old = p.stage.querySelector(':scope > svg.scene-svg');
+  const html = renderScene(p.xf ? moveFaces(l.faces, p.index, p.xf) : l.faces, svgOptions(l.view));
+  if (old) old.outerHTML = html; else p.stage.innerHTML = html; // keep anything else on the stage, like the no-WebGL note
+  paintSvgHover(p.stage);
 }
 
 /** Back to the fitted view, e.g. when another kit opens. */
