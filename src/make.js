@@ -3,6 +3,7 @@
 
 import { strokeText } from './labels.js';
 import { machineSettings } from './materials.js';
+import { kerfOffset, LASER_COLORS } from './export/laser.js';
 
 export const COUPON_STEPS = [-0.2, -0.1, 0, 0.1, 0.2];
 const SLOT_DEPTH = 8, SLOT_PITCH = 14, END = 9, HEIGHT = 22;
@@ -28,19 +29,38 @@ export function fitCoupon(material, { steps = COUPON_STEPS } = {}) {
 
 const f = (v) => String(Math.round(v * 1000) / 1000);
 
-/** Cricut-ready SVG of the coupon: black cut outline, blue pen slot numbers. */
-export function couponSVG(material) {
+const xmlEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+/**
+ * SVG of the coupon for `machine` (a Cricut when omitted). Cricut and
+ * Silhouette: black cut outline, blue pen slot numbers. Laser: the laser
+ * layers (red cut, black engraved numbers) with the cut kerf-compensated like
+ * the laser cut files, so each slot comes out at the width it is labelled and
+ * calibration measures the board, not the beam.
+ */
+export function couponSVG(material, machine) {
   const c = fitCoupon(material);
-  const m = 5, W = c.w + 2 * m, H = c.h + 2 * m;
-  const T = ([x, y]) => [x + m, m + c.h - y]; // y-up → SVG y-down
-  const cut = 'M' + c.polys[0].map((p) => T(p).map(f).join(' ')).join('L') + 'Z';
-  const draw = c.slots.flatMap((s) => strokeText(String(s.index), s.x, c.h - s.depth - 5, 3.2))
+  const laser = machine?.family === 'laser';
+  const kerf = laser ? machineSettings(material, machine).kerf || 0 : 0;
+  const outline = laser ? kerfOffset(c.polys, kerf)[0] : c.polys[0];
+  const xs = outline.map(([x]) => x), ys = outline.map(([, y]) => y);
+  const x0 = Math.min(0, ...xs), y0 = Math.min(0, ...ys), x1 = Math.max(c.w, ...xs), y1 = Math.max(c.h, ...ys);
+  const m = 5, W = x1 - x0 + 2 * m, H = y1 - y0 + 2 * m;
+  const T = ([x, y]) => [x - x0 + m, m + y1 - y]; // y-up → SVG y-down
+  const cut = 'M' + outline.map((p) => T(p).map(f).join(' ')).join('L') + 'Z';
+  const numbers = c.slots.flatMap((s) => strokeText(String(s.index), s.x, c.h - s.depth - 5, 3.2))
     .map((seg) => 'M' + seg.map((p) => T(p).map(f).join(' ')).join('L')).join('');
+  const slots = c.slots.map((s) => s.width.toFixed(2)).join(' / ');
+  const title = `Fit test – ${xmlEsc(material.name)} (slots ${slots} mm${laser ? `, cut kerf-compensated for ${f(kerf)} mm kerf` : ''})`;
+  const layers = laser
+    ? `<g id="cut" fill="none" stroke="${LASER_COLORS.cut}" stroke-width="0.01"><path d="${cut}"/></g>
+<g id="engrave" fill="none" stroke="${LASER_COLORS.engrave}" stroke-width="0.01" stroke-linecap="round"><path d="${numbers}"/></g>`
+    : `<g id="cut" fill="none" stroke="#000000" stroke-width="0.25"><path d="${cut}"/></g>
+<g id="draw" fill="none" stroke="#1e63c6" stroke-width="0.3" stroke-linecap="round"><path d="${numbers}"/></g>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${f(W)}mm" height="${f(H)}mm" viewBox="0 0 ${f(W)} ${f(H)}">
-<title>Fit test – ${material.name} (slots ${c.slots.map((s) => s.width.toFixed(2)).join(' / ')} mm)</title>
-<g id="cut" fill="none" stroke="#000000" stroke-width="0.25"><path d="${cut}"/></g>
-<g id="draw" fill="none" stroke="#1e63c6" stroke-width="0.3" stroke-linecap="round"><path d="${draw}"/></g>
+<title>${title}</title>
+${layers}
 </svg>
 `;
 }

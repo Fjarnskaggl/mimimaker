@@ -41,7 +41,8 @@ test('fit test: a laser coupon is kerf-compensated, so each slot comes out at th
     assert.ok(kerf > 0);
     const c = fitCoupon(mat);
     const pts = cutPoints(couponSVG(mat, machine));
-    const xs = pts.map(([x]) => x);
+    // the grown outline starts kerf/2 left of the coupon's own x = 0
+    const raw = pts.map(([x]) => x), xs = raw.map((x) => x - Math.min(...raw) - kerf / 2);
     assert.ok(close(Math.max(...xs) - Math.min(...xs), c.w + kerf), `outline grows by the kerf (${kerf} mm)`);
     for (const s of c.slots) {
       // the slot's walls are pulled in by kerf/2 each, so the beam's burn opens it back to s.width

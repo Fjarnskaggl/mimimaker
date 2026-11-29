@@ -1032,7 +1032,7 @@ function renderCalibration() {
         h('span', { class: 'sw', style: `background:${m.color}` }),
         h('strong', {}, m.name),
         m.calibrated ? h('span', { class: 'calibrated' }, `Calibrated · ${m.thickness.toFixed(2)} mm`) : h('span', { class: 'uncal' }, 'Not calibrated'),
-        h('button', { class: 'mm-btn mm-btn--sm', type: 'button', onclick: () => download(`fit-test-${m.id}.svg`, couponSVG(m), 'image/svg+xml') }, ic('download'), 'Fit test')),
+        h('button', { class: 'mm-btn mm-btn--sm', type: 'button', onclick: () => download(`fit-test-${m.id}.svg`, couponSVG(m, compiled.machine), 'image/svg+xml') }, ic('download'), 'Fit test')),
       h('div', { class: 'slots', role: 'group', 'aria-label': `Snug slot for ${m.name}` }, c.slots.map((sl) => h('button', {
         class: 'slot', type: 'button', 'aria-pressed': String(Math.abs(sl.width - m.thickness) < 1e-6 && !!m.calibrated),
         onclick: () => {
