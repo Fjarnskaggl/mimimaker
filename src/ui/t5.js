@@ -137,16 +137,18 @@ export function setEffect(led, id) {
 
 const FIELD_SPECS = {
   fairy: [
-    { key: 'bulbs', label: 'Bulbs', min: 1, max: 100, step: 1 },
-    { key: 'lengthMm', label: 'String length', min: 10, max: 5000, step: 10, unit: 'mm' },
+    { key: 'bulbs', label: 'Bulbs', step: 1 },
+    { key: 'lengthMm', label: 'String length', step: 10, unit: 'mm' },
   ],
   strip: [
-    { key: 'lengthMm', label: 'Strip length', min: 5, max: 2000, step: 5, unit: 'mm' },
-    { key: 'ledsPerM', label: 'LEDs per metre', min: 10, max: 240, step: 1 },
+    { key: 'lengthMm', label: 'Strip length', step: 5, unit: 'mm' },
+    { key: 'ledsPerM', label: 'LEDs per metre', step: 1 },
   ],
-  fan: [{ key: 'sizeMm', label: 'Blade span', min: 20, max: 200, step: 5, unit: 'mm' }],
-  turntable: [{ key: 'sizeMm', label: 'Platform', min: 20, max: 200, step: 5, unit: 'mm' }],
+  fan: [{ key: 'sizeMm', label: 'Blade span', step: 5, unit: 'mm' }],
+  turntable: [{ key: 'sizeMm', label: 'Platform', step: 5, unit: 'mm' }],
 };
+// the ranges live with the effects, so a kit from a link or a file is held to them too
+for (const [fx, specs] of Object.entries(FIELD_SPECS)) for (const f of specs) [f.min, f.max] = EFFECTS[fx].limits[f.key];
 /** The number fields an effect needs (real product sizes, not scaled). */
 export const effectFieldSpecs = (led) => FIELD_SPECS[effectOf(led)] || [];
 

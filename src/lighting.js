@@ -15,7 +15,7 @@
 
 import { ellipsePoly, pointInPolygon, bbox } from './geometry.js';
 import { planCircuit, supplyFor } from './lighting/circuit.js';
-import { EFFECTS, effectOf, effectLoad, effectWarnings } from './lighting/effects.js';
+import { EFFECTS, effectOf, effectLoad, effectWarnings, effectValue, cleanEffectFields } from './lighting/effects.js';
 import { planCutouts } from './lighting/cutouts.js';
 import { planCover, coverRange } from './lighting/cover.js';
 import { wiredLights, planShellLed } from './lighting/shell.js';
@@ -109,7 +109,8 @@ export function normalizeLighting(L = {}) {
     ...L,
     enabled: !!L.enabled, holeDiameter: L.holeDiameter || 3,
     power: { wall: 'back', pos: 20, elev: 20, kind: 'battery', ...(L.power || {}) },
-    leds: Array.isArray(L.leds) ? L.leds : [],
+    // numbers from a link or a file skip the inspector: hold them to its ranges
+    leds: Array.isArray(L.leds) ? L.leds.filter((l) => l && typeof l === 'object').map(cleanEffectFields) : [],
   };
 }
 
@@ -197,7 +198,7 @@ export function planLighting(lighting, ctx) {
       label, name: led.name || '', mount: led.mount, face, u, v, p, color: led.color || 'warm',
       route: route.points, length, leadCm: Math.ceil((length / 10 + 3) / 5) * 5,
       effect: fx, load: effectLoad(led), misplaced,
-      size: Math.min(200, Math.max(20, led.sizeMm ?? EFFECTS[fx]?.defaults?.sizeMm ?? 50)),
+      size: EFFECTS[fx]?.limits?.sizeMm ? effectValue(led, 'sizeMm', fx) : Number.isFinite(led.sizeMm) ? Math.min(200, Math.max(20, led.sizeMm)) : 50,
     });
   });
   // LEDs the shell places itself: its own holes, wired from there (#16)

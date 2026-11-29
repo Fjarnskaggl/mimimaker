@@ -24,21 +24,23 @@ export const EFFECTS = {
     name: 'Fairy-light string', blurb: 'Tiny bulbs on thin copper wire, fed through one hole.',
     mAPerBulb: 4, // micro fairy bulbs usually draw 1–3 mA; 4 mA is on the safe side
     defaults: { bulbs: 10, lengthMm: 500 },
+    limits: { bulbs: [1, 100], lengthMm: [10, 5000] },
   },
   strip: {
     name: 'LED strip', blurb: 'A piece of 5 V LED strip, cut at its marks (USB power).',
     mAPerLed: 20, // worst case per LED on a 5 V strip at full brightness
     ledsPerCut: 3, // cut marks every 3 LEDs on many 5 V strips
     defaults: { lengthMm: 100, ledsPerM: 60 },
+    limits: { lengthMm: [5, 2000], ledsPerM: [10, 240] },
   },
   // devices: current is a conservative running figure in mA (see motion.js for the parts)
   fan: {
     name: 'Ceiling fan (motor)', blurb: 'A geared 3 V micro motor above the ceiling turns cut fan blades.',
-    device: true, mA: 80, defaults: { sizeMm: 60 }, // 45 mA no-load, more with blades
+    device: true, mA: 80, defaults: { sizeMm: 60 }, limits: { sizeMm: [20, 200] }, // 45 mA no-load, more with blades
   },
   turntable: {
     name: 'Turntable (motor)', blurb: 'A geared 3 V micro motor under the floor turns a cut platform.',
-    device: true, mA: 80, defaults: { sizeMm: 50 },
+    device: true, mA: 80, defaults: { sizeMm: 50 }, limits: { sizeMm: [20, 200] },
   },
   vibe: { name: 'Vibration (motor)', blurb: 'A 10 mm vibration disc that makes a piece tremble.', device: true, mA: 60 },
   sound: {
@@ -48,6 +50,29 @@ export const EFFECTS = {
 };
 
 export const effectOf = (led) => (EFFECTS[led?.effect] ? led.effect : 'steady');
+
+const finite = (v) => typeof v === 'number' && Number.isFinite(v);
+
+/**
+ * One of an effect's number fields (bulbs, lengthMm, ledsPerM, sizeMm), held to
+ * the range the inspector allows (`limits`). A kit from a link or a file skips
+ * the inspector, so anything that isn't a number reads as the effect default.
+ */
+export function effectValue(led, key, fx = effectOf(led)) {
+  const e = EFFECTS[fx];
+  const v = led?.[key];
+  const [lo, hi] = e.limits?.[key] || [-Infinity, Infinity];
+  return finite(v) ? Math.min(hi, Math.max(lo, v)) : e.defaults?.[key];
+}
+
+/** `led` with every effect number it has held to its range (absent ones stay absent). */
+export function cleanEffectFields(led) {
+  const fx = effectOf(led);
+  const out = { ...led };
+  for (const key of Object.keys(EFFECTS[fx].limits || {})) if (key in out) out[key] = effectValue(out, key, fx);
+  if ('duty' in out && fx === 'steady') out.duty = finite(out.duty) ? clamp01(out.duty) : 1;
+  return out;
+}
 
 /** Electrical load of one light, in the form planCircuit takes. */
 export function effectLoad(led) {
@@ -59,8 +84,8 @@ export function effectLoad(led) {
     case 'candle':
       return { color, mA: base.mA, duty: EFFECTS.candle.duty, bulbs: 1, needs5V: false };
     case 'fairy': {
-      const bulbs = Math.max(1, Math.round(led.bulbs ?? EFFECTS.fairy.defaults.bulbs));
-      const lengthMm = led.lengthMm ?? EFFECTS.fairy.defaults.lengthMm;
+      const bulbs = Math.round(effectValue(led, 'bulbs', 'fairy'));
+      const lengthMm = effectValue(led, 'lengthMm', 'fairy');
       return { color, mA: bulbs * EFFECTS.fairy.mAPerBulb, duty: 1, bulbs, needs5V: false, lengthMm };
     }
     case 'strip': {
@@ -69,13 +94,13 @@ export function effectLoad(led) {
       return { color, mA: bulbs * EFFECTS.strip.mAPerLed, duty: 1, bulbs, needs5V: true, lengthMm, ledsPerM };
     }
     default:
-      return { color, mA: base.mA, duty: clamp01(led.duty ?? 1), bulbs: 1, needs5V: false };
+      return { color, mA: base.mA, duty: finite(led.duty) ? clamp01(led.duty) : 1, bulbs: 1, needs5V: false };
   }
 }
 
 const stripSpec = (led) => ({
-  lengthMm: Math.max(0, led.lengthMm ?? EFFECTS.strip.defaults.lengthMm),
-  ledsPerM: Math.max(1, led.ledsPerM ?? EFFECTS.strip.defaults.ledsPerM),
+  lengthMm: effectValue(led, 'lengthMm', 'strip'),
+  ledsPerM: effectValue(led, 'ledsPerM', 'strip'),
 });
 const stripLeds = (led) => { const { lengthMm, ledsPerM } = stripSpec(led); return Math.max(1, Math.floor((lengthMm / 1000) * ledsPerM + 1e-9)); };
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -112,7 +137,7 @@ export function effectWarnings(led, place, title) {
     }
   }
   if (effect === 'fairy') {
-    const len = led.lengthMm ?? EFFECTS.fairy.defaults.lengthMm;
+    const len = effectValue(led, 'lengthMm', 'fairy');
     if (len > 3 * place.span) {
       out.push({ level: 'info', msg: `${title}: a ${fmt(len)} mm fairy string is long for this spot — coil or zig-zag the spare, or hide it in a jar.` });
     }
