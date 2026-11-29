@@ -201,7 +201,7 @@ Node 18+ is only needed for the dev server and the tests.
 
 | Command | What it does |
 | --- | --- |
-| `npm start` | Serves the app at <http://localhost:5173>. Any static server works; `file://` doesn't, because browsers block module imports there. |
+| `npm start` | Serves the app at <http://localhost:5173>, to this computer only (`HOST=0.0.0.0 npm start` to open it from a phone on the same network). Any static server works; `file://` doesn't, because browsers block module imports there. |
 | `npm test` | Unit tests (Node's built-in test runner). |
 | `npm run test:e2e` | Browser tests with Playwright and Chromium, including the user-journey flows. |
 | `npm run build` | Writes `dist/mimimaker.html`, a single self-contained page that opens from `file://` or any host. |
