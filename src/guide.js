@@ -67,7 +67,7 @@ export function guideHTML(kit, compiled) {
   const cutting = cuttingFor(family, machine, { tools, scored, drawLabels: kit.drawLabels });
   const fileName = (s) => (laser ? laserFileName(s, 'svg') : sheetFileName(s));
 
-  const materialRows = sheetCounts.map(({ m, n }) => `<tr><td><span class="sw" style="background:${m.color}"></span>${esc(m.name)}</td><td>${m.thickness} mm</td><td>${n} × ${m.sheet[0]}×${m.sheet[1]} mm</td>${laser ? '' : `<td>${esc(bladeName(family, m.tool))}</td>`}</tr>`).join('');
+  const materialRows = sheetCounts.map(({ m, n }) => `<tr><td><span class="sw" style="background:${esc(m.color)}"></span>${esc(m.name)}</td><td>${esc(m.thickness)} mm</td><td>${n} × ${esc(m.sheet[0])}×${esc(m.sheet[1])} mm</td>${laser ? '' : `<td>${esc(bladeName(family, m.tool))}</td>`}</tr>`).join('');
 
   const matOf = new Map(groups.map((g) => [g.title, g.material]));
   const stepList = buildSteps(kit, compiled);
@@ -106,7 +106,7 @@ export function guideHTML(kit, compiled) {
     ? 'The map shows the shell from behind, unfolded flat. Each LED sits inside the shell: its dashed line runs inside to a small hole in the back wall, already cut (in an alley, down the cavity and along the floor channel), and the solid line is its wire route from there to the power box.'
     : 'The map shows the room from behind, unfolded flat: wire holes are already cut, and each coloured line is that LED\'s wire route to the power box.'}</p>
   <div class="ledmap">${ledMapSVG(compiled, { standalone: true })}</div>
-  <table><tr><th>LED</th><th>Name</th><th>Mounted on</th><th>Colour</th><th>Lead needed</th></tr>${ledRows(compiled).map((r) => `<tr><td><span class="sw" style="background:${r.wireColor}"></span>${r.label}</td><td>${esc(r.name || '—')}</td><td>${r.where}</td><td>${esc(r.color)}</td><td>≥ ${r.leadCm} cm</td></tr>`).join('')}</table>` : '';
+  <table><tr><th>LED</th><th>Name</th><th>Mounted on</th><th>Colour</th><th>Lead needed</th></tr>${ledRows(compiled).map((r) => `<tr><td><span class="sw" style="background:${r.wireColor}"></span>${esc(r.label)}</td><td>${esc(r.name || '—')}</td><td>${esc(r.where)}</td><td>${esc(r.color)}</td><td>≥ ${r.leadCm} cm</td></tr>`).join('')}</table>` : '';
 
   // What to buy for the lights (#57): T5's shopping list, prices always labelled as estimates.
   const money = (v) => v.toFixed(2);

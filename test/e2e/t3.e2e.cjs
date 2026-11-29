@@ -72,14 +72,25 @@ test('machine profiles: the kit zip carries the chosen machine’s files', async
 });
 
 test('true-shape nesting runs in a worker and swaps in fewer sheets', async () => {
-  const page = await open();
-  await chooseMachine(page, 'Cricut Joy Xtra');
+  // shelf rows and MaxRects already get most kits their fewest sheets; the
+  // bedroom on a Cricut Joy at 1:12 is one where true-shape nesting still saves one
+  const { pathToFileURL } = require('node:url');
+  const src = (f) => pathToFileURL(path.join(__dirname, '../../src', f)).href;
+  const { defaultKit } = await import(src('catalog.js'));
+  const { applyRoomType } = await import(src('templates.js'));
+  const { shareHash } = await import(src('share.js'));
+  const hash = await shareHash({ ...applyRoomType(defaultKit(), 'bedroom'), machine: 'joy', scale: 12 });
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  page.errors = [];
+  page.on('pageerror', (e) => page.errors.push(e.message));
+  await page.goto(URL + hash);
+  await page.waitForFunction(() => window.mimimaker?.kit?.machine === 'joy' && window.mimimaker.kit.scale === 12, null, { timeout: 8000 });
   await page.click('[data-step=make]');
   const note = page.locator('.nest-note');
   await note.waitFor({ timeout: 10000 });
   assert.match(await note.textContent(), /saved 1 sheet/);
-  assert.equal(await page.locator('.sheet-card').count(), 8);
-  assert.match(await page.locator('#summary').textContent(), /8 sheets/);
+  assert.equal(await page.locator('.sheet-card').count(), 9);
+  assert.match(await page.locator('#summary').textContent(), /9 sheets/);
   assert.ok(await page.evaluate(() => window.mimimaker.nestWorkerUsed === true), 'ran in a Web Worker');
   await shot(page, 'nested');
   assert.deepEqual(page.errors, []);

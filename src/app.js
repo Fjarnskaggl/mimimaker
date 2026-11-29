@@ -5,7 +5,7 @@
 // shows only the selected thing; a Checks pill instead of warning banners;
 // the piece library in a drawer; room types in a Start dialog.
 
-import { compileKit } from './kit.js';
+import { compileKit, sanitizeKit } from './kit.js';
 import { CATALOG, defaultKit, defaultMaterialFor } from './catalog.js';
 import { ROOM_TYPES, applyRoomType } from './templates.js';
 import { LED_COLORS, normalizeLighting } from './lighting.js';
@@ -124,14 +124,15 @@ function newKitId() {
 }
 function normalizeKit(k) {
   const base = defaultKit();
-  const out = { ...base, ...k, room: { ...base.room, ...(k.room || {}) } };
+  // a kit can come from a link, a file or the gallery: drop values that aren't safe to draw
+  const out = sanitizeKit({ ...base, ...k, room: { ...base.room, ...(k.room || {}) } });
   // a stable id for this room, kept across renames: build progress is saved under it.
   // A room from before ids remembers its name so its old build progress can move over.
   if (typeof out.id !== 'string' || !out.id) { out.id = newKitId(); if (out.name) out.progressName = out.name; }
   if (!Array.isArray(out.materials) || !out.materials.length) out.materials = structuredClone(DEFAULT_MATERIALS);
   out.materials = out.materials.map(withMaterialDefaults);
-  out.openings = Array.isArray(k.openings) ? k.openings : [];
-  out.items = Array.isArray(k.items) ? k.items : [];
+  if (!Array.isArray(out.openings)) out.openings = [];
+  if (!Array.isArray(out.items)) out.items = [];
   out.lighting = normalizeLighting(k.lighting || {}); // keeps the cable cover across undo, reload and files
   return out;
 }
@@ -1115,7 +1116,9 @@ function renderMake(el) {
 // -------------------------------------------------------------------- build
 function renderBuild(el) {
   const html = guideHTML(kit, compiled);
-  const frame = h('iframe', { class: 'guide-frame', title: 'Assembly guide' });
+  // sandboxed: the guide runs no script (it has none), so kit text in it can't
+  // either; same-origin and modals let the Print button call its print()
+  const frame = h('iframe', { class: 'guide-frame', title: 'Assembly guide', sandbox: 'allow-same-origin allow-modals' });
   frame.srcdoc = html;
   el.dataset.key = 'build';
   el.replaceChildren(h('div', { class: 'page' },

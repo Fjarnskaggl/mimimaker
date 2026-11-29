@@ -4,8 +4,8 @@
 import { buildBox, faceFrame, autoFingerWidth, minJointFeature, FACE_NAMES } from './box.js';
 import { foldNet, tabbedRect } from './fold.js';
 import { CATALOG, itemSize } from './catalog.js';
-import { TOOL_NAMES, effectiveSheet, machineFor } from './materials.js';
-import { packParts, SHEET_MARGIN } from './nest.js';
+import { TOOL_NAMES, effectiveSheet, machineFor, materialProblems } from './materials.js';
+import { packBest, SHEET_MARGIN } from './nest.js';
 import { labelAnchor } from './labels.js';
 import { planLighting, LED_COLORS, POWER_KINDS } from './lighting.js';
 import { archPoly, ellipsePoly, rectPoly, bbox, translatePolys } from './geometry.js';
@@ -40,6 +40,41 @@ function rotZ(rot, w, d) {
 }
 
 const fmtIds = (ids) => ids.map((i) => `#${i}`).join(', ');
+
+// ------------------------------------------------------------ kit input
+// A kit can come from anyone (a share link, an opened file, a gallery kit),
+// and its values end up in SVG and HTML. These are the values that must be one
+// of a known set: anything else is dropped before the kit is used.
+export const KIT_WALLS = ['back', 'left', 'right'];
+const badWall = (w) => !KIT_WALLS.includes(w);
+// A piece type that is a name every object has (toString, __proto__) rather
+// than a catalogue piece. Unknown names are left alone: the compiler skips them.
+const inheritedType = (t) => typeof t !== 'string' || (t in CATALOG && !Object.hasOwn(CATALOG, t));
+const badItem = (it) => !it || typeof it !== 'object' || inheritedType(it.type) || (it.wall != null && badWall(it.wall));
+
+/** Every value in `kit` that isn't safe to use, as `path: what's wrong` messages. */
+export function kitInputProblems(kit) {
+  const out = [];
+  (Array.isArray(kit?.materials) ? kit.materials : []).forEach((m, i) => materialProblems(m).forEach((p) => {
+    const [field] = p.split(' ');
+    out.push(`materials[${i}].${field}: ${p}`);
+  }));
+  (Array.isArray(kit?.openings) ? kit.openings : []).forEach((o, i) => { if (badWall(o?.wall)) out.push(`openings[${i}].wall must be one of ${KIT_WALLS.join(', ')}`); });
+  (Array.isArray(kit?.items) ? kit.items : []).forEach((it, i) => {
+    if (!it || typeof it !== 'object' || inheritedType(it.type)) out.push(`items[${i}].type must be the name of a catalogue piece`);
+    else if (it.wall != null && badWall(it.wall)) out.push(`items[${i}].wall must be one of ${KIT_WALLS.join(', ')}`);
+  });
+  return out;
+}
+
+/** A copy of `kit` without openings or pieces on an unknown wall or of an
+ * inherited type. Materials are cleaned by withMaterialDefaults(). */
+export function sanitizeKit(kit) {
+  const out = { ...kit };
+  if (Array.isArray(kit.openings)) out.openings = kit.openings.filter((o) => !badWall(o?.wall));
+  if (Array.isArray(kit.items)) out.items = kit.items.filter((it) => !badItem(it));
+  return out;
+}
 
 
 export function compileKit(kit) {
@@ -576,7 +611,7 @@ export function compileKit(kit) {
   for (const m of usedMats) {
     const [sw, sh] = effectiveSheet(m, machine);
     const mine = parts.filter((p) => p.material === m.id);
-    const packed = packParts(mine, sw, sh);
+    const packed = packBest(mine, sw, sh);
     for (const p of packed.oversize) {
       warn(`Part #${p.id} (${p.group} – ${p.name}, ${p.w.toFixed(0)}×${p.h.toFixed(0)} mm) is larger than a ${sw}×${sh} mm ${m.name} sheet. Shrink the design or use a bigger sheet/mat.`, 'error');
     }

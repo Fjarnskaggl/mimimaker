@@ -5,11 +5,14 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { compileKit } from '../src/kit.js';
 import { defaultKit } from '../src/catalog.js';
+import { applyRoomType } from '../src/templates.js';
 import { placementTransform, SHEET_MARGIN } from '../src/nest.js';
 import { trueShapeCore, workerSource } from '../src/export/trueshape.js';
 import { nestJobs, applyNestResults } from '../src/export/nestjobs.js';
 
 const joyKit = () => ({ ...defaultKit(), machine: 'joyxtra' });
+// a kit where true-shape nesting still beats shelf rows and MaxRects
+const savingKit = () => ({ ...applyRoomType(defaultKit(), 'bedroom'), machine: 'joy', scale: 12 });
 
 test('the worker source is self-contained and answers like the core', () => {
   const posted = [];
@@ -39,8 +42,10 @@ test('nestJobs: one job per material that needs more than one sheet', () => {
 });
 
 test('applyNestResults swaps in fewer sheets and keeps numbering, order and parts', () => {
-  const compiled = compileKit(joyKit());
+  const compiled = compileKit(savingKit());
   const before = compiled.sheets.length;
+  const ids = (sheets) => sheets.flatMap((s) => s.placements.map((p) => p.part.id)).sort((a, b) => a - b);
+  const placedBefore = ids(compiled.sheets); // a part too big for the Joy's mat is on no sheet
   const matOrder = [...new Set(compiled.sheets.map((s) => s.material.id))];
   const jobs = nestJobs(compiled);
   const core = trueShapeCore();
@@ -54,8 +59,7 @@ test('applyNestResults swaps in fewer sheets and keeps numbering, order and part
     assert.deepEqual(mine.map((s) => s.index), mine.map((_, i) => i + 1));
     for (const s of mine) assert.equal(s.count, mine.length);
   }
-  const placed = compiled.sheets.flatMap((s) => s.placements.map((p) => p.part.id)).sort((a, b) => a - b);
-  assert.deepEqual(placed, compiled.parts.map((p) => p.id).sort((a, b) => a - b), 'every part once');
+  assert.deepEqual(ids(compiled.sheets), placedBefore, 'every placed part once');
   for (const s of compiled.sheets) for (const pl of s.placements) for (const [x, y] of pl.part.polys[0].map(placementTransform(pl))) {
     assert.ok(x >= SHEET_MARGIN - 1e-6 && x <= s.w - SHEET_MARGIN + 1e-6 && y >= SHEET_MARGIN - 1e-6 && y <= s.h - SHEET_MARGIN + 1e-6);
   }

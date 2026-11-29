@@ -55,7 +55,7 @@ export function sheetPreviewSVG(sheet, { highlight = null, className = '' } = {}
     const size = Math.max(2.2, Math.min(p.label.size * 1.15, 6));
     const hl = highlight === p.id ? ' hl' : '';
     return `<g class="part${hl}" data-part="${p.id}"><title>#${p.id} ${esc(p.group)} – ${esc(p.name)} (${f(p.w)}×${f(p.h)} mm)</title>`
-      + `<path class="cut" d="${pathD(p.polys, T)}" fill="${color}" fill-rule="evenodd"/>`
+      + `<path class="cut" d="${pathD(p.polys, T)}" fill="${esc(color)}" fill-rule="evenodd"/>`
       + (p.scores.length ? `<path class="score" d="${linesD(p.scores, T)}"/>` : '')
       + `<text x="${f(lx)}" y="${f(ly)}" font-size="${f(size)}" dominant-baseline="central" text-anchor="middle">${p.id}</text></g>`;
   });

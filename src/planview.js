@@ -45,7 +45,7 @@ export function planSVG(kit, { selected = null, clashes = new Set(), guides = []
     if (o.wall === 'back') r = [s.x0, -T, s.x1 - s.x0, T];
     else if (o.wall === 'left') r = [-T, s.y0, T, s.y1 - s.y0];
     else r = [W, s.y0, T, s.y1 - s.y0];
-    out.push(`<g class="plan-opening${door ? ' door' : ''}${isSel('opening', i) ? ' sel' : ''}" data-oi="${i}"><title>${esc(door ? 'Door' : 'Window')} on the ${o.wall} wall</title><rect x="${f(r[0])}" y="${f(r[1])}" width="${f(r[2])}" height="${f(r[3])}"/>`);
+    out.push(`<g class="plan-opening${door ? ' door' : ''}${isSel('opening', i) ? ' sel' : ''}" data-oi="${i}"><title>${esc(door ? 'Door' : 'Window')} on the ${esc(o.wall)} wall</title><rect x="${f(r[0])}" y="${f(r[1])}" width="${f(r[2])}" height="${f(r[3])}"/>`);
     if (door) {
       const w = o.width;
       const arc = o.wall === 'back' ? `M${f(s.x0)} 0 v${f(w)} A${f(w)} ${f(w)} 0 0 0 ${f(s.x1)} 0`
@@ -83,7 +83,7 @@ export function planSVG(kit, { selected = null, clashes = new Set(), guides = []
       const depth = Math.max(4, T * 0.9);
       const r = it.wall === 'back' ? [s.x0, 0, s.x1 - s.x0, depth] : it.wall === 'left' ? [0, s.y0, depth, s.y1 - s.y0] : [W - depth, s.y0, depth, s.y1 - s.y0];
       cls.push('wall-item');
-      out.push(`<g class="${cls.join(' ')}" data-index="${i}"><title>${esc(def.label)} on the ${it.wall} wall</title><rect x="${f(r[0])}" y="${f(r[1])}" width="${f(r[2])}" height="${f(r[3])}" rx="1"/></g>`);
+      out.push(`<g class="${cls.join(' ')}" data-index="${i}"><title>${esc(def.label)} on the ${esc(it.wall)} wall</title><rect x="${f(r[0])}" y="${f(r[1])}" width="${f(r[2])}" height="${f(r[3])}" rx="1"/></g>`);
     }
   }
 

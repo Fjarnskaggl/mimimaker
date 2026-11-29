@@ -45,19 +45,62 @@ const TOOL_DEFAULTS = {
 };
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
+const positive = (v) => num(v) && v > 0;
 
-/** Fill in cut settings and price missing from materials saved by older versions. */
+// A material can come from a share link, an opened file or a gallery kit, and
+// its colour and sizes end up in SVG and HTML, so they must be plain values.
+export const isHexColor = (v) => typeof v === 'string' && /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v);
+const isSheet = (v) => Array.isArray(v) && v.length === 2 && v.every(positive);
+const FALLBACK = { color: '#d9cfc1', thickness: 0.3, sheet: [305, 305] }; // as newMaterial()
+
+// Cut settings, held to the inspector's ranges: anything that isn't a positive
+// number is the preset's, a number past the range is pulled back into it.
+const setting = (v, fallback, max = Infinity, { whole = false } = {}) => {
+  if (!positive(v)) return fallback;
+  const x = Math.min(max, v);
+  return whole ? Math.max(1, Math.round(x)) : x;
+};
+const MAX_MATERIAL_KERF = 1; // mm, as the machine kerf (BED_LIMITS.maxKerf)
+function cleanLaser(l, preset) {
+  const out = { ...l,
+    power: setting(l.power, preset.power, 100),
+    speed: setting(l.speed, preset.speed),
+    passes: setting(l.passes, preset.passes, 20, { whole: true }) };
+  if ('kerf' in out) {
+    if (num(out.kerf) && out.kerf >= 0) out.kerf = Math.min(MAX_MATERIAL_KERF, out.kerf);
+    else delete out.kerf; // the machine's kerf applies
+  }
+  return out;
+}
+function cleanSilhouette(s, preset) {
+  return { ...s, passes: setting(s.passes, preset.passes, 50, { whole: true }), speed: setting(s.speed, preset.speed, 30) };
+}
+
+/** What is wrong with a material's colour, thickness or sheet size, as messages. */
+export function materialProblems(m) {
+  const out = [];
+  if (!isHexColor(m?.color)) out.push('color must be a hex colour like "#b8956a"');
+  if (!positive(m?.thickness)) out.push('thickness must be a positive number of mm');
+  if (!isSheet(m?.sheet)) out.push('sheet must be [width, height] in mm');
+  return out;
+}
+
+/** Fill in cut settings and price missing from materials saved by older versions,
+ * and replace a colour, thickness or sheet size that isn't a plain value. */
 export function withMaterialDefaults(m) {
   const preset = { ...DEFAULT_MATERIALS.find((d) => d.id === m.id), ...PRESET_EXTRAS[m.id] };
   const tool = TOOL_DEFAULTS[m.tool] || TOOL_DEFAULTS.fine;
   return {
     ...m,
-    cricut: m.cricut || preset.cricut || tool.cricut,
-    passes: m.passes || preset.passes || tool.passes,
-    speed: m.speed || preset.speed || tool.speed,
+    color: isHexColor(m.color) ? m.color : preset.color || FALLBACK.color,
+    thickness: positive(m.thickness) ? m.thickness : preset.thickness || FALLBACK.thickness,
+    sheet: isSheet(m.sheet) ? m.sheet : [...(preset.sheet || FALLBACK.sheet)],
+    cricut: (typeof m.cricut === 'string' && m.cricut) || preset.cricut || tool.cricut,
+    passes: setting(m.passes, preset.passes || tool.passes, 50, { whole: true }),
+    speed: setting(m.speed, preset.speed || tool.speed),
     price: num(m.price) && m.price >= 0 ? m.price : (preset.price ?? tool.price),
-    silhouette: { ...tool.silhouette, ...preset.silhouette, ...(m.silhouette || {}) },
-    laser: { ...tool.laser, ...preset.laser, ...(m.laser || {}) },
+    silhouette: cleanSilhouette({ ...tool.silhouette, ...preset.silhouette, ...(m.silhouette || {}) }, { ...tool.silhouette, ...preset.silhouette }),
+    laser: cleanLaser({ ...tool.laser, ...preset.laser, ...(m.laser || {}) }, { ...tool.laser, ...preset.laser }),
   };
 }
 
@@ -150,7 +193,7 @@ export function machineSettings(m, machine) {
   const d = withMaterialDefaults(m);
   const family = machine?.family || 'cricut';
   if (family === 'laser') {
-    return { family, ...d.laser, kerf: num(m.laser?.kerf) ? m.laser.kerf : (machine.kerf ?? d.laser.kerf) };
+    return { family, ...d.laser, kerf: num(d.laser.kerf) ? d.laser.kerf : (machine.kerf ?? 0) };
   }
   if (family === 'silhouette') return { family, ...d.silhouette };
   return { family, setting: d.cricut, passes: d.passes, speed: d.speed };
@@ -218,11 +261,17 @@ export const BED_LIMITS = { min: MIN_BED, max: MAX_BED, maxKerf: MAX_KERF };
 
 export const TOOL_NAMES = { fine: 'Fine-Point Blade', knife: 'Knife Blade', rotary: 'Rotary Blade' };
 
-/** Usable sheet area for a material on a machine (clipped to the cut area). */
+/**
+ * Usable sheet area for a material on a machine, as it lies on the mat (clipped
+ * to the cut area). A sheet bigger than the mat goes on it turned when that
+ * keeps more of it; a tie keeps it the way it was entered.
+ */
 export function effectiveSheet(material, machine) {
   const [w, h] = material.sheet;
   const [cw, ch] = machine.cut;
-  return [Math.min(w, cw), Math.min(h, ch)];
+  const asIs = [Math.min(w, cw), Math.min(h, ch)];
+  const turned = [Math.min(h, cw), Math.min(w, ch)];
+  return turned[0] * turned[1] > asIs[0] * asIs[1] ? turned : asIs;
 }
 
 export const SCALES = [6, 12, 24, 48, 87];

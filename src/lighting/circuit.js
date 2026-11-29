@@ -64,8 +64,8 @@ export function batteryLifeHours(supplyId, mA, peakMA = mA) {
 }
 
 /** Rounded-down, plain-language battery life. */
-export function formatLife(hours) {
-  if (hours == null) return 'runs while plugged in';
+export function formatLife(hours, { battery = false } = {}) {
+  if (hours == null) return battery ? 'no steady drain' : 'runs while plugged in';
   if (hours < 1) return 'under 1 hour';
   if (hours < 48) { const h = Math.floor(hours); return `about ${h} hour${h === 1 ? '' : 's'}`; }
   return `about ${Math.floor(hours / 24)} days`;
@@ -82,7 +82,9 @@ export function planCircuit(leds, supplyId) {
   const supply = SUPPLIES[supplyId] || SUPPLIES.aa2;
   const specs = leds.map((l) => {
     const base = ledSpec(l.color);
-    return { vf: l.vf ?? base.vf, mA: l.mA ?? base.mA, duty: Math.min(1, Math.max(0, l.duty ?? 1)), bulbs: l.bulbs ?? 1, needs5V: !!l.needs5V, device: !!l.device, motor: !!l.motor };
+    // a value that isn't a number counts as a plain LED, so the checks below still compare numbers
+    const or = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+    return { vf: or(l.vf, base.vf), mA: or(l.mA, base.mA), duty: Math.min(1, Math.max(0, or(l.duty, 1))), bulbs: or(l.bulbs, 1), needs5V: !!l.needs5V, device: !!l.device, motor: !!l.motor };
   });
   const totalMA = specs.reduce((s, l) => s + l.mA, 0);
   const averageMA = specs.reduce((s, l) => s + l.mA * l.duty, 0);
@@ -130,7 +132,7 @@ export function planCircuit(leds, supplyId) {
     wiring: 'parallel', supply, count: n, bulbs, devices, what, totalMA, averageMA,
     budget: { recommendedMA: supply.recommendedMA, maxMA: supply.maxMA },
     load: totalMA / supply.maxMA, status, lifeHours,
-    lifeText: n ? formatLife(lifeHours) : '',
+    lifeText: n ? formatLife(lifeHours, { battery: !!supply.capacityMAh }) : '',
     warnings, estimateNote: ESTIMATE_NOTE,
   };
 }
