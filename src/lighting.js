@@ -13,7 +13,7 @@
 // y up, origin at the back wall's bottom-left corner). The map is drawn
 // mirrored (seen from behind), which is the side you work on when wiring.
 
-import { ellipsePoly, pointInPolygon, bbox } from './geometry.js';
+import { ellipsePoly, pointInPolygon, bbox, distToPolys } from './geometry.js';
 import { planCircuit, supplyFor } from './lighting/circuit.js';
 import { EFFECTS, effectOf, effectLoad, effectWarnings, effectValue, cleanEffectFields } from './lighting/effects.js';
 import { planCutouts } from './lighting/cutouts.js';
@@ -139,6 +139,9 @@ export function planLighting(lighting, ctx) {
     obstacles.push({ x0: b.x0 - 0.5, y0: b.y0 - 0.5, x1: b.x1 + 0.5, y1: b.y1 + 0.5, window: true });
   }
   const inOpening = (face, u, v) => ctx.openings.some((o) => o.wall === face && pointInPolygon([u, v], o.poly));
+  // a hole of radius r at (u, v) with less than 1 mm of board between it and an opening
+  const holeNearOpening = (face, u, v) => ctx.openings.some((o) => o.wall === face && distToPolys([u, v], [o.poly]) < r + 1);
+  const cm = (mm) => `${Math.ceil((mm / s) * 10) / 10} cm`; // model mm back to the kit's centimetres
 
   // power box (outside a wall)
   const pw = lighting.power || {};
@@ -161,6 +164,14 @@ export function planLighting(lighting, ctx) {
   if (!base && pWall === 'back' && obstacles.some((o) => o.window && power.p[0] > o.x0 - 15 && power.p[0] < o.x1 + 15 && power.p[1] > o.y0 - 10 && power.p[1] < o.y1 + 10)) {
     warnings.push('The power box sits over a window in the back wall — move it lower or to one side.');
   }
+  // the room's own windows and doors, on whichever wall the box is on (same reach as above)
+  if (!base && ctx.openings.some((o) => {
+    if (o.wall !== pWall) return false;
+    const b = bbox([o.poly]);
+    return pu > b.x0 - 15 && pu < b.x1 + 15 && pv > b.y0 - 10 && pv < b.y1 + 10;
+  })) {
+    warnings.push(`The power box sits over a window or door in the ${pWall} wall — move it lower or to one side.`);
+  }
 
   (lighting.leds || []).forEach((led, i) => {
     const label = `L${i + 1}`;
@@ -171,7 +182,12 @@ export function planLighting(lighting, ctx) {
       if (face === 'top' && !ctx.ceiling) { warnings.push(`${title} is a ceiling light, but the room has no ceiling — turn the ceiling on or move it to a wall.`); return; }
       u = t + (led.x ?? 0) * s;
       v = D - t - (led.y ?? 0) * s;
-      if (led.x < 0 || led.y < 0 || (led.x ?? 0) * s > Wi - 1 || (led.y ?? 0) * s > Di - 1) warnings.push(`${title} is outside the room.`);
+      const x = (led.x ?? 0) * s, y = (led.y ?? 0) * s;
+      if (led.x < 0 || led.y < 0 || x > Wi - 1 || y > Di - 1) warnings.push(`${title} is outside the room.`);
+      // its hole needs 1 mm of board left before the wall joint (or the open front edge)
+      else if (x < r + 1 || y < r + 1 || x > Wi - r - 1 || y > Di - r - 1) {
+        warnings.push(`${title}'s hole is on the wall joint or the front edge — move it at least ${cm(r + 1)} in from the edges.`);
+      }
     } else {
       face = wallInfo[led.wall] ? led.wall : 'back';
       const wi = wallInfo[face];
@@ -179,6 +195,7 @@ export function planLighting(lighting, ctx) {
       v = t + (led.elev ?? 0) * s;
       if (u < wi.u0 + r + 1 || u > wi.u0 + wi.len - r - 1 || v < t + r + 1 || v > t + Hi - r - 1) warnings.push(`${title} is off the ${face} wall.`);
       if (inOpening(face, u, v)) warnings.push(`${title} sits inside a window or door opening.`);
+      else if (holeNearOpening(face, u, v)) warnings.push(`${title}'s hole runs into a window or door — move it at least ${cm(r + 1)} clear of the opening.`);
     }
     const place = face === 'top' || face === 'bottom'
       ? { face, mount: led.mount, start: u - t, span: Wi }
@@ -201,6 +218,13 @@ export function planLighting(lighting, ctx) {
       size: EFFECTS[fx]?.limits?.sizeMm ? effectValue(led, 'sizeMm', fx) : Number.isFinite(led.sizeMm) ? Math.min(200, Math.max(20, led.sizeMm)) : 50,
     });
   });
+  // two holes in the same panel need 1 mm of board between them
+  for (let i = 0; i < leds.length; i++) for (let j = i + 1; j < leds.length; j++) {
+    const a = leds[i], b = leds[j];
+    if (a.face === b.face && Math.hypot(a.u - b.u, a.v - b.v) < 2 * r + 1) {
+      warnings.push(`${a.label} and ${b.label} are too close: their holes overlap — move them at least ${cm(2 * r + 1)} apart.`);
+    }
+  }
   // LEDs the shell places itself: its own holes, wired from there (#16)
   for (const light of wiredLights(ctx.shellLights)) {
     const led = planShellLed(light, leds.length, { power, t: t + (base ? base.inRun : 0), route: (a, b) => routeWire(a, b, ctx, obstacles) });

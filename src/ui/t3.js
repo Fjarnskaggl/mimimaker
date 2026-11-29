@@ -317,7 +317,7 @@ export function materialLibrary({ kit, machine, onChange, onRestructure, open = 
     const c = kitCost(kit, compiled);
     cost.replaceChildren(
       el('ul', {}, ...c.lines.map((l) => el('li', {},
-        `${l.name}: ${l.sheets} sheet${l.sheets === 1 ? '' : 's'} × ${formatMoney(l.pricePerSheet, c.currency)} = `,
+        `${l.name}: ${l.boards} sheet${l.boards === 1 ? '' : 's'}${l.sheets > l.boards ? ` (cut into ${l.sheets} mat-sized pieces)` : ''} × ${formatMoney(l.pricePerSheet, c.currency)} = `,
         el('b', {}, formatMoney(l.cost, c.currency)), l.unpriced ? el('em', {}, ' (no price set)') : ''))),
       el('div', { class: 'mat-total' }, 'Total for this kit: ', el('b', {}, formatMoney(c.total, c.currency))));
   };
