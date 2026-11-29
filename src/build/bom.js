@@ -3,7 +3,7 @@
 // build steps, so it always matches the cut files and the guide.
 //
 // billOfMaterials(kit, compiled, steps?) → {
-//   sheets:   [{ id, qty, name, note, cost: { low, high, currency }, unpriced }]   one line per material
+//   sheets:   [{ id, qty, name, note, cost: { low, high, currency }, unpriced }]   one line per material; qty = boards bought
 //   supplies: [{ id, qty, name, note, cost }]                   glue, acetate, vellum, rods (dowel, wire, tube)
 //   lights:   T5's shoppingList items (LEDs, power), unchanged
 //   totals: [{ currency, low, high }]   one per currency
@@ -68,9 +68,11 @@ export function billOfMaterials(kit, compiled, steps = buildSteps(kit, compiled)
   const sheetLines = lib.lines.map((l) => {
     const m = usedMats.find((x) => x.id === l.id);
     const size = m?.sheet ? `${m.sheet[0]} × ${m.sheet[1]} mm` : '';
+    // a small mat (Cricut Joy): the board is cut down into mat-sized pieces
+    const pieces = l.sheets > l.boards ? `cut into ${l.sheets} mat-sized pieces (${l.piece[0]} × ${l.piece[1]} mm)` : '';
     return {
-      id: l.id, qty: l.sheets, name: `${l.name} sheet`, unpriced: l.unpriced,
-      note: [size, l.unpriced ? 'no price set — add one on the Make step' : `${formatMoney(l.pricePerSheet, currency)} each`].filter(Boolean).join(' · '),
+      id: l.id, qty: l.boards, name: `${l.name} sheet`, unpriced: l.unpriced,
+      note: [size, pieces, l.unpriced ? 'no price set — add one on the Make step' : `${formatMoney(l.pricePerSheet, currency)} each`].filter(Boolean).join(' · '),
       cost: { low: l.cost, high: l.cost, currency },
     };
   });

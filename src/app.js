@@ -37,7 +37,7 @@ import { createMakeView } from './views/make.js';
 import { createStart } from './views/start.js';
 import { createSharing } from './app/share.js';
 import { toast } from './ui/toast.js';
-import { normalizeKit, loadKit, saveKit } from './app/kitio.js';
+import { normalizeKit, loadKit, saveKit, NOT_A_KIT } from './app/kitio.js';
 import { createHistory } from './app/history.js';
 import { keepFocus } from './ui/focus.js';
 
@@ -496,6 +496,7 @@ async function init() {
     closePops();
     try {
       const raw = unwrapKitFile(JSON.parse(await file.text())); // T7: kits/ files open too
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { toast(NOT_A_KIT, 'error'); e.target.value = ''; return; }
       // a saved kit is the same room again: it keeps its id, and so its build progress
       replaceKit(normalizeKit(raw), `Opened ${file.name}.`, { keepId: typeof raw?.id === 'string' && !!raw.id });
     } catch (err) {

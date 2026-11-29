@@ -1,7 +1,7 @@
 // Part number placement and a tiny single-stroke (7-segment) digit font so
 // part numbers can be drawn with a Cricut pen.
 
-import { distToSegment } from './geometry.js';
+import { distToSegment, pointInPolygon } from './geometry.js';
 
 /**
  * Work done by labelAnchor, for the compile-speed budget (test/perf-budget):
@@ -38,8 +38,63 @@ export function labelAnchor(part, text = String(part.id)) {
   }
   if (!best) best = { x: part.w / 2, y: part.h / 2, d: 2 };
   const chars = text.length;
-  const size = Math.max(1.2, Math.min(5, best.d * 1.3, (1.8 * best.d) / (chars * 0.75)));
+  const size = Math.max(LABEL_MIN, Math.min(5, best.d * 1.3, (1.8 * best.d) / (chars * 0.75)));
   return { x: best.x, y: best.y, size };
+}
+
+/** The tallest number a pen draws (svg.js, laser.js), and the smallest labelAnchor picks. */
+export const PEN_LABEL_MAX = 4;
+export const LABEL_MIN = 1.2;
+const PEN_HALF_WIDTH = 0.15; // half the 0.3 mm pen line
+
+/** The box strokeText(text, x, y, size) draws in, widened by half the pen line. */
+export function labelBox(text, x, y, size) {
+  const n = text.length;
+  const w = n * size * 0.5 + (n - 1) * size * 0.28;
+  const p = PEN_HALF_WIDTH;
+  return [x - w / 2 - p, y - size / 2 - p, x + w / 2 + p, y + size / 2 + p];
+}
+
+/** Does segment a–b touch the box [x0, y0, x1, y1]? (Liang–Barsky clipping) */
+function segTouchesBox(ax, ay, bx, by, [x0, y0, x1, y1]) {
+  const dx = bx - ax, dy = by - ay;
+  let t0 = 0, t1 = 1;
+  for (const [p, q] of [[-dx, ax - x0], [dx, x1 - ax], [-dy, ay - y0], [dy, y1 - ay]]) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const t = q / p;
+    if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; }
+  }
+  return true;
+}
+
+/**
+ * Is the pen-drawn number for `label` wholly on the part: its stroke box
+ * clear of the outline and of every hole?
+ */
+export function labelFits(part, label, text = String(part.id)) {
+  const size = Math.min(label.size, PEN_LABEL_MAX);
+  const box = labelBox(text, label.x, label.y, size);
+  for (const poly of part.polys) for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    if (segTouchesBox(a[0], a[1], b[0], b[1], box)) return false;
+  }
+  // no edge meets the box, so it is all on one side of each: check its centre
+  const [outer, ...holes] = part.polys;
+  const c = [label.x, label.y];
+  return pointInPolygon(c, outer) && !holes.some((h) => pointInPolygon(c, h));
+}
+
+/**
+ * The label a part gets: labelAnchor's spot and size, smaller (down to the
+ * minimum) if that is what it takes to stay on the part, or marked
+ * { fits: false } for the cut files to leave off when even the minimum
+ * size runs past an edge or into a hole. Labels that fit are labelAnchor's.
+ */
+export function partLabel(part, text = String(part.id)) {
+  const label = labelAnchor(part, text);
+  if (labelFits(part, label, text)) return label;
+  if (label.size > LABEL_MIN && labelFits(part, { ...label, size: LABEL_MIN }, text)) return { ...label, size: LABEL_MIN };
+  return { ...label, fits: false };
 }
 
 /**

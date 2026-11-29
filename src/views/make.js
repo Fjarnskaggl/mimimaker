@@ -104,7 +104,7 @@ export function createMakeView({ getKit, getCompiled, changed, restructured }) {
     const calib = renderCalibration();
     el.querySelector('#make-calib').replaceChildren(...(calib ? [calib] : []));
     el.querySelector('#make-legend').replaceChildren(sheetLegend(getCompiled().machine, 'Numbers match the assembly guide. Hover a part for details.', getCompiled().nesting)); // T3
-    const fileOpts = { drawLabels: getKit().drawLabels, title: (s) => `${getKit().name} – ${s.material.name} ${s.index}` };
+    const fileOpts = { drawLabels: getKit().drawLabels, title: (s) => `${getKit().name} – ${s.material.name} ${s.index}`, sheets: getCompiled().sheets };
     el.querySelector('#make-sheets').replaceChildren(...getCompiled().sheets.map((s) => h('article', { class: 'sheet-card' },
       h('header', {},
         h('span', { class: 'sw', style: `background:${s.material.color}` }),

@@ -7,6 +7,7 @@
 
 import { ROOM_TYPES } from '../templates.js';
 import { TEXTURES } from './index.js';
+import { isHexColor } from '../materials.js';
 
 const wall = (id, colors, extra = {}) => ({ id, params: { colors, ...extra } });
 const floor = wall;
@@ -52,11 +53,69 @@ export function defaultLook(kit) {
   return look;
 }
 
+// ------------------------------------------------------- texture spec input
+// A kit's texture choices come from a link, a file or the gallery. Their
+// colours go into SVG fills and their sizes set how many shapes are drawn,
+// so each value must be one the texture defines, in a sane range.
+const TEXTURE_BY_ID = new Map(TEXTURES.map((t) => [t.id, t]));
+/** Most colours a texture spec keeps. */
+const MAX_COLORS = 16;
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * One texture spec checked and cleaned: { spec, problems }. spec is null
+ * ("no texture") for null and for anything that isn't a known texture (as the
+ * print sheets always skipped a retired one), else a copy holding only { id, params, seed }
+ * with params the texture defines: numbers held to half to ten times the
+ * default, booleans, and hex colours.
+ */
+export function checkTextureSpec(spec, at = 'texture') {
+  const problems = [];
+  const bad = (path, msg) => problems.push(`${[at, path].filter(Boolean).join('.')} ${msg}`);
+  if (spec === null) return { spec: null, problems };
+  if (!isObj(spec)) { bad('', 'must be a texture { id, params, seed } or null'); return { spec: null, problems }; }
+  const t = typeof spec.id === 'string' ? TEXTURE_BY_ID.get(spec.id) : null;
+  if (!t) { bad('id', `must be one of ${TEXTURES.map((x) => x.id).join(', ')}`); return { spec: null, problems }; }
+  const out = { id: t.id };
+  for (const key of Object.keys(spec)) if (!['id', 'params', 'seed'].includes(key)) bad(key, 'is not a texture setting');
+  if ('params' in spec) {
+    out.params = {};
+    if (!isObj(spec.params)) bad('params', 'must be an object');
+    else for (const [key, v] of Object.entries(spec.params)) {
+      if (!Object.hasOwn(t.params, key)) { bad(`params.${key}`, `is not a setting of ${t.id}`); continue; }
+      const d = t.params[key];
+      if (typeof d === 'number') {
+        const lo = d / 2, hi = d * 10; // shapes grow with 1/size²: half the default is 4× the work (palettes stay inside)
+        if (isNum(v) && v >= lo && v <= hi) out.params[key] = v;
+        else { bad(`params.${key}`, `must be a number from ${lo} to ${hi}`); out.params[key] = isNum(v) ? Math.min(hi, Math.max(lo, v)) : d; }
+      } else if (typeof d === 'boolean') {
+        if (typeof v === 'boolean') out.params[key] = v;
+        else { bad(`params.${key}`, 'must be true or false'); out.params[key] = d; }
+      } else if (Array.isArray(d)) {
+        if (Array.isArray(v) && v.length >= d.length && v.length <= MAX_COLORS && v.every(isHexColor)) out.params[key] = [...v];
+        else { bad(`params.${key}`, `must be a list of ${d.length} to ${MAX_COLORS} hex colours`); out.params[key] = [...d]; }
+      } else if (isHexColor(v)) out.params[key] = v;
+      else { bad(`params.${key}`, 'must be a hex colour like "#d9c48a"'); out.params[key] = d; }
+    }
+  }
+  if ('seed' in spec) {
+    if (isNum(spec.seed)) out.seed = spec.seed;
+    else bad('seed', 'must be a number');
+  }
+  return { spec: out, problems };
+}
+
+/** A texture spec from a kit, cleaned (see checkTextureSpec): null (no texture) for anything that is not one. */
+export const cleanTextureSpec = (spec) => checkTextureSpec(spec).spec;
+
 /** The palette look with the kit's own choices (kit.look.textures) applied. */
 export function resolveLook(kit) {
   const look = defaultLook(kit);
-  for (const [mat, spec] of Object.entries(kit?.look?.textures || {})) {
-    if (spec == null) delete look[mat];
+  const textures = kit?.look?.textures;
+  for (const [mat, raw] of Object.entries(isObj(textures) ? textures : {})) {
+    const spec = cleanTextureSpec(raw);
+    if (spec === null) delete look[mat];
     else look[mat] = { params: {}, seed: seedFor(mat), ...spec };
   }
   return look;
