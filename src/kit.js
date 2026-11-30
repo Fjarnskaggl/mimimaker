@@ -852,7 +852,7 @@ export function compileKit(kit) {
           if (farClear && nearClear) shift = outward();
           else if (farClear) shift = 0;
           else if (nearClear) shift = -over;
-          else if (over > STACK_TOL) warn(`${title}: ${c.name} is ${(k * mt).toFixed(1)} mm thick in ${k} layers of ${mat.name}, ${over.toFixed(1)} mm more than its ${dims[ax].toFixed(1)} mm space — the parts either side of it sit that much further apart.`);
+          else if (over > STACK_TOL) warn(`${title}: ${c.name} is ${(k * mt).toFixed(1)} mm thick in ${k} layers of ${mat.name}, ${over.toFixed(1)} mm more than its ${dims[ax].toFixed(1)} mm space, so it runs into the parts beside it by that much — make its space a whole number of layers or use another board.`);
         } else {
           // thinner than its space: the stack sits against whatever is
           // beside it (an arm against the seat, on either side of a chair),

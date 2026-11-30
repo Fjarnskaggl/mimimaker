@@ -45,7 +45,7 @@ export const LIVING = [
     defaults: { w: 120, d: 35, h: 105 },
     size: ['w', 'd', 'h + 4'],
     // the mantel is the plan size; the chimney breast sits back under it by ov
-    let: { ov: 'min(w * 0.05, 6)', bw: 'w - 2 * ov', ow: 'bw * 0.56', oh: 'h * 0.58' },
+    let: { ov: 'min(w * 0.05, 6)', bw: 'w - 2 * ov', ow: 'min(w * 0.56, bw - 2 * (t + mf))', oh: 'h * 0.58' },
     components: [
       { kind: 'box', name: 'Fireplace', size: ['bw', 'd - ov', 'h'], faces: 'all', at: ['ov', 'ov', 0], holes: { front: [{ arch: ['(bw - ow) / 2', 't + 3', 'ow', 'oh'] }] } },
       { kind: 'box', name: 'Mantel', size: ['w', 'd', 'max(3 * t, mf, h * 0.05)'], faces: 'all', at: [0, 0, 'h'] },

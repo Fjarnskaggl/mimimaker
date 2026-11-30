@@ -73,12 +73,13 @@ export function loopScores(pts) {
 export function plantPoly(w, h, lobes = 3.5, stemW = 0, stemH = 0, slit = 0, shoulder = SHOULDER) {
   let pts = [];
   const cx = w / 2, n = 160;
+  // A whole number of lobes is mirror-symmetric with a leaf pointing right.
+  // Any other count (3.5) is turned to point a leaf straight up instead, the
+  // one way it is symmetric too, so it reaches as far left as right.
+  const phase = Number.isInteger(lobes) ? 0 : Math.PI / 2;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
-    // the left half mirrors the right, so a half-whole lobe count (3.5) is as
-    // full on the left as on the right; whole counts are symmetric already
-    const m = Math.cos(a) < -1e-9 ? Math.PI - a : a;
-    const r = 0.62 + 0.38 * Math.abs(Math.cos(lobes * m));
+    const r = 0.62 + 0.38 * Math.abs(Math.cos(lobes * (a - phase)));
     pts.push([cx + Math.cos(a) * (w / 2) * r, h * 0.55 + Math.sin(a) * (h * 0.45) * r]);
   }
   const stem = stemW > 0 && stemH > 0;
