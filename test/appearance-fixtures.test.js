@@ -98,3 +98,51 @@ test('the alley skyline is a dark silhouette against the pale sky', () => {
   }
   assert.ok(c.groups.some((g) => g.steps.some((s) => /skyline/i.test(s) && /paint|colour/i.test(s))));
 });
+
+test('a basin drops in through its hole and hangs from a rim on top', () => {
+  for (const type of ['sink', 'vanity']) {
+    for (const m of ['chip2', 'card110']) {
+      const { c } = compileSolo(type, {}, m);
+      const parts = mine(c);
+      const top = parts.find((p) => / top$/.test(p.name) || / net$/.test(p.name));
+      const rim = parts.find((p) => /^Basin rim$/.test(p.name));
+      assert.ok(rim, `${type} in ${m}: ${parts.map((p) => p.name).join(', ')}`);
+      // the basin's plan fits inside the hole, so it goes in from above
+      const hole = c.faces3d.filter((f) => f.part === top.id && f.polys.length > 1 && Math.abs(f.n[2]) > 0.99).map((f) => f.polys[1])[0];
+      if (hole) {
+        const basin = c.faces3d.filter((f) => parts.some((p) => p.id === f.part && /^Basin (net|bottom|front|back|left|right)/.test(p.name)));
+        const xs = hole.map((q) => q[0]), ys = hole.map((q) => q[1]);
+        for (const q of basin.flatMap((f) => f.polys[0])) {
+          assert.ok(q[0] >= Math.min(...xs) - 0.01 && q[0] <= Math.max(...xs) + 0.01 && q[1] >= Math.min(...ys) - 0.01 && q[1] <= Math.max(...ys) + 0.01, `${type} in ${m}: basin inside the hole`);
+        }
+      }
+    }
+  }
+});
+
+test('parts cut from paper fall back to card, with one warning, when the kit has no paper', () => {
+  const kit = defaultKit();
+  kit.materials = kit.materials.filter((m) => m.id !== 'paper');
+  kit.items = [{ type: 'stove', material: 'chip2', params: {}, x: 10, y: 10, rot: 0 }];
+  const c = compileKit(kit);
+  const burners = c.parts.filter((p) => /^Burner/.test(p.name));
+  assert.ok(burners.length);
+  for (const p of burners) assert.equal(kit.materials.find((m) => m.id === p.material).kind, 'card');
+  assert.equal(c.warnings.filter((w) => /paper/i.test(w.msg)).length, 1);
+});
+
+test('the dressing-table mirror is left out when its opening is too small to cut', () => {
+  const kit = soloKit(base, 'dressingtable', { w: 60, mh: 30 }, 'bass16');
+  kit.scale = 48;
+  const c = compileKit(kit);
+  assert.deepEqual(c.warnings.filter((w) => /Mirror .*strip/.test(w.msg)).map((w) => w.msg), []);
+});
+
+test('the guide glues a picture or mirror on before its frame', async () => {
+  const { buildSteps } = await import('../src/build/steps.js');
+  for (const [type, a, b] of [['frame', 'picture', 'frame'], ['mirror', 'mirror (', 'mirror rim']]) {
+    const { kit, c } = compileSolo(type);
+    const text = buildSteps(kit, c).map((s) => s.text.join(' ')).join(' ').toLowerCase();
+    assert.ok(text.indexOf(a) >= 0 && text.indexOf(a) < text.indexOf(b), `${type}: ${text}`);
+  }
+});
