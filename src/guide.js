@@ -12,6 +12,22 @@ import { jointGraph } from './build/joints.js';
 import { formatMinutes } from './make.js';
 import { machineFamily, machineSettingsLine } from './export/machines.js';
 import { laserFileName, DEFAULT_KERF, LASER_COLORS } from './export/laser.js';
+import { kitMaterialCost } from './export/cost.js';
+
+/**
+ * Each used material's "Sheets" cell, counted like the bill of materials
+ * (#144): boards bought at the board size, plus the mat-sized pieces when a
+ * small mat (Cricut Joy) cuts a board down. Plain "N × W×H mm" otherwise.
+ */
+export function materialSheetCells(usedMats, sheets) {
+  const lines = new Map(kitMaterialCost(sheets).lines.map((l) => [l.id, l]));
+  return usedMats.map((m) => {
+    const l = lines.get(m.id);
+    const boards = l ? l.boards : 0;
+    const pieces = l && l.sheets > l.boards ? ` · cut into ${l.sheets} mat-sized pieces (${l.piece[0]} × ${l.piece[1]} mm)` : '';
+    return { m, text: `${boards} × ${m.sheet[0]}×${m.sheet[1]} mm${pieces}` };
+  });
+}
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -61,13 +77,13 @@ export function guideHTML(kit, compiled) {
   const { groups, sheets, usedMats, machine, dims, parts } = compiled;
   const family = machineFamily(machine);
   const laser = family === 'laser';
-  const sheetCounts = usedMats.map((m) => ({ m, n: sheets.filter((s) => s.material.id === m.id).length }));
+  const sheetCells = materialSheetCells(usedMats, sheets);
   const tools = [...new Set(usedMats.map((m) => bladeName(family, m.tool)))];
   const scored = parts.some((p) => p.scores.length);
   const cutting = cuttingFor(family, machine, { tools, scored, drawLabels: kit.drawLabels });
   const fileName = (s) => (laser ? laserFileName(s, 'svg', sheets) : sheetFileName(s, sheets));
 
-  const materialRows = sheetCounts.map(({ m, n }) => `<tr><td><span class="sw" style="background:${esc(m.color)}"></span>${esc(m.name)}</td><td>${esc(m.thickness)} mm</td><td>${n} × ${esc(m.sheet[0])}×${esc(m.sheet[1])} mm</td>${laser ? '' : `<td>${esc(bladeName(family, m.tool))}</td>`}</tr>`).join('');
+  const materialRows = sheetCells.map(({ m, text }) => `<tr><td><span class="sw" style="background:${esc(m.color)}"></span>${esc(m.name)}</td><td>${esc(m.thickness)} mm</td><td>${esc(text)}</td>${laser ? '' : `<td>${esc(bladeName(family, m.tool))}</td>`}</tr>`).join('');
 
   const matOf = new Map(groups.map((g) => [g.title, g.material]));
   const stepList = buildSteps(kit, compiled);
