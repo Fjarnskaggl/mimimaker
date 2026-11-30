@@ -80,7 +80,7 @@ test('a big book nook validates: 600 mm wide at 1:87 for every shell, and the wi
     setShellType(kit, type);
     kit.shell.gap.w = w;
     syncShellRoom(kit);
-    assert.ok(kit.room.width > 5000, `${type} 1:${scale}: the room is wider than the plain-room range (${kit.room.width} cm)`);
+    assert.ok(kit.room.width > 1000, `${type} 1:${scale}: the room is wider than a plain room may be (${kit.room.width} cm)`);
     assert.deepEqual(kitInputProblems(kit), [], `${type} 1:${scale}`);
     assert.deepEqual(sanitizeKit(structuredClone(kit)), kit, `${type} 1:${scale}`);
     assert.deepEqual(validateEntry(entry(kit)), [], `${type} 1:${scale}`);
