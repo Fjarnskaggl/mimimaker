@@ -350,7 +350,8 @@
           "wall": "back",
           "pos": 230,
           "elev": 150,
-          "color": "warm"
+          "color": "warm",
+          "shade": true
         },
         {
           "name": "Shelf glow",

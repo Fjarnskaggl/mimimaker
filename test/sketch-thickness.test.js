@@ -105,7 +105,8 @@ test('the lamp table\'s round top is drawn on top of its square top', () => {
 });
 
 test('surfaces and lights stay flat; walls are not extruded in the sketch', () => {
-  const faces = compileKit(defaultKit()).faces3d;
+  // (a lamp's card shade is a cut part like any board, so it isn't one of these)
+  const faces = compileKit(defaultKit()).faces3d.filter((f) => !f.lit);
   const svg = renderScene(faces);
   const untagged = (svg.match(/<path(?! class="scores")(?![^>]*data-item)[^>]*>/g) || []).length; // score lines aside
   // the shell, overlays and lights draw one path per face as before (halos only at night)

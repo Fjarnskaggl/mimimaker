@@ -37,8 +37,8 @@ export const ROOM_TYPES = [
         { type: 'frame', params: { h: 55 }, material: 'card110', wall: 'back', pos: 262, elev: 160 },
       ],
       lighting: lights({ wall: 'back', pos: 280, elev: 25, kind: 'battery' }, [
-        { name: 'Wall sconce', mount: 'wall', wall: 'back', pos: 115, elev: 200, color: 'warm' },
-        { name: 'Floor lamp', mount: 'floor', x: 227, y: 92, color: 'warm' },
+        { name: 'Wall sconce', mount: 'wall', wall: 'back', pos: 115, elev: 200, color: 'warm', shade: true },
+        { name: 'Floor lamp', mount: 'floor', x: 227, y: 92, color: 'warm', height: 146 },
       ]),
     },
   },
@@ -64,8 +64,8 @@ export const ROOM_TYPES = [
         { type: 'frame', params: { w: 45, h: 35, border: 4 }, material: 'card110', wall: 'right', pos: 170, elev: 150 },
       ],
       lighting: lights({ wall: 'back', pos: 160, elev: 30, kind: 'battery' }, [
-        { name: 'Left reading light', mount: 'wall', wall: 'back', pos: 62, elev: 120, color: 'warm' },
-        { name: 'Right reading light', mount: 'wall', wall: 'back', pos: 257, elev: 120, color: 'warm' },
+        { name: 'Left reading light', mount: 'wall', wall: 'back', pos: 62, elev: 120, color: 'warm', shade: true },
+        { name: 'Right reading light', mount: 'wall', wall: 'back', pos: 257, elev: 120, color: 'warm', shade: true },
       ]),
     },
   },
@@ -120,7 +120,7 @@ export const ROOM_TYPES = [
         { type: 'plant', params: { w: 20, h: 22, leaf: 50 }, material: 'card110', x: 166, y: 77, rot: 0 },
       ],
       lighting: lights({ wall: 'right', pos: 20, elev: 30, kind: 'battery' }, [
-        { name: 'Mirror light', mount: 'wall', wall: 'right', pos: 60, elev: 190, color: 'cool' },
+        { name: 'Mirror light', mount: 'wall', wall: 'right', pos: 60, elev: 190, color: 'cool', shade: true },
       ]),
     },
   },
@@ -178,7 +178,7 @@ export const ROOM_TYPES = [
       ],
       lighting: lights({ wall: 'back', pos: 340, elev: 25, kind: 'battery' }, [
         { name: 'Fire glow', mount: 'floor', x: 17, y: 130, color: 'amber' },
-        { name: 'Floor lamp', mount: 'floor', x: 307, y: 22, color: 'warm' },
+        { name: 'Floor lamp', mount: 'floor', x: 307, y: 22, color: 'warm', height: 146 },
       ]),
     },
   },
@@ -205,8 +205,8 @@ export const ROOM_TYPES = [
         { type: 'frame', params: { h: 30, border: 4 }, material: 'card110', wall: 'left', pos: 120, elev: 170 },
       ],
       lighting: lights({ wall: 'back', pos: 165, elev: 25, kind: 'battery' }, [
-        { name: 'Desk lamp', mount: 'wall', wall: 'back', pos: 190, elev: 115, color: 'warm' },
-        { name: 'Reading light', mount: 'wall', wall: 'left', pos: 57, elev: 150, color: 'warm' },
+        { name: 'Desk lamp', mount: 'wall', wall: 'back', pos: 190, elev: 115, color: 'warm', shade: true },
+        { name: 'Reading light', mount: 'wall', wall: 'left', pos: 57, elev: 150, color: 'warm', shade: true },
       ]),
     },
   },
@@ -233,7 +233,7 @@ export const ROOM_TYPES = [
         { type: 'frame', params: { border: 4 }, material: 'card110', wall: 'right', pos: 170, elev: 150 },
       ],
       lighting: lights({ wall: 'back', pos: 20, elev: 25, kind: 'battery' }, [
-        { name: 'Desk lamp', mount: 'wall', wall: 'back', pos: 195, elev: 110, color: 'warm' },
+        { name: 'Desk lamp', mount: 'wall', wall: 'back', pos: 195, elev: 110, color: 'warm', shade: true },
         { name: 'Fairy lights', mount: 'wall', wall: 'left', pos: 45, elev: 120, color: 'warm' },
       ]),
     },
@@ -264,7 +264,7 @@ export const ROOM_TYPES = [
         { type: 'poster', material: 'card110', wall: 'right', pos: 170, elev: 150 },
       ],
       lighting: lights({ wall: 'back', pos: 20, elev: 25, kind: 'usb' }, [
-        { name: 'Counter light', mount: 'wall', wall: 'back', pos: 230, elev: 150, color: 'warm' },
+        { name: 'Counter light', mount: 'wall', wall: 'back', pos: 230, elev: 150, color: 'warm', shade: true },
         { name: 'Shelf glow', mount: 'wall', wall: 'left', pos: 200, elev: 200, color: 'amber' },
       ]),
     },
@@ -292,7 +292,7 @@ export const ROOM_TYPES = [
         { type: 'poster', params: { shape: 'landscape', w: 60 }, material: 'card110', wall: 'back', pos: 90, elev: 190 },
       ],
       lighting: lights({ wall: 'back', pos: 180, elev: 25, kind: 'battery' }, [
-        { name: 'Table lamp', mount: 'floor', x: 277, y: 27, color: 'warm' },
+        { name: 'Table lamp', mount: 'floor', x: 277, y: 27, color: 'warm', height: 67, shade: true },
         { name: 'Fire glow', mount: 'floor', x: 17, y: 150, color: 'amber' },
       ]),
     },

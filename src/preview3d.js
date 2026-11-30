@@ -604,7 +604,8 @@ export function renderScene(faces, { yaw = -32, pitch = 26, night = false, selec
     const lift = onPiece(face) ? SURFACE_LIFT : 0;
     const pts = lift ? face.polys[0].map((p) => p.map((v, i) => v + face.n[i] * lift)) : face.polys[0];
     drawn.push({
-      face, depth: dot(c, fwd), opacity, ghost, fill: shade(face.color, k, night ? NIGHT_TINT : undefined), poly2, outline, bb,
+      // a lamp's card shade (face.lit: its light's colour) glows at night instead of going dark
+      face, depth: dot(c, fwd), opacity, ghost, fill: night && face.lit ? shade(face.lit, 0.75 + 0.25 * k) : shade(face.color, k, night ? NIGHT_TINT : undefined), poly2, outline, bb,
       pts, n: face.n, d: dot(face.n, pts[0]),
     });
     if (night && face.glow && face.opacity >= 1) {

@@ -282,7 +282,8 @@
           "wall": "right",
           "pos": 60,
           "elev": 190,
-          "color": "cool"
+          "color": "cool",
+          "shade": true
         }
       ]
     },

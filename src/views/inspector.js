@@ -218,7 +218,9 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
         numberField('Along wall', led.pos ?? 0, (v) => { led.pos = v; changed(); }, { min: 0, unit: 'cm' }),
         numberField('Height', led.elev ?? 0, (v) => { led.elev = v; changed(); }, { min: 0, unit: 'cm' })]
       : [numberField('From left', led.x ?? 0, (v) => { led.x = v; changed(); }, { min: 0, unit: 'cm' }),
-        numberField('From back', led.y ?? 0, (v) => { led.y = v; changed(); }, { min: 0, unit: 'cm' })];
+        numberField('From back', led.y ?? 0, (v) => { led.y = v; changed(); }, { min: 0, unit: 'cm' }),
+        // a floor light can stand up in a lamp: its wires still come up through the floor
+        ...(led.mount === 'floor' ? [numberField('Bulb height', led.height ?? 0, (v) => { led.height = v; changed(); }, { min: 0, unit: 'cm' })] : [])];
     const colour = LED_COLORS[led.color] || LED_COLORS.warm;
     return [
       inspHead('Light', `L${e.index + 1}${led.name ? ` · ${led.name}` : ''}`, `${led.mount} · ${colour.name}`, { back: true }),
@@ -228,7 +230,9 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
           selectField('Mounted on', led.mount, [['wall', 'Wall'], ['ceiling', 'Ceiling'], ['floor', 'Floor or a lamp']], (v) => { led.mount = v; restructured(); }),
           selectField('Colour', led.color || 'warm', Object.entries(LED_COLORS).map(([k, c]) => [k, c.name]), (v) => { led.color = v; restructured(); })),
         renderEffectFields(led, { selectField, numberField, changed, restructured })), // [T5] effect picker
-      insSec('Where', h('div', { class: led.mount === 'wall' ? 'grid3' : 'grid2' }, place)),
+      insSec('Where', h('div', { class: led.mount === 'ceiling' ? 'grid2' : 'grid3' }, place),
+        led.mount === 'floor' ? h('p', { class: 'hint' }, 'Bulb height lifts the light into a lamp\'s shade or onto a table; the wires still come up through the floor at its foot.') : null,
+        checkField(led.mount === 'floor' ? 'Card lampshade round the bulb' : 'Card shade round the bulb', !!led.shade, (v) => { led.shade = v; restructured(); })),
       h('div', { class: 'insp-actions' }, h('span', { class: 'grow' }),
         h('button', { type: 'button', class: 'mm-btn mm-btn--sm mm-btn--danger', onclick: () => planAction('delete') }, 'Remove')),
     ];
@@ -240,7 +244,7 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
     const L = getKit().lighting;
     L.enabled = true;
     const led = { name: '', mount, color: 'warm' };
-    if (mount === 'wall') Object.assign(led, { wall: 'back', pos: Math.round(getKit().room.width / 2), elev: 180 });
+    if (mount === 'wall') Object.assign(led, { wall: 'back', pos: Math.round(getKit().room.width / 2), elev: 180, shade: true }); // a sconce, not a bare glow
     else Object.assign(led, { x: Math.round(getKit().room.width / 2), y: Math.round(getKit().room.depth / 2) });
     if (mount === 'ceiling' && !getKit().room.ceiling) { getKit().room.ceiling = true; toast('Turned on the ceiling for the ceiling light.'); }
     L.leds.push(led);

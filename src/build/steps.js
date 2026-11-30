@@ -156,6 +156,14 @@ export function buildSteps(kit, compiled, graph = jointGraph(kit, compiled)) {
       ],
     });
   }
+  // card shades for the lights (led.shade): folded before the wiring, glued on with it
+  const shades = groupNodes('Lighting').filter((n) => /shade$/.test(n.name));
+  if (shades.length) {
+    push({
+      title: 'Fold the light shades', group: 'Lighting', unit: 'Lighting', parts: shades.map((n) => n.id), cureMin: CURE.card,
+      text: [`Crease shades ${ids(shades)} along their score lines, fold each into a tube and glue its tab on the inside.`],
+    });
+  }
   const light = groupByTitle.get('Lighting');
   if (light) push({ kind: 'info', title: 'Wire the lights', group: 'Lighting', parts: [], text: [...light.steps] });
 

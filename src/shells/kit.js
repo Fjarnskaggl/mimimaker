@@ -11,6 +11,39 @@ import { SHELLS, shellSize, buildShell } from './index.js';
 import { buildGableRoof } from './roof.js';
 import { ellipsePoly } from '../geometry.js';
 import { LED_COLORS } from '../lighting.js';
+import { partContains } from './fit.js';
+
+/** See-through panes: a shell's glazing is drawn at this opacity in both views. */
+export const GLAZING_OPACITY = 0.25;
+const GLOW_R = 7, CORE_R = 2;
+
+/**
+ * Where a shell light's glow is drawn: a disc at the LED, facing the way the
+ * light shows. An alley's LEDs sit in a cavity behind a facade (or the
+ * backdrop), so their disc stands in the cavity's mid-plane facing the
+ * street and shows only through the lit windows; every other shell light
+ * hangs under a shelf, a floor, a landing, a bench or the roof, so its disc
+ * faces down. The radius shrinks until the disc clears every solid part
+ * (spacers, walls, a shallow shelf), so a glow never pokes through the shell.
+ */
+export function glowDisc(light, parts, t) {
+  const side = light.side;
+  const [n, U, V] = side === 'left' ? [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+    : side === 'right' ? [[-1, 0, 0], [0, -1, 0], [0, 0, 1]]
+    : side === 'back' ? [[0, -1, 0], [1, 0, 0], [0, 0, 1]]
+    : [[0, 0, -1], [1, 0, 0], [0, -1, 0]];
+  const at = (r, a) => light.p.map((c, i) => c + r * (Math.cos(a) * U[i] + Math.sin(a) * V[i]));
+  const clear = (r) => {
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * 2 * Math.PI;
+      for (const q of [at(r + 0.3, a), at(r / 2, a)]) if (parts.some((p) => partContains(p, p.thickness ?? t, q))) return false;
+    }
+    return true;
+  };
+  let r = GLOW_R;
+  while (r > CORE_R && !clear(r)) r -= 0.5;
+  return { plane: { o: light.p, U, V, n }, r, core: Math.min(CORE_R, r * 0.6) };
+}
 
 /**
  * The kit as the compiler should see it with its shell: effective room,
@@ -126,8 +159,10 @@ export function compileShell(prep, { t, fingerWidth, minFeature, cutter, holes, 
   for (const p of sh.parts) {
     const mat = getMat(p.material, p.name);
     if (!groups.has(p.group)) { groups.set(p.group, newGroup(p.group, mat)); groupMat.set(p.group, mat); }
-    ids.set(p.key, addPart(groups.get(p.group), p.name, mat, p.polys, p.scores));
-    add3d(0, p.polys, p.plane, xf, mat.color, { thickness: mat.thickness, material: mat.id }); // solid: material runs along −n
+    const id = addPart(groups.get(p.group), p.name, mat, p.polys, p.scores);
+    ids.set(p.key, id);
+    // solid: material runs along −n; panes are see-through
+    add3d(0, p.polys, p.plane, xf, mat.color, { thickness: mat.thickness, material: mat.id, part: id, ...(p.role === 'glazing' ? { opacity: GLAZING_OPACITY } : {}) });
   }
   // bought round stock (the spiral stair's dowel post): drawn and billed, never cut
   for (const r of sh.rods || []) {
@@ -142,9 +177,9 @@ export function compileShell(prep, { t, fingerWidth, minFeature, cutter, holes, 
   // LED spots glow in the preview; wired ones are on the LED map too (#16)
   for (const l of sh.lights) {
     const hex = LED_COLORS[l.color]?.hex || LED_COLORS.warm.hex;
-    const plane = { o: l.p, U: [1, 0, 0], V: [0, 0, 1], n: [0, -1, 0] };
-    add3d(1.7, [ellipsePoly(0, 0, 7, 7, 24)], plane, xf, hex, { opacity: 0.28, glow: true });
-    add3d(1.8, [ellipsePoly(0, 0, 2, 2, 16)], plane, xf, hex, { glow: true });
+    const { plane, r, core } = glowDisc(l, sh.parts, t);
+    add3d(1.7, [ellipsePoly(0, 0, r, r, 24)], plane, xf, hex, { opacity: 0.28, glow: true });
+    add3d(1.8, [ellipsePoly(0, 0, core, core, 16)], plane, xf, hex, { glow: true });
   }
   return {
     type: sh.type,

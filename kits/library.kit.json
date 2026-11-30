@@ -317,7 +317,8 @@
           "wall": "back",
           "pos": 190,
           "elev": 115,
-          "color": "warm"
+          "color": "warm",
+          "shade": true
         },
         {
           "name": "Reading light",
@@ -325,7 +326,8 @@
           "wall": "left",
           "pos": 57,
           "elev": 150,
-          "color": "warm"
+          "color": "warm",
+          "shade": true
         }
       ]
     },
