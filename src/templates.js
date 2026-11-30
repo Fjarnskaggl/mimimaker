@@ -146,7 +146,7 @@ export const ROOM_TYPES = [
         { type: 'chair', material: 'bass16', x: 5, y: 157, rot: 90 },
         { type: 'cafetable', material: 'bass16', x: 200, y: 150, rot: 0 },
         { type: 'chair', material: 'bass16', x: 262, y: 157, rot: 270 },
-        { type: 'plant', params: { leaf: 80 }, material: 'card65', x: 300, y: 205, rot: 0 },
+        { type: 'plant', params: { leaf: 80 }, material: 'card65', x: 286, y: 205, rot: 0 },
       ],
       lighting: lights({ wall: 'back', pos: 320, elev: 240, kind: 'usb' }, [
         { name: 'Pendant over left table', mount: 'ceiling', x: 85, y: 180, color: 'warm' },
@@ -228,7 +228,7 @@ export const ROOM_TYPES = [
         { type: 'desk', params: { w: 100, d: 55 }, material: 'bass16', x: 190, y: 0, rot: 0 },
         { type: 'chair', material: 'bass16', x: 217, y: 60, rot: 180 },
         { type: 'wallshelf', material: 'bass16', wall: 'back', pos: 105, elev: 165 },
-        { type: 'plant', material: 'card65', x: 10, y: 0, rot: 0 },
+        { type: 'plant', material: 'card65', x: 4, y: 0, rot: 0 },
         { type: 'rug', params: { w: 120, d: 80, shape: 'round' }, material: 'felt', x: 70, y: 55, rot: 0 },
         { type: 'frame', params: { border: 4 }, material: 'card110', wall: 'right', pos: 170, elev: 150 },
       ],

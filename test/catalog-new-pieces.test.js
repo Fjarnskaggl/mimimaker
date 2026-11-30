@@ -127,8 +127,9 @@ test('bunk bed: two decks between open-framed end panels', () => {
   const decks = comps.filter((c) => c.kind === 'box');
   assert.equal(decks.length, 2);
   assert.ok(decks[1].at[2] > decks[0].at[2] + decks[0].size[2], 'upper deck is above the lower one');
-  const ends = comps.filter((c) => c.kind === 'flat');
+  const ends = comps.filter((c) => c.kind === 'flat' && / end$/.test(c.name));
   assert.equal(ends.length, 2);
+  assert.equal(comps.filter((c) => /guard rail$/.test(c.name)).length, 2, 'guard rails on the top bunk');
   for (const e of ends) assert.equal(e.polys.length, 3, `${e.name}: outline + two openings`);
 });
 

@@ -61,10 +61,11 @@ export const CAFE = [
     tags: ['shop', 'counter', 'dining'], difficulty: 2,
     params: [num('w', 'Width', 80, 300), num('d', 'Depth', 40, 80), num('h', 'Height', 95, 120), num('ov', 'Bar overhang', 5, 30)],
     defaults: { w: 160, d: 60, h: 105, ov: 15 },
-    let: { top: 'max(2 * t, 3, h * 0.04)', n: 'max(2, round(w / d))' },
+    // the bar overhang never takes more than 40% of the depth
+    let: { top: 'max(2 * t, 3, h * 0.04)', n: 'max(2, round(w / d))', o: 'min(ov, d * 0.4)' },
     components: [
       {
-        kind: 'box', name: 'Bar counter', size: ['w', 'd - ov', 'h - top'], faces: 'all', at: [0, 'ov', 0],
+        kind: 'box', name: 'Bar counter', size: ['w', 'd - o', 'h - top'], faces: 'all', at: [0, 'o', 0],
         scores: { front: [{ repeat: 'n - 1', as: 'k', each: { line: [['(k + 1) * w / n', 't + 1'], ['(k + 1) * w / n', 'h - top - t - 1']] } }] },
       },
       { kind: 'box', name: 'Bar top', size: ['w', 'd', 'top'], faces: 'all', at: [0, 0, 'h - top'] },

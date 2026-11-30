@@ -11,11 +11,30 @@ export const X = [1, 0, 0];
 export const Y = [0, 1, 0];
 export const Z = [0, 0, 1];
 
-/** Heights of n evenly spaced shelves inside a box of height H. */
-export function evenShelves(n, H, t, hasTop = true) {
+/** The least opening (mm) between shelves: anything less reads as a slit. */
+export const MIN_SHELF_OPENING = 3;
+
+/**
+ * How many of n shelves, each t thick, fit inside a box of height H with at
+ * least `gap` mm open above and below every one.
+ */
+export function shelvesThatFit(n, H, t, hasTop = true, gap = MIN_SHELF_OPENING) {
+  const inner = (hasTop ? H - t : H) - t;
+  const most = Math.floor((inner - gap) / (t + gap) + 1e-9);
+  return Math.max(0, Math.min(Math.round(n), most));
+}
+
+/**
+ * Undersides (z) of n shelves spaced so every opening, bottom to top, is the
+ * same height, allowing for the shelves' own thickness t. Only the shelves
+ * that fit with `gap` mm open round each are kept (see shelvesThatFit).
+ */
+export function evenShelves(n, H, t, hasTop = true, gap = MIN_SHELF_OPENING) {
   const top = hasTop ? H - t : H;
   const inner = top - t;
-  return Array.from({ length: n }, (_, k) => t + ((k + 1) * inner) / (n + 1) - t / 2);
+  const k = shelvesThatFit(n, H, t, hasTop, gap);
+  const open = (inner - k * t) / (k + 1);
+  return Array.from({ length: k }, (_, i) => t + (i + 1) * open + i * t);
 }
 
 /** Drawer (horizontal) or door (vertical) gap lines across a W×H front. */
@@ -54,9 +73,13 @@ export function loopScores(pts) {
 export function plantPoly(w, h, lobes = 3.5, stemW = 0, stemH = 0, slit = 0, shoulder = SHOULDER) {
   let pts = [];
   const cx = w / 2, n = 160;
+  // A whole number of lobes is mirror-symmetric with a leaf pointing right.
+  // Any other count (3.5) is turned to point a leaf straight up instead, the
+  // one way it is symmetric too, so it reaches as far left as right.
+  const phase = Number.isInteger(lobes) ? 0 : Math.PI / 2;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
-    const r = 0.62 + 0.38 * Math.abs(Math.cos(lobes * a));
+    const r = 0.62 + 0.38 * Math.abs(Math.cos(lobes * (a - phase)));
     pts.push([cx + Math.cos(a) * (w / 2) * r, h * 0.55 + Math.sin(a) * (h * 0.45) * r]);
   }
   const stem = stemW > 0 && stemH > 0;

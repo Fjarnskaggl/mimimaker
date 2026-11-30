@@ -75,8 +75,13 @@ function component(c, env) {
     out.size = vec(c.size, env);
     out.faces = c.faces === 'all' ? [...ALL_FACES] : [...c.faces];
     if (c.shelves !== undefined) {
-      out.shelves = Array.isArray(c.shelves) ? vec(c.shelves, env)
-        : evenShelves(ev(c.shelves.even, env), ev(c.shelves.h, env), env.t, c.shelves.top ?? true);
+      if (Array.isArray(c.shelves)) out.shelves = vec(c.shelves, env);
+      else {
+        const asked = Math.max(0, Math.round(ev(c.shelves.even, env)));
+        out.shelves = evenShelves(asked, ev(c.shelves.h, env), env.t, c.shelves.top ?? true);
+        // fewer fit than were asked for: the compiler says so
+        if (out.shelves.length < asked) out.shelvesAsked = asked;
+      }
     }
     if (c.scores) out.scores = byFace(c.scores, env, scores);
     if (c.holes) out.holes = byFace(c.holes, env, shapes);
