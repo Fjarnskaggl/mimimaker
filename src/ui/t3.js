@@ -7,7 +7,7 @@ import { handCutPDF, handCutFileName, defaultPaper, PAPER_NAMES } from '../expor
 import { kitPrintCutFiles, printableParts } from '../export/printcut.js';
 import { makeZip } from '../zip.js';
 import { kitMaterialCost } from '../export/cost.js';
-import { DEFAULT_MATERIALS, TOOL_NAMES, withMaterialDefaults, newMaterial, duplicateMaterial, materialInUse, defaultCurrency, formatMoney, toolSettings, switchBlade, MACHINES, machineFor, BED_LIMITS, cleanOverrides } from '../materials.js';
+import { DEFAULT_MATERIALS, TOOL_NAMES, withMaterialDefaults, newMaterial, duplicateMaterial, materialInUse, defaultCurrency, formatMoney, toolSettings, switchBlade, MACHINES, machineFor, BED_LIMITS, cleanOverrides, isMachine } from '../materials.js';
 import { h as el } from './dom.js';
 import { keepFocus } from './focus.js';
 
@@ -360,7 +360,7 @@ export function machineBedFields(getKit, onChange) {
   let key = '';
   const edit = (fn) => {
     const kit = getKit();
-    const id = MACHINES[kit.machine] ? kit.machine : 'maker';
+    const id = isMachine(kit.machine) ? kit.machine : 'maker';
     const all = cleanOverrides(kit.machineOverrides);
     const o = { ...(all[id] || {}) };
     fn(o, MACHINES[id]);
@@ -381,7 +381,7 @@ export function machineBedFields(getKit, onChange) {
   };
   root.update = () => {
     const kit = getKit();
-    const id = MACHINES[kit.machine] ? kit.machine : 'maker';
+    const id = isMachine(kit.machine) ? kit.machine : 'maker';
     const base = MACHINES[id], m = machineFor(kit, id);
     const next = JSON.stringify([id, m.cut, m.kerf]);
     if (next === key) return;

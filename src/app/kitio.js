@@ -2,7 +2,7 @@
 // storage, a share link, an opened file or the gallery, so everything that
 // opens one goes through normalizeKit.
 
-import { sanitizeKit, kitFull as kitFullOf } from '../kit.js';
+import { sanitizeKit, shellPlaces, kitFull as kitFullOf } from '../kit.js';
 import { defaultKit } from '../catalog.js';
 import { DEFAULT_MATERIALS, withMaterialDefaults } from '../materials.js';
 import { normalizeLighting } from '../lighting.js';
@@ -40,7 +40,7 @@ export function normalizeKit(k) {
   out.materials = out.materials.map(withMaterialDefaults);
   if (!Array.isArray(out.openings)) out.openings = [];
   if (!Array.isArray(out.items)) out.items = [];
-  out.lighting = normalizeLighting(k.lighting || {}); // keeps the cable cover across undo, reload and files
+  out.lighting = normalizeLighting(k.lighting || {}, shellPlaces(out)); // keeps the cable cover across undo, reload and files; a shell's room bounds its lights
   return out;
 }
 

@@ -200,6 +200,8 @@ function addPiece(type) {
   toast(`Added ${def.label.toLowerCase()}. Drag it on the floor plan to place it.`);
 }
 function addOpening(kind) {
+  const full = kitFull(kit, 'opening');
+  if (full) { toast(full); return; }
   const o = kind === 'door'
     ? { wall: 'right', kind: 'door', pos: Math.round(kit.room.depth / 2), sill: 0, width: 80, height: 200, trim: true }
     : { wall: 'back', kind: 'window', pos: Math.round(kit.room.width / 2), sill: 90, width: 60, height: 90, trim: true };
