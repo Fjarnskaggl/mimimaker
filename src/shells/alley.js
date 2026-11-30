@@ -17,6 +17,8 @@
 // panels are mirrored so every drawn face points into the street.
 
 import { nookWalls } from './nook.js';
+import { WIRE_R, WIRE_KEEP } from './wire.js';
+import { MIN_FEATURE } from '../box.js';
 import { rectPoly, archPoly, ellipsePoly, cleanPolygon } from '../geometry.js';
 
 export const ALLEY_DEFAULTS = {
@@ -119,7 +121,7 @@ function layoutWindows({ a, b, roofA, roofB, side, roof, bottom, bridge, winW, w
   return { windows, skipped };
 }
 
-export function buildAlley({ W, D, H, t, fingerWidth, holes = {}, materials, material }, params) {
+export function buildAlley({ W, D, H, t, fingerWidth, minFeature = MIN_FEATURE.knife, holes = {}, materials, material }, params) {
   const P = { ...ALLEY_DEFAULTS, ...params };
   const nbWanted = clampInt(P.buildings, 1, 6);
   const layers = clampInt(P.layers, 1, 4);
@@ -188,8 +190,10 @@ export function buildAlley({ W, D, H, t, fingerWidth, holes = {}, materials, mat
   const groupOf = { left: 'Left facade', right: 'Right facade' };
   let skippedTotal = 0;
   const backHoles = [];
-  const wireZ = t + NOTCH_H / 2 + 0.5;
-  const wireHole = (x) => ellipsePoly(x, wireZ, 1.5, 1.5, 16);
+  // in the spacers' floor notches, with a cuttable strip of back wall between
+  // its exit hole and the floor joint
+  const wireZ = t + WIRE_KEEP + WIRE_R;
+  const wireHole = (x) => ellipsePoly(x, wireZ, WIRE_R, WIRE_R, 16);
   // an LED's wire: down to the floor channel, along it to the back wall, out
   // of the hole at x (square runs, so the lead length is honest)
   const wire = (p, x) => {
@@ -238,8 +242,17 @@ export function buildAlley({ W, D, H, t, fingerWidth, holes = {}, materials, mat
 
     // base layer: one panel the full depth, roofline stepping per building
     const last = blds[nb - 1];
+    // a step between rooflines lower than the cutter's smallest clean feature
+    // can't be cut cleanly: the lower roof rises to meet the higher one
+    // instead (by less than that; the relief layers stay below the base)
     const outline = [[0, 0], [Di, 0], [Di, last.roofBack]];
-    for (let j = nb - 1; j >= 0; j--) outline.push([blds[j].y1, blds[j].roofBack], [blds[j].y0, blds[j].roofFront]);
+    for (let j = nb - 1; j >= 0; j--) {
+      const back = [blds[j].y1, blds[j].roofBack], front = [blds[j].y0, blds[j].roofFront];
+      const stepUp = j < nb - 1 ? blds[j + 1].roofFront - back[1] : 0; // the next building's roof above this one's
+      const stepDown = j > 0 ? blds[j - 1].roofBack - front[1] : 0; // the previous building's roof above this one's
+      if (!(stepUp > 0 && stepUp < minFeature)) outline.push(back);
+      if (!(stepDown > 0 && stepDown < minFeature)) outline.push(front);
+    }
     const wins = blds.flatMap((b) => b.windows);
     const baseHoles = wins.filter((w) => w.lit).map((w) => toPanel(windowPoly(w)));
     // unlit windows are drawn (pen) on the front-most layer, where they're seen
@@ -274,11 +287,17 @@ export function buildAlley({ W, D, H, t, fingerWidth, holes = {}, materials, mat
       const b = blds.find((q) => yy <= q.y1 + 1e-9) || last;
       return yy > Lv ? last.roofBack : roofAt(b, Math.min(yy, b.y1));
     };
+    // the wire notch is open on the facade side, leaving one leg against the
+    // wall: c − NOTCH_W wide (the cutter's minimum at the default cavity)
+    // rather than two legs half that
     const notch = c - NOTCH_W >= 2;
-    const a = (c - NOTCH_W) / 2;
-    const foot = (h) => (notch
-      ? [[0, 0], [a, 0], [a, NOTCH_H], [a + NOTCH_W, NOTCH_H], [a + NOTCH_W, 0], [c, 0], [c, h], [0, h]]
-      : rectPoly(0, 0, c, h));
+    const a = c - NOTCH_W;
+    const foot = (h) => (!notch ? rectPoly(0, 0, c, h)
+      : side === 'left' // spacer u runs +x: the facade is at u = c on the left, u = 0 on the right
+        ? [[0, 0], [a, 0], [a, NOTCH_H], [c, NOTCH_H], [c, h], [0, h]]
+        : [[0, NOTCH_H], [NOTCH_W, NOTCH_H], [NOTCH_W, 0], [c, 0], [c, h], [0, h]]);
+    // the wire runs along the floor in the notches, out of the back wall behind them
+    const wireOff = notch ? c - NOTCH_W / 2 : c / 2;
     const x = side === 'left' ? t : W - t - c;
     const plane = (ys) => ({ o: [x, ys, t], U: [1, 0, 0], V: [0, 0, 1], n: [0, -1, 0] });
     spacerYs.forEach((ys, k) => {
@@ -303,10 +322,12 @@ export function buildAlley({ W, D, H, t, fingerWidth, holes = {}, materials, mat
         if (last) glue(key, 'shell-back');
       }
     });
-    backHoles.push(wireHole(side === 'left' ? t + c / 2 : W - t - c / 2));
+    const wx = side === 'left' ? t + wireOff : W - t - wireOff;
+    backHoles.push(wireHole(wx));
 
-    // one LED in the cavity behind each building with lit windows
-    const cx = side === 'left' ? t + c / 2 : W - t - c / 2;
+    // one LED in the cavity behind each building with lit windows, over its
+    // wire's notch so the wire drops straight into it
+    const cx = wx;
     for (const b of blds) {
       const lit = b.windows.filter((w) => w.lit);
       if (!lit.length) continue;

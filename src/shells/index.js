@@ -51,7 +51,7 @@ export function buildShell(spec, { t, fingerWidth = 0, holes = {}, materials, mi
   if (!def) throw new Error(`Unknown shell type "${spec.type}".`);
   const { W, H, D } = sizeFromGap(spec);
   const fw = Math.max(fingerWidth > 0 ? fingerWidth : autoFingerWidth(t), minFeature);
-  const res = def.build({ W, D, H, t, fingerWidth: fw, holes, materials, material: spec.material }, { ...def.defaults, ...(spec.params || {}) });
+  const res = def.build({ W, D, H, t, fingerWidth: fw, minFeature, holes, materials, material: spec.material }, { ...def.defaults, ...(spec.params || {}) });
   const warnings = [...res.warnings];
   if (res.minFinger < minFeature - 1e-9) {
     warnings.push({ level: 'warn', msg: `Shell finger joints are only ${res.minFinger.toFixed(1)} mm wide — ${cutter} is cleaner above ${minFeature} mm.` });
