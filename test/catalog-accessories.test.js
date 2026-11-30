@@ -23,6 +23,10 @@ const selectCases = (def) => def.params.filter((q) => q.type === 'select').flatM
 function extent(c) {
   const at = c.at || [0, 0, 0];
   if (c.kind === 'box') return [at, c.size.map((v, i) => at[i] + v)];
+  if (c.kind === 'prism') {
+    const xs = c.outline.map((p) => p[0]), ys = c.outline.map((p) => p[1]);
+    return [[at[0] + Math.min(...xs), at[1] + Math.min(...ys), at[2]], [at[0] + Math.max(...xs), at[1] + Math.max(...ys), at[2] + c.h]];
+  }
   const pts = c.polys.flat();
   if (c.wall) return [[Math.min(...pts.map((p) => p[0])), 0, Math.min(...pts.map((p) => p[1]))], [Math.max(...pts.map((p) => p[0])), 0, Math.max(...pts.map((p) => p[1]))]];
   const { o, U, V } = c.plane;
@@ -100,15 +104,16 @@ test('hanging sign: two string holes inside the outline, whatever the shape', ()
   }
 });
 
-test('bakery treats: cake, loaf and pie differ in shape and scored decoration', () => {
-  const [cake] = build('bakery', { kind: 'cake' });
+test('bakery treats: a round cake with icing, a long loaf, a flat round pie with a lattice', () => {
+  const cake = build('bakery', { kind: 'cake' });
   const [loaf] = build('bakery', { kind: 'loaf' });
-  const [pie] = build('bakery', { kind: 'pie' });
-  assert.ok(cake.size[2] > pie.size[2] * 2, 'cake is tall, pie is flat');
+  const pie = build('bakery', { kind: 'pie' });
+  const body = (list) => list.find((c) => c.kind === 'prism');
+  assert.ok(body(cake).h > body(pie).h * 2, 'cake is tall, pie is flat');
   assert.ok(loaf.size[1] < loaf.size[0], 'loaf is long');
-  assert.equal(cake.scores.front.length, 2, 'cake layers');
+  assert.ok(cake.some((c) => c.name === 'Icing'), 'cake icing');
   assert.equal(loaf.scores.top.length, 3, 'loaf slashes');
-  assert.equal(pie.scores.top.length, 4, 'pie lattice');
+  assert.equal(pie.find((c) => c.name === 'Lattice crust').scores.length, 8, 'pie lattice');
 });
 
 test('little plant: leaf shape changes with the kind', () => {

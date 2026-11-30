@@ -179,6 +179,14 @@ export function buildSteps(kit, compiled, graph = jointGraph(kit, compiled)) {
       const faces = Object.fromEntries(un.filter((n) => n.face).map((n) => [n.face, n]));
       const name = unitName(unit);
       const layers = un.filter((n) => n.role === 'layer');
+      const strips = un.filter((n) => n.role === 'strip'), caps = un.filter((n) => n.role === 'cap');
+      if (strips.length) {
+        push({
+          title: `Curl up the ${lc(name)}`, group: g.title, unit, parts: [...strips, ...caps].map((n) => n.id), cureMin: CURE.card,
+          text: [`Crease the fold lines on ${ids(strips)}, curl ${strips.length > 1 ? 'the lengths into one ring, each end tab under the next length' : 'it into a ring and glue the end tab inside the other end'}. Fold the edge tabs in and glue ${ids(caps)} onto them, one on each end.`],
+        });
+        continue;
+      }
       if (layers.length) {
         push({
           title: `Glue up the ${lc(name)}`, group: g.title, unit, parts: layers.map((n) => n.id), cureMin: CURE.flat,
