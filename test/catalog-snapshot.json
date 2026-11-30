@@ -37,7 +37,7 @@
  },
  "table": {
   "label": "Table",
-  "meta": "cb6210379e0a3e64",
+  "meta": "791f84c87258b3ca",
   "components": [
    "box:Table top",
    "box:Leg 1",
@@ -60,7 +60,7 @@
  },
  "chair": {
   "label": "Chair",
-  "meta": "89cf2decd142eb43",
+  "meta": "c3b9e84799088612",
   "components": [
    "box:Seat",
    "box:Leg 1",
@@ -80,7 +80,7 @@
  },
  "bench": {
   "label": "Bench / coffee table",
-  "meta": "7dd93844c2fba85c",
+  "meta": "c5d878d5de00f79a",
   "components": [
    "box:Bench top",
    "box:Leg 1",
@@ -319,23 +319,23 @@
   "label": "Bed",
   "meta": "026b08b059fe77e9",
   "components": [
+   "box:Bed frame",
    "box:Leg 1",
    "box:Leg 2",
    "box:Leg 3",
    "box:Leg 4",
-   "box:Bed frame",
    "box:Mattress",
    "box:Pillow 1",
    "box:Pillow 2",
    "flat:Headboard"
   ],
   "cases": {
-   "defaults@board": "f6f6d557f601d018",
-   "defaults@card": "93137e216cbdbb3e",
-   "min@board": "4b530069e9d018d8",
-   "min@card": "3345bde94a1ba48c",
-   "max@board": "0ac6c8542bc98345",
-   "max@card": "bfe0db0209788a95"
+   "defaults@board": "561e656e261a4dc8",
+   "defaults@card": "ea1c4e6be38b17f1",
+   "min@board": "96a30bc9db589839",
+   "min@card": "3e058dd577433942",
+   "max@board": "8a66d155a7a6ec95",
+   "max@card": "866f3ff49d944352"
   }
  },
  "nightstand": {
@@ -585,11 +585,11 @@
    "box:Tank"
   ],
   "cases": {
-   "defaults@board": "b3c0218662723f9c",
+   "defaults@board": "b4007dc5d8b619be",
    "defaults@card": "c4ecf8f419c7b2a0",
-   "min@board": "1714cdb1f0db0e2d",
-   "min@card": "88a29f663bb14a2d",
-   "max@board": "2ce8061efb1f4afa",
+   "min@board": "cdb9b777d328b8a5",
+   "min@card": "0e7ecae2d6281a39",
+   "max@board": "53135111cc157edb",
    "max@card": "24b1c0122ab502a8"
   }
  },
