@@ -82,6 +82,18 @@ export function findFreeSpot(kit, item, { step = 5 } = {}) {
 
 export const wallLength = (wall, room) => (wall === 'back' ? room.width : room.depth);
 
+/**
+ * Space the windows on `wall` evenly along it (n windows at 1/(n+1), 2/(n+1)…
+ * of its length, kept in their left-to-right order). Doors stay put. The app
+ * does this when a window is added, so a new one never lands on another.
+ */
+export function spaceWindows(kit, wall) {
+  const len = wallLength(wall, kit.room);
+  const wins = kit.openings.filter((o) => o.wall === wall && o.kind !== 'door' && o.kind !== 'archdoor');
+  [...wins].sort((a, b) => a.pos - b.pos).forEach((o, i) => { o.pos = Math.round((len * (i + 1)) / (wins.length + 1)); });
+  return kit;
+}
+
 /** Slide something mounted on a wall (item, opening, light) to `pos`. */
 export function slideOnWall(entity, pos, room, { width = 0, step = 0 } = {}) {
   const len = wallLength(entity.wall, room);
