@@ -86,7 +86,7 @@ craft knife, or print-then-cut sheets for wallpaper and floors.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/build-dark.jpg">
-  <img src="docs/readme/build-light.jpg" alt="The Build step: step 1 of 22, Build the room box, with an exploded view of the floor and walls and a checklist of the parts.">
+  <img src="docs/readme/build-light.jpg" alt="The Build step: step 1 of 23, Build the room box, with an exploded view of the floor and walls and a checklist of the parts.">
 </picture>
 
 Build walks you through one step at a time, with an exploded view of the
