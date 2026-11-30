@@ -1,4 +1,15 @@
 import { num, cnt, sel } from './params.js';
+import { legLets, legParts, apronParts } from './legs.js';
+
+// a top on four legs with aprons between them, the top a whole number of layers
+const tableLets = { tt: 'max(1, round(max(mf * 0.5, h * 0.04) / t)) * t', ah: 'max(mf, h * 0.08)', ...legLets() };
+const tableParts = (name) => [
+  { kind: 'box', name, when: 'fits', size: ['w', 'd', 'tt'], faces: 'all', solid: true, at: [0, 0, 'h - tt'] },
+  // too small for four legs: a top on two solid ends
+  { kind: 'box', name, when: '!fits', size: ['w', 'd', 'h'], faces: ['top', 'left', 'right'], at: [0, 0, 0] },
+  ...legParts('h - tt'),
+  ...apronParts('h - tt', 'ah'),
+];
 
 export const BASICS = [
   {
@@ -28,7 +39,9 @@ export const BASICS = [
     tags: ['table', 'dining'], difficulty: 1,
     params: [num('w', 'Width', 20, 300), num('d', 'Depth', 20, 200), num('h', 'Height', 20, 120)],
     defaults: { w: 120, d: 70, h: 75 },
-    components: [{ kind: 'box', name: 'Table', size: ['w', 'd', 'h'], faces: ['top', 'left', 'right'], at: [0, 0, 0] }],
+    let: tableLets,
+    components: tableParts('Table top'),
+    note: 'Glue each leg’s layers into a post, then glue the legs into the corners under the top and the aprons between them.',
   },
   {
     id: 'chair', label: 'Chair', theme: 'Basics', placement: 'floor', mat: 'board',
@@ -37,25 +50,37 @@ export const BASICS = [
     defaults: { w: 45, d: 45, seat: 45, back: 90 },
     // the backrest always rises well clear of the seat (at least 1.4 × its height)
     size: ['w', 'd', 'max(back, seat * 1.4)'],
-    let: { bk: 'max(back, seat * 1.4)' },
+    let: { bk: 'max(back, seat * 1.4)', st: 'max(1, round(max(mf * 0.5, seat * 0.06) / t)) * t', ...legLets('w', 'd - t') },
     components: [
-      { kind: 'box', name: 'Seat', size: ['w', 'd - t', 'seat'], faces: ['top', 'left', 'right'], at: [0, 0, 0] },
-      { kind: 'flat', name: 'Backrest', polys: [{ arch: [0, 0, 'w', 'bk', 'w * 0.25'] }], plane: { upright: { y: 'd - t' } } },
+      { kind: 'box', name: 'Seat', size: ['w', 'd - t', 'st'], faces: 'all', solid: true, at: [0, 0, 'seat - st'] },
+      ...legParts('seat - st', 'w', 'd - t'),
+      { kind: 'flat', name: 'Backrest', polys: [{ arch: [0, 0, 'w', 'bk - seat + st', 'min(w * 0.25, (bk - seat) * 0.5)'] }], plane: { upright: { y: 'd - t', z: 'seat - st' } } },
     ],
-    note: 'Glue the backrest against the back edges of the seat sides.',
+    note: 'Glue the legs under the seat’s corners, then the backrest against the back edge of the seat.',
   },
   {
     id: 'bench', label: 'Bench / coffee table', theme: 'Basics', placement: 'floor', mat: 'board',
     tags: ['seating', 'table'], difficulty: 1,
     params: [num('w', 'Width', 20, 300), num('d', 'Depth', 15, 120), num('h', 'Height', 10, 80)],
     defaults: { w: 100, d: 40, h: 45 },
-    components: [{ kind: 'box', name: 'Bench', size: ['w', 'd', 'h'], faces: ['top', 'left', 'right'], at: [0, 0, 0] }],
+    let: tableLets,
+    components: tableParts('Bench top'),
+    note: 'Glue the legs into the corners under the top and the aprons between them.',
   },
   {
     id: 'desk', label: 'Desk', theme: 'Basics', placement: 'floor', mat: 'board',
     tags: ['table', 'work'], difficulty: 1,
     params: [num('w', 'Width', 30, 250), num('d', 'Depth', 20, 120), num('h', 'Height', 30, 120)],
     defaults: { w: 120, d: 60, h: 75 },
-    components: [{ kind: 'box', name: 'Desk', size: ['w', 'd', 'h'], faces: ['top', 'left', 'right', 'back'], at: [0, 0, 0] }],
+    // a drawer pedestal under the right end, between the aprons, when it is wide enough to box
+    let: { ...tableLets, pw: 'w * 0.3', py: 'li + (lw + t) / 2' },
+    components: [
+      ...tableParts('Desk top'),
+      {
+        kind: 'box', name: 'Drawers', when: 'fits && pw >= 4 * t + mf', size: ['pw', 'd - 2 * py', 'h - tt'], faces: 'all', at: ['w - li - lw - pw', 'py', 0],
+        scores: { front: [{ fronts: { style: "'drawers'", count: 3, w: 'pw', h: 'h - tt' } }] },
+      },
+    ],
+    note: 'Glue the legs and aprons under the top, then slide the drawer box in against the right-hand legs and glue it.',
   },
 ];
