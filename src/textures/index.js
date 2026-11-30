@@ -29,16 +29,21 @@ function shade(hex, k) {
 }
 
 // ---------------------------------------------------------------- generators
-// Each gets ({ width, height, mm, r, p }) and returns shapes after the background.
+// Each gets ({ width, height, mm, r, p, more }) and returns shapes after the
+// background. Every loop also asks more(): false once the texture has done
+// MAX_TEXTURE_WORK steps (about one per shape), so no box or pattern size can
+// make it run on and on (a part stretched kilometres wide by a far-off
+// opening, a 0 mm pattern). Real parts stay far below it.
+export const MAX_TEXTURE_WORK = 50000;
 
-function woodPlanks({ width, height, mm, r, p }) {
+function woodPlanks({ width, height, mm, r, p, more }) {
   const pitch = mm(p.plankWidth), L = mm(p.boardLength), gap = p.gap;
   const shapes = [];
   let off = r() * L;
-  for (let y = 0; y < height; y += pitch) {
+  for (let y = 0; y < height && more(); y += pitch) {
     // shift each row's joints 30–70 % of a board so neighbours never line up
     off = (off + L * (0.3 + 0.4 * r())) % L;
-    for (let x = -off; x < width; x += L) {
+    for (let x = -off; x < width && more(p.grain ? 4 : 1); x += L) {
       const fill = pick(r, p.colors);
       shapes.push({ type: 'rect', x, y, w: L - gap, h: pitch - gap, fill });
       if (p.grain) {
@@ -54,11 +59,11 @@ function woodPlanks({ width, height, mm, r, p }) {
   return shapes;
 }
 
-function tiles({ width, height, mm, r, p }) {
+function tiles({ width, height, mm, r, p, more }) {
   const pitch = mm(p.tileSize), g = p.grout;
   const shapes = [];
-  for (let j = 0; j * pitch < height; j++) {
-    for (let i = 0; i * pitch < width; i++) {
+  for (let j = 0; j * pitch < height && more(); j++) {
+    for (let i = 0; i * pitch < width && more(); i++) {
       const alt = p.checker && (i + j) % 2;
       shapes.push({ type: 'rect', x: i * pitch + g / 2, y: j * pitch + g / 2, w: pitch - g, h: pitch - g, fill: alt ? p.colors[1] : p.colors[0], opacity: p.checker ? 1 : 0.9 + 0.1 * r() });
     }
@@ -66,32 +71,32 @@ function tiles({ width, height, mm, r, p }) {
   return shapes;
 }
 
-function brick({ width, height, mm, r, p }) {
+function brick({ width, height, mm, r, p, more }) {
   const courseH = mm(p.brickHeight + p.mortar), len = mm(p.brickLength + p.mortar);
   const bh = mm(p.brickHeight), bl = mm(p.brickLength);
   const bricks = p.colors.slice(0, -1);
   const shapes = [];
-  for (let c = 0; c * courseH < height; c++) {
+  for (let c = 0; c * courseH < height && more(); c++) {
     const offset = c % 2 ? len / 2 : 0;
-    for (let k = 0; k * len - offset < width; k++) {
+    for (let k = 0; k * len - offset < width && more(); k++) {
       shapes.push({ type: 'rect', x: k * len - offset, y: c * courseH, w: bl, h: bh, fill: pick(r, bricks) });
     }
   }
   return shapes;
 }
 
-function stripes({ width, height, mm, p }) {
+function stripes({ width, height, mm, p, more }) {
   const sw = mm(p.stripeWidth);
   const shapes = [];
-  for (let x = sw; x < width; x += 2 * sw) shapes.push({ type: 'rect', x, y: 0, w: sw, h: height, fill: p.colors[1] });
+  for (let x = sw; x < width && more(); x += 2 * sw) shapes.push({ type: 'rect', x, y: 0, w: sw, h: height, fill: p.colors[1] });
   return shapes;
 }
 
-function sprig({ width, height, mm, r, p }) {
+function sprig({ width, height, mm, r, p, more }) {
   const pitch = mm(p.repeat), s = pitch * 0.32;
   const shapes = [];
-  for (let j = 0; j * pitch < height + pitch; j++) {
-    for (let i = 0; i * pitch < width + pitch; i++) {
+  for (let j = 0; j * pitch < height + pitch && more(); j++) {
+    for (let i = 0; i * pitch < width + pitch && more(); i++) {
       // half-drop repeat with a little jitter, so it reads as hand-printed
       const x = i * pitch + (r() - 0.5) * pitch * 0.15;
       const y = j * pitch + (i % 2 ? pitch / 2 : 0) + (r() - 0.5) * pitch * 0.15;
@@ -134,10 +139,10 @@ export function symbolShapes(name, params) {
   return make(params);
 }
 
-function bookSpines({ width, height, mm, r, p }) {
+function bookSpines({ width, height, mm, r, p, more }) {
   const shapes = [];
   let x = r() * mm(p.minWidth) * 0.5;
-  for (;;) {
+  while (more(3)) {
     const w = mm(p.minWidth + (p.maxWidth - p.minWidth) * r());
     if (x + w > width) break;
     const h = height * (0.65 + 0.35 * r());
@@ -167,10 +172,10 @@ function wrapped(width, height, x, y, [x0, y0, x1, y1], emit) {
   }
 }
 
-function chipboard({ width, height, r, p }) {
+function chipboard({ width, height, r, p, more }) {
   const shapes = [];
   const n = Math.round((width * height) / 22);
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < n && more(); i++) {
     const w = 0.25 + r() * (r() < 0.15 ? 1.1 : 0.45), h = w * (0.4 + 0.6 * r());
     const fill = r() < 0.6 ? p.colors[1] : p.colors[2], opacity = Math.round(50 + 45 * r()) / 100;
     wrapped(width, height, r() * width, r() * height, [0, 0, w, h], (x, y) => shapes.push({ type: 'rect', x, y, w, h, fill, opacity }));
@@ -178,24 +183,24 @@ function chipboard({ width, height, r, p }) {
   return shapes;
 }
 
-function woodGrain({ width, height, r, p }) {
+function woodGrain({ width, height, r, p, more }) {
   const shapes = [];
   // a couple of soft growth bands, then fine wavy grain lines across the width
   for (let k = 0; k < 3; k++) {
     const h = height * (0.04 + 0.08 * r());
     wrapped(width, height, 0, r() * height, [0, 0, width, h], (x, y) => shapes.push({ type: 'rect', x, y, w: width, h, fill: p.colors[2], opacity: 0.45 }));
   }
-  const waves = Math.max(1, Math.round(width / 30)); // whole waves, so the tile repeats across
+  const waves = Math.max(1, Math.min(MAX_TEXTURE_WORK, Math.round(width / 30))); // whole waves, so the tile repeats across
   const step = width / (waves * 2);
   const gaps = [];
-  for (let y = 0; y < height;) { const g = 0.6 + r() * 1.1; gaps.push(g); y += g; }
+  for (let y = 0; y < height && more();) { const g = 0.6 + r() * 1.1; gaps.push(g); y += g; }
   const k = height / gaps.reduce((a, b) => a + b, 0); // stretch the spacing to fill the tile exactly
   let y0 = 0;
   for (const g of gaps) {
     const amp = 0.15 + r() * 0.35, stroke = r() < 0.75 ? p.colors[1] : p.colors[2], w = 0.08 + r() * 0.14;
     wrapped(width, height, 0, y0, [0, -2 * amp - w, width, 2 * amp + w], (x, y) => {
       let d = `M0 ${f(y)}`;
-      for (let i = 0; i < waves * 2; i++) d += `Q${f(step * (i + 0.5))} ${f(y + (i % 2 ? -amp : amp) * 2)} ${f(step * (i + 1))} ${f(y)}`;
+      for (let i = 0; i < waves * 2 && more(); i++) d += `Q${f(step * (i + 0.5))} ${f(y + (i % 2 ? -amp : amp) * 2)} ${f(step * (i + 1))} ${f(y)}`;
       shapes.push({ type: 'path', d, stroke, width: w });
     });
     y0 += g * k;
@@ -203,10 +208,10 @@ function woodGrain({ width, height, r, p }) {
   return shapes;
 }
 
-function cardFibre({ width, height, r, p }) {
+function cardFibre({ width, height, r, p, more }) {
   const shapes = [];
   const n = Math.round((width * height) / 30);
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < n && more(); i++) {
     const a = r() * Math.PI, l = 0.6 + r() * 1.6;
     const dx = Math.cos(a) * l, dy = Math.sin(a) * l;
     const stroke = r() < 0.5 ? p.colors[1] : p.colors[2];
@@ -217,22 +222,22 @@ function cardFibre({ width, height, r, p }) {
   return shapes;
 }
 
-function felt({ width, height, r }) {
+function felt({ width, height, r, more }) {
   const shapes = [];
   const n = Math.round((width * height) / 26);
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < n && more(); i++) {
     const symbol = r() < 0.5 ? 'fuzz' : 'fuzzLight', angle = Math.round(r() * 360), size = Math.round(12 + r() * 12) / 10;
     wrapped(width, height, r() * width, r() * height, [-size, -size, size, size], (x, y) => shapes.push({ type: 'use', motif: true, symbol, x, y, angle, size }));
   }
   return shapes;
 }
 
-function clearSheet({ width, height, r, p }) {
+function clearSheet({ width, height, r, p, more }) {
   const shapes = [];
   // faint diagonal sheen streaks, like light on clear plastic; on a square
   // tile the 45° streaks line up across every edge
   const streak = (x, w, opacity) => shapes.push({ type: 'path', d: `M${f(x)} ${f(height)}L${f(x + height)} 0L${f(x + height + w)} 0L${f(x + w)} ${f(height)}Z`, fill: p.colors[2], opacity });
-  for (let x = r() * 10; x < width; x += 6 + r() * 14) {
+  for (let x = r() * 10; x < width && more(4); x += 6 + r() * 14) {
     const w = 0.8 + r() * 3, opacity = Math.round(35 + 30 * r()) / 100;
     for (let k = -2; k <= 1; k++) if (x + k * width < width && x + k * width + height + w > 0) streak(x + k * width, w, opacity);
   }
@@ -281,7 +286,9 @@ export function textureShapes(id, { width, height, scale = 12, seed = 1, params 
   const p = { ...t.params, ...params };
   const mm = (cm) => (cm * 10) / scale;
   const bgColor = id === 'wood-planks' ? shade(p.colors[0], 0.55) : p.colors[id === 'tiles' || id === 'brick' ? p.colors.length - 1 : 0];
-  const shapes = t.gen({ width, height, mm, r: rng(seed * 2654435761 + 1), p })
+  let budget = MAX_TEXTURE_WORK;
+  const more = (steps = 1) => (budget -= steps) >= 0;
+  const shapes = t.gen({ width, height, mm, r: rng(seed * 2654435761 + 1), p, more })
     .filter((s) => s.type !== 'rect' || (s.x < width && s.y < height && s.x + s.w > 0 && s.y + s.h > 0));
   return { width, height, params: p, shapes: [{ type: 'rect', background: true, x: 0, y: 0, w: width, h: height, fill: bgColor }, ...shapes] };
 }

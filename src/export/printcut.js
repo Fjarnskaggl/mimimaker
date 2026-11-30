@@ -21,6 +21,13 @@ export const PRINT_AREA = { w: 6.75 * 25.4, h: 9.25 * 25.4 };
 /** Texture printed past each cut line, in mm. */
 export const PRINT_BLEED = 1;
 const PART_GAP = 2; // between neighbouring bleeds
+/**
+ * The most print-area panels one part is cut into. A real wall or floor
+ * needs a handful, a 2 m book-nook wall about 120; a part bigger than that
+ * (over 7 m²) was stretched by a far-off opening, so it isn't printed (the
+ * README says to cut it plain) rather than tiled for minutes or forever.
+ */
+export const MAX_PRINT_PANELS = 250;
 
 const f = (v) => {
   const r = Math.round(v * 1000) / 1000;
@@ -103,6 +110,16 @@ export function printableParts(compiled, kit) {
   return compiled.parts.filter((p) => p.print && look[p.material]).map((part) => ({ part, look: look[part.material] }));
 }
 
+// [cols, rows] of the panel grid splitPart cuts a part into ([1, 1] when it fits)
+function panelGrid(part, W, H) {
+  // the same strict test as packParts, so nothing that passes here is rejected there
+  const fits = (w, h) => (w <= W && h <= H) || (h <= W && w <= H);
+  if (fits(part.w, part.h)) return [1, 1];
+  W -= 1e-6; H -= 1e-6; // panels a float-hair under the limit
+  const grids = [[Math.ceil(part.w / W), Math.ceil(part.h / H)], [Math.ceil(part.w / H), Math.ceil(part.h / W)]];
+  return grids.sort((a, b) => a[0] * a[1] - b[0] * b[1])[0];
+}
+
 /**
  * A part too big for a W × H area, cut into a grid of panels that fit (ids
  * 7a, 7b…). Each panel remembers where it sat in the whole part
@@ -110,12 +127,9 @@ export function printableParts(compiled, kit) {
  * back unchanged.
  */
 export function splitPart(part, W, H) {
-  // the same strict test as packParts, so nothing that passes here is rejected there
-  const fits = (w, h) => (w <= W && h <= H) || (h <= W && w <= H);
-  if (fits(part.w, part.h)) return [part];
-  W -= 1e-6; H -= 1e-6; // panels a float-hair under the limit
-  const grids = [[Math.ceil(part.w / W), Math.ceil(part.h / H)], [Math.ceil(part.w / H), Math.ceil(part.h / W)]];
-  const [cols, rows] = grids.sort((a, b) => a[0] * a[1] - b[0] * b[1])[0];
+  const [cols, rows] = panelGrid(part, W, H);
+  if (cols * rows === 1) return [part];
+  if (!(cols * rows <= MAX_PRINT_PANELS)) throw new Error(`Part #${part.id} would need ${cols * rows} print panels`);
   const pw = part.w / cols, ph = part.h / rows;
   const panels = [];
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
@@ -142,7 +156,8 @@ export function splitPart(part, W, H) {
 /**
  * Textured parts packed onto print-area sheets, one material per sheet.
  * Placements carry their look. Returns { sheets, split, oversize }: ids of
- * parts cut into panels, and of any that still could not be placed.
+ * parts cut into panels, and of any left out (more than MAX_PRINT_PANELS
+ * panels, or still could not be placed).
  */
 export function printSheets(compiled, kit, { area = PRINT_AREA, bleed = PRINT_BLEED, gap = PART_GAP } = {}) {
   const items = printableParts(compiled, kit);
@@ -153,6 +168,8 @@ export function printSheets(compiled, kit, { area = PRINT_AREA, bleed = PRINT_BL
     if (!mine.length) continue;
     const lookOf = new Map();
     const parts = mine.flatMap(({ part, look }) => {
+      const [cols, rows] = panelGrid(part, area.w - 2 * bleed, area.h - 2 * bleed);
+      if (!(cols * rows <= MAX_PRINT_PANELS)) { oversize.push(part.id); return []; }
       const panels = splitPart(part, area.w - 2 * bleed, area.h - 2 * bleed);
       if (panels.length > 1) split.push(part.id);
       for (const p of panels) lookOf.set(p, look);
@@ -184,10 +201,29 @@ const mix = (a, b, k) => { // a over b at opacity k
  * { kind: 'path', cmds, fill?, opacity?, flat?, stroke?, width? } | { kind: 'circle', cx, cy, r, fill }.
  * `flat` is the fill with its opacity baked in (for the PDF).
  */
+// The panels of one split part share its whole texture: made once, not per panel
+const TEXTURE_CACHE = new Map();
+function cachedTexture(id, opts) {
+  const key = JSON.stringify([id, opts]);
+  let tex = TEXTURE_CACHE.get(key);
+  if (!tex) {
+    if (TEXTURE_CACHE.size >= 16) TEXTURE_CACHE.delete(TEXTURE_CACHE.keys().next().value);
+    tex = textureShapes(id, opts);
+    TEXTURE_CACHE.set(key, tex);
+  }
+  return tex;
+}
+
 export function placementTexture(pl, { scale = 12, bleed = PRINT_BLEED } = {}) {
   const look = pl.look;
   const src = pl.part.printSource || { w: pl.part.w, h: pl.part.h, dx: 0, dy: 0 };
-  const tex = textureShapes(look.id, { width: src.w + 2 * bleed, height: src.h + 2 * bleed, scale, seed: look.seed ?? 1, params: look.params || {} });
+  const tex = cachedTexture(look.id, { width: src.w + 2 * bleed, height: src.h + 2 * bleed, scale, seed: look.seed ?? 1, params: look.params || {} });
+  // this panel's own box in texture coordinates (y down), padded: shapes
+  // entirely outside it are skipped before they are mapped onto the sheet
+  const pad = 2 * bleed + 1;
+  const bx0 = src.dx - pad, bx1 = src.dx + pl.part.w + 2 * bleed + pad;
+  const by0 = src.h - src.dy - pl.part.h - pad, by1 = src.h - src.dy + 2 * bleed + pad;
+  const away = (x0, y0, x1, y1) => x1 < bx0 || x0 > bx1 || y1 < by0 || y0 > by1;
   const T = placementTransform(pl);
   // texture box (y down, origin top-left of the bleed box) → part (y up) → sheet
   const M = ([tx, ty]) => T([tx - bleed - src.dx, src.h + bleed - ty - src.dy]);
@@ -205,10 +241,13 @@ export function placementTexture(pl, { scale = 12, bleed = PRINT_BLEED } = {}) {
   };
   for (const s of tex.shapes) {
     if (s.type === 'rect') {
+      if (away(s.x, s.y, s.x + s.w, s.y + s.h)) continue;
       addPath(mapCmds(loopCmds([[s.x, s.y], [s.x + s.w, s.y], [s.x + s.w, s.y + s.h], [s.x, s.y + s.h]]), M), s);
     } else if (s.type === 'path') {
       addPath(mapCmds(parsePath(s.d), M), s);
     } else if (s.type === 'use') {
+      const reach = 2 * Math.abs(s.size); // motifs are drawn within about ±1 unit
+      if (away(s.x - reach, s.y - reach, s.x + reach, s.y + reach)) continue;
       const a = (s.angle * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
       const U = ([u, v]) => M([s.x + s.size * (u * cos - v * sin), s.y + s.size * (u * sin + v * cos)]);
       for (const m of symbolShapes(s.symbol, tex.params)) {

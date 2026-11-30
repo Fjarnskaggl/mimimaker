@@ -279,30 +279,141 @@ export function chainSegments(segs) {
 /**
  * Narrowest strip of material in a flat part (mm): from the middle of each
  * edge, straight across the material to the next edge.
+ *
+ * Big parts (a wall with hundreds of windows, a shell facade) are measured
+ * through a uniform grid of edge pieces: each ray only meets the edges near
+ * it, searched in growing squares until the nearest hit is certain, and the
+ * inside test only counts the crossings to its right. The answer is exactly
+ * the all-pairs one. `stats`, when given, gets the work done: { edges,
+ * pairs (ray–edge tests), insideSteps (edge crossings tested) }.
  */
-export function narrowestStrip(polys) {
+export function narrowestStrip(polys, stats) {
   const edges = polys.flatMap((poly) => poly.map((p, i) => [p, poly[(i + 1) % poly.length]]));
-  const inside = (q) => { let c = false; for (const poly of polys) if (pointInPolygon(q, poly)) c = !c; return c; };
+  const work = stats || {};
+  work.edges = edges.length; work.pairs = 0; work.insideSteps = 0;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [a] of edges) {
+    x0 = Math.min(x0, a[0]); x1 = Math.max(x1, a[0]);
+    y0 = Math.min(y0, a[1]); y1 = Math.max(y1, a[1]);
+  }
+  const W = x1 - x0, H = y1 - y0;
+  if (edges.length < 64 || !(W > 0 && H > 0 && Number.isFinite(W) && Number.isFinite(H))) return stripAllPairs(polys, edges, work);
+  return stripGrid(edges, { x0, y0, W, H }, work);
+}
+
+// how far a ray from edge (a, b) at m along (nx, ny) runs before edge (c, d)
+function rayHit(m, nx, ny, c, d) {
+  const ex = d[0] - c[0], ey = d[1] - c[1];
+  const den = nx * ey - ny * ex;
+  if (Math.abs(den) < 1e-12) return Infinity;
+  const wx = c[0] - m[0], wy = c[1] - m[1];
+  const tt = (wx * ey - wy * ex) / den, uu = (wx * ny - wy * nx) / den;
+  return tt > 1e-6 && uu >= -1e-9 && uu <= 1 + 1e-9 ? tt : Infinity;
+}
+
+// the ray's start and direction into the material, or null when neither side is inside
+function stripRay(a, b, inside) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (L < 0.5) return null;
+  const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  let nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
+  if (!inside([m[0] + nx * 0.01, m[1] + ny * 0.01])) { nx = -nx; ny = -ny; }
+  if (!inside([m[0] + nx * 0.01, m[1] + ny * 0.01])) return null;
+  return { L, m, nx, ny };
+}
+
+function stripAllPairs(polys, edges, work) {
+  const nv = polys.reduce((n, l) => n + l.length, 0);
+  const inside = (q) => { work.insideSteps += nv; let c = false; for (const poly of polys) if (pointInPolygon(q, poly)) c = !c; return c; };
   let best = Infinity;
   for (const [a, b] of edges) {
-    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (L < 0.5) continue;
-    const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    let nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
-    if (!inside([m[0] + nx * 0.01, m[1] + ny * 0.01])) { nx = -nx; ny = -ny; }
-    if (!inside([m[0] + nx * 0.01, m[1] + ny * 0.01])) continue;
+    const ray = stripRay(a, b, inside);
+    if (!ray) continue;
     let hit = Infinity;
     for (const [c, d] of edges) {
       if (c === a && d === b) continue;
-      const ex = d[0] - c[0], ey = d[1] - c[1];
-      const den = nx * ey - ny * ex;
-      if (Math.abs(den) < 1e-12) continue;
-      const wx = c[0] - m[0], wy = c[1] - m[1];
-      const tt = (wx * ey - wy * ex) / den, uu = (wx * ny - wy * nx) / den;
-      if (tt > 1e-6 && uu >= -1e-9 && uu <= 1 + 1e-9) hit = Math.min(hit, tt);
+      work.pairs++;
+      hit = Math.min(hit, rayHit(ray.m, ray.nx, ray.ny, c, d));
     }
     // only strips whose sides run roughly parallel: a sharp corner isn't a strip
-    if (hit < Infinity && hit < L * 4) best = Math.min(best, hit);
+    if (hit < Infinity && hit < ray.L * 4) best = Math.min(best, hit);
   }
+  return best;
+}
+
+function stripGrid(edges, { x0, y0, W, H }, work) {
+  const N = edges.length;
+  // about one edge per cell, at most 4096 cells a side
+  const cs = Math.max(Math.sqrt((W * H) / N), Math.max(W, H) / 4096);
+  const nx = Math.floor(W / cs) + 1, ny = Math.floor(H / cs) + 1;
+  const cells = Array.from({ length: nx * ny }, () => []);
+  const cx = (x) => Math.max(0, Math.min(nx - 1, Math.floor((x - x0) / cs)));
+  const cy = (y) => Math.max(0, Math.min(ny - 1, Math.floor((y - y0) / cs)));
+  // each edge goes into the cells its pieces (about a cell long, padded a
+  // little for rounding and the hit test's tolerance) overlap
+  edges.forEach(([a, b], e) => {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const n = Math.max(1, Math.ceil(L / cs)), pad = Math.max(cs * 1e-3, L * 1e-8);
+    for (let k = 0; k < n; k++) {
+      const s = k / n, t = (k + 1) / n;
+      const px = a[0] + (b[0] - a[0]) * s, py = a[1] + (b[1] - a[1]) * s;
+      const qx = a[0] + (b[0] - a[0]) * t, qy = a[1] + (b[1] - a[1]) * t;
+      for (let j = cy(Math.min(py, qy) - pad), j1 = cy(Math.max(py, qy) + pad); j <= j1; j++) {
+        for (let i = cx(Math.min(px, qx) - pad), i1 = cx(Math.max(px, qx) + pad); i <= i1; i++) {
+          const cell = cells[j * nx + i];
+          if (cell[cell.length - 1] !== e) cell.push(e);
+        }
+      }
+    }
+  });
+  const seen = new Int32Array(N).fill(-1);
+  let stamp = 0;
+  // the crossings of a ray to the right of q, as pointInPolygon counts them per loop
+  const inside = (q) => {
+    const [x, y] = q;
+    if (!(y >= y0 && y <= y0 + H)) return false;
+    const me = ++stamp;
+    let c = false;
+    const row = cy(y) * nx;
+    for (let i = cx(x); i < nx; i++) {
+      for (const e of cells[row + i]) {
+        if (seen[e] === me) continue;
+        seen[e] = me;
+        work.insideSteps++;
+        const [[xj, yj], [xi, yi]] = edges[e];
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+      }
+    }
+    return c;
+  };
+  const span = Math.max(W, H) + cs;
+  let best = Infinity;
+  edges.forEach(([a, b]) => {
+    const ray = stripRay(a, b, inside);
+    if (!ray) return;
+    const { m } = ray;
+    // a hit nearer than r lies within r of m (in x and in y), so once the
+    // nearest hit found is no further than the square searched, it is the
+    // nearest of all; past min(best, 4 L) a hit can't change the answer
+    const reach = Math.min(best, ray.L * 4);
+    const me = ++stamp;
+    let hit = Infinity;
+    for (let r = cs; ; r *= 2) {
+      for (let j = cy(m[1] - r), j1 = cy(m[1] + r); j <= j1; j++) {
+        for (let i = cx(m[0] - r), i1 = cx(m[0] + r); i <= i1; i++) {
+          for (const e of cells[j * nx + i]) {
+            if (seen[e] === me) continue;
+            seen[e] = me;
+            const [c, d] = edges[e];
+            if (c === a && d === b) continue;
+            work.pairs++;
+            hit = Math.min(hit, rayHit(m, ray.nx, ray.ny, c, d));
+          }
+        }
+      }
+      if (hit <= r || r >= reach || r >= span) break;
+    }
+    if (hit < Infinity && hit < ray.L * 4) best = Math.min(best, hit);
+  });
   return best;
 }
