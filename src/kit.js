@@ -802,14 +802,23 @@ export function compileKit(kit) {
       const k = Math.max(least, Math.round(dims[ax] / mt));
       let shift = 0; // where the stack starts along the axis, from the near face
       const over = k * mt - dims[ax];
-      if (over > 1e-6 && others) {
+      if (Math.abs(over) > 1e-6 && others) {
         const lo = [0, 0, 0], hi = [bw, bd, bh];
         const beyond = (a, b) => { const l = [...lo], h = [...hi]; l[ax] = a; h[ax] = b; return [l, h]; };
         const around = others();
         const clear = (region) => !around.some((o) => boxesMeet(region, o));
-        if (clear(beyond(dims[ax], dims[ax] + over))) shift = 0;
-        else if (clear(beyond(-over, 0))) shift = -over;
-        else if (over > STACK_TOL) warn(`${title}: ${c.name} is ${(k * mt).toFixed(1)} mm thick in ${k} layers of ${mat.name}, ${over.toFixed(1)} mm more than its ${dims[ax].toFixed(1)} mm space — the parts either side of it sit that much further apart.`);
+        if (over > 0) {
+          if (clear(beyond(dims[ax], dims[ax] + over))) shift = 0;
+          else if (clear(beyond(-over, 0))) shift = -over;
+          else if (over > STACK_TOL) warn(`${title}: ${c.name} is ${(k * mt).toFixed(1)} mm thick in ${k} layers of ${mat.name}, ${over.toFixed(1)} mm more than its ${dims[ax].toFixed(1)} mm space — the parts either side of it sit that much further apart.`);
+        } else {
+          // thinner than its space: the stack sits against whatever is
+          // beside it (an arm against the seat, on either side of a chair),
+          // so the gap is left on the open side where nothing shows it
+          const EPS = 0.01;
+          const nearBusy = !clear(beyond(-EPS, 0)), farBusy = !clear(beyond(dims[ax], dims[ax] + EPS));
+          if (farBusy && !nearBusy) shift = -over;
+        }
       }
       if (Math.abs(k * mt - dims[ax]) > 0.5 * mt + 1e-6) warn(`${title}: ${c.name} is ${(k * mt).toFixed(1)} mm thick in ${k} layers of ${mat.name}, not ${dims[ax].toFixed(1)} mm.`);
       const lost = FACE_NAMES.filter((f) => f !== nearFace && f !== farFace && ((holes[f] || []).length || (scores[f] || []).length));
