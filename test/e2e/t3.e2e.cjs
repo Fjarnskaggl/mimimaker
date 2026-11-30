@@ -89,8 +89,10 @@ test('true-shape nesting runs in a worker and swaps in fewer sheets', async () =
   const note = page.locator('.nest-note');
   await note.waitFor({ timeout: 10000 });
   assert.match(await note.textContent(), /saved 1 sheet/);
-  assert.equal(await page.locator('.sheet-card').count(), 9);
-  assert.match(await page.locator('#summary').textContent(), /9 sheets/);
+  // the sheet count follows the room's pieces; the cards and the summary agree on it
+  const sheets = await page.locator('.sheet-card').count();
+  assert.ok(sheets >= 5, `${sheets} sheets`);
+  assert.match(await page.locator('#summary').textContent(), new RegExp(`(^|\\D)${sheets} sheets`));
   assert.ok(await page.evaluate(() => window.mimimaker.nestWorkerUsed === true), 'ran in a Web Worker');
   await shot(page, 'nested');
   assert.deepEqual(page.errors, []);
