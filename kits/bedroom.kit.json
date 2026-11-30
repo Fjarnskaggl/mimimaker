@@ -298,7 +298,8 @@
           "wall": "back",
           "pos": 62,
           "elev": 120,
-          "color": "warm"
+          "color": "warm",
+          "shade": true
         },
         {
           "name": "Right reading light",
@@ -306,7 +307,8 @@
           "wall": "back",
           "pos": 257,
           "elev": 120,
-          "color": "warm"
+          "color": "warm",
+          "shade": true
         }
       ]
     },

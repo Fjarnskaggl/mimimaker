@@ -312,7 +312,9 @@
           "mount": "floor",
           "x": 277,
           "y": 27,
-          "color": "warm"
+          "color": "warm",
+          "height": 67,
+          "shade": true
         },
         {
           "name": "Fire glow",

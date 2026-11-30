@@ -28,6 +28,21 @@ export function selectInk(el, night) {
   return m ? parseInt(m[1], 16) : SELECT_DAY;
 }
 
+/** How brightly a lit lampshade (face.lit, its light's colour) glows at night: the colour, dimmed. */
+export function litGlow(hex, k = 0.6) {
+  const n = parseInt(String(hex).slice(1), 16);
+  return [16, 8, 0].reduce((sum, sh) => sum + (Math.round(((n >> sh) & 255) * k) << sh), 0);
+}
+
+/**
+ * The material for a light's glow (bulb or halo): unlit, and drawn from both
+ * sides. A ceiling light's disc faces down while the camera looks from
+ * above, so a one-sided glow would never show (nor be clickable).
+ */
+export function glowMaterialParams(face, THREE) {
+  return { color: face.color, transparent: face.opacity < 1, opacity: face.opacity, depthWrite: face.opacity >= 1, side: THREE.DoubleSide };
+}
+
 /**
  * BufferGeometry for one compiler face: board panels become solids with real
  * thickness (outline and holes extruded behind the face); overlays stay flat,
@@ -198,7 +213,7 @@ export function createViewer(THREE) {
       const size = spec?.tile > 0 ? spec.tile : texSize;
       const tex = spec ? textureFor(spec, opts.scale || 12, size, face.color) : null;
       const material = glow
-        ? new THREE.MeshBasicMaterial({ color: face.color, transparent: face.opacity < 1, opacity: face.opacity, depthWrite: face.opacity >= 1 })
+        ? new THREE.MeshBasicMaterial(glowMaterialParams(face, THREE))
         : new THREE.MeshStandardMaterial({
           color: tex ? 0xffffff : face.color, map: tex ? tex.texture : null, roughness: 0.88, metalness: 0,
           side: face.cull || faceThickness(face) > 0 ? THREE.FrontSide : THREE.DoubleSide,
@@ -314,7 +329,7 @@ export function createViewer(THREE) {
       // the selected piece glows softly so you can see what the inspector shows
       if (m.emissive) {
         const tint = face.item == null ? 0 : face.item === selectedItem ? SELECT_TINT : face.item === hoverItem ? HOVER_TINT : 0;
-        m.emissive.setHex(tint);
+        m.emissive.setHex(tint || (night && face.lit ? litGlow(face.lit) : 0)); // a lamp's shade glows with its light at night
       }
       m.depthWrite = opacity >= 1;
       mesh.visible = opacity > 0;

@@ -16,6 +16,7 @@ import { SHELLS } from './shells/index.js';
 import { buildBase } from './lighting/base.js';
 import { HARDWARE_COLORS, hardwareName } from './hardware.js';
 import { fanRotor, turntableDisc, MOTION } from './lighting/motion.js';
+import { SHADE, shadeKind, shadeNet, shadeFaces } from './lighting/shade.js';
 
 /** Material left under a door so the wall panel stays in one piece (mm). */
 const DOOR_SILL = 0.8;
@@ -547,8 +548,11 @@ export function compileKit(kit) {
   }
 
   // ----------------------------------------------------------------- lights
+  let shadeJob = null; // card shades (led.shade) and the Lighting group they're cut in
+  const raisedLeds = []; // floor lights up a lamp's stem or on a table: { bulb, hex, own (its own card shade) }
   if (lighting.enabled && lighting.leds.length) {
     const effectFaces = new Map(); // fan rotor / turntable part name -> its 3D face
+    const shades = []; // lights with a card shade (led.shade): cut and drawn once the Lighting group exists
     for (const led of lighting.leds) {
       const ledIndex = led.src; // index in kit.lighting.leds, for click-to-select
       if (led.inside) continue; // T2 shells: a shell's own LEDs already glow where they sit (#16)
@@ -563,8 +567,24 @@ export function compileKit(kit) {
       }
       // <<< [T5]
       const hex = LED_COLORS[led.color]?.hex || LED_COLORS.warm.hex;
-      add3d(1.7, [ellipsePoly(led.u, led.v, 7, 7, 24)], fr, worldXf, hex, { opacity: 0.28, glow: true, led: ledIndex });
+      const kind = shadeKind(led);
+      const surface = v3.add(faceFrame(led.face, W, D, H, t, 'inner').o, v3.add(v3.mul(fr.U, led.u), v3.mul(fr.V, led.v))); // the LED hole, on the room's inside
+      if (led.face === 'bottom' && (led.lift > 0 || kind)) {
+        // raised off the floor (up a lamp's stem, on a table): its glow is at
+        // the bulb, level, and it lights the lamp's shade (litFaces below)
+        const bulb = [surface[0], surface[1], t + Math.max(led.lift, kind ? SHADE.bulb : 0)];
+        const plane = { o: bulb, U: [1, 0, 0], V: [0, 1, 0], n: [0, 0, 1] };
+        add3d(1.7, [ellipsePoly(0, 0, 4, 4, 24)], plane, worldXf, hex, { opacity: 0.28, glow: true, led: ledIndex });
+        add3d(1.8, [ellipsePoly(0, 0, 1.6, 1.6, 16)], plane, worldXf, hex, { glow: true, led: ledIndex });
+        raisedLeds.push({ bulb, hex, own: !!kind });
+        if (kind) shades.push({ led, kind, hex, at: bulb, n: [0, 0, 1], floorZ: t });
+        continue;
+      }
+      // under a shade the glow is a wash on the wall or ceiling round it
+      const r = kind ? 9 : 7;
+      add3d(1.7, [ellipsePoly(led.u, led.v, r, r, 24)], fr, worldXf, hex, { opacity: 0.28, glow: true, led: ledIndex });
       add3d(1.8, [ellipsePoly(led.u, led.v, 2, 2, 16)], fr, worldXf, hex, { glow: true, led: ledIndex });
+      if (kind) shades.push({ led, kind, hex, at: surface, n: fr.n });
     }
     const powerName = POWER_KINDS[lighting.power.kind] || POWER_KINDS.battery;
     const lightGroup = newGroup('Lighting', null, { // [T5] kept in a variable for the cable cover
@@ -583,6 +603,7 @@ export function compileKit(kit) {
       ],
       parts: [],
     });
+    if (shades.length) shadeJob = { shades, group: lightGroup }; // cut after the furniture, so no other part's number moves
     // [T5] cable cover and motor mounts: cut, and drawn on the outside of their wall
     const stackT = {}; // thickness already stacked on the outside of each face
     const placed = (lighting.parts || []).filter((p) => p.place).sort((a, b) => a.place.layer - b.place.layer);
@@ -871,6 +892,27 @@ export function compileKit(kit) {
     if (shelfIds.length) group.steps.push(`Fold the tabs of shelves ${fmtIds(shelfIds)} down and glue them inside at even heights.`);
   }
 
+  // card shades round their bulbs: cut from the trim card (any card if the trim is board)
+  if (shadeJob) {
+    currentItem = null; // not part of any piece
+    const trim = mats.get(room.trimMaterial);
+    const sm = trim?.kind === 'card' ? trim : kit.materials.find((m) => m.kind === 'card');
+    if (!sm) warn('Light shades are folded from card, and this kit has no card material — add one in Materials to cut them.', 'warn');
+    const ids = [];
+    for (const sh of sm ? shadeJob.shades : []) {
+      const net = shadeNet(sh.kind, { holeD: lighting.holeDiameter, tabWidth });
+      const name = `${sh.led.label} ${sh.kind === 'ceiling' ? 'ceiling shade' : sh.kind === 'wall' ? 'wall shade' : 'lampshade'}`;
+      const pid = addPart(shadeJob.group, name, sm, net[0].polys, net[0].scores);
+      ids.push(pid);
+      const { faces, xf } = shadeFaces(sh.kind, { at: sh.at, n: sh.n, floorZ: sh.floorZ, holeD: lighting.holeDiameter });
+      for (const f of faces) {
+        add3d(2, f.polys, f.plane, xf, sm.color, { thickness: sm.thickness, material: sm.id, part: pid });
+        Object.assign(faces3d.at(-1), { lit: sh.hex, led: sh.led.src }); // the card glows with its light at night, and a click on it picks the light
+      }
+    }
+    if (ids.length) shadeJob.group.steps.push(`Once each LED is in, glue its folded shade (${fmtIds(ids)}) over it: a wall or ceiling shade's flat side over the LED hole, the bulb poking through the hole in it; a lampshade standing round its bulb. Thin or pale card glows best.`);
+  }
+
   // ------------------------------------------------------------- materials
   const usedMats = [...new Set(parts.map((p) => p.material))].map((id) => mats.get(id));
   for (const m of usedMats) {
@@ -926,6 +968,16 @@ export function compileKit(kit) {
       warn(`Part #${p.id} (${p.group} – ${p.name}, ${p.w.toFixed(0)}×${p.h.toFixed(0)} mm) is larger than a ${sw}×${sh} mm ${m.name} sheet. Shrink the design or use a bigger sheet/mat.`, 'error');
     }
     packed.sheets.forEach((sheet, i) => sheets.push({ ...sheet, material: m, index: i + 1, count: packed.sheets.length }));
+  }
+
+  // a raised light in a lamp piece's shade lights that shade: the item faces
+  // close round the bulb glow with it at night (not the stem or the base)
+  for (const r of raisedLeds) {
+    if (r.own) continue;
+    for (const f of faces3d) {
+      if (f.item == null || f.glow || f.lit) continue;
+      if (f.polys[0].every((q) => Math.abs(q[0] - r.bulb[0]) <= 10 && Math.abs(q[1] - r.bulb[1]) <= 10 && Math.abs(q[2] - r.bulb[2]) <= 8)) f.lit = r.hex;
+    }
   }
 
   return {

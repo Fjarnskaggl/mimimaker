@@ -219,7 +219,8 @@ export function renderScene(faces, { yaw = -32, pitch = 26, night = false, selec
     const bb = [Infinity, Infinity, -Infinity, -Infinity];
     for (const [x, y] of outline) { bb[0] = Math.min(bb[0], x); bb[1] = Math.min(bb[1], y); bb[2] = Math.max(bb[2], x); bb[3] = Math.max(bb[3], y); }
     drawn.push({
-      face, depth: dot(c, fwd), opacity, ghost, fill: shade(face.color, k, night ? NIGHT_TINT : undefined), poly2, outline, bb,
+      // a lamp's card shade (face.lit: its light's colour) glows at night instead of going dark
+      face, depth: dot(c, fwd), opacity, ghost, fill: night && face.lit ? shade(face.lit, 0.75 + 0.25 * k) : shade(face.color, k, night ? NIGHT_TINT : undefined), poly2, outline, bb,
       pts: face.polys[0], n: face.n, d: dot(face.n, face.polys[0][0]),
     });
     if (night && face.glow && face.opacity >= 1) {
