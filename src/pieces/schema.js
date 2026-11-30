@@ -284,7 +284,7 @@ export function validatePiece(piece) {
     if (c.kind === 'prism') {
       for (const k of Object.keys(c)) if (!PRISM_FIELDS.includes(k)) err(`${path}.${k}`, 'unknown field');
       if (c.outline === undefined) err(`${path}.outline`, 'required');
-      else if (isObj(c.outline) && 'repeat' in c.outline) err(`${path}.outline`, 'must be one shape');
+      else if (isObj(c.outline) && ('repeat' in c.outline || 'when' in c.outline)) err(`${path}.outline`, 'must be one shape, always there (put when on the prism)');
       else shape(`${path}.outline`, c.outline, scope);
       if (c.h === undefined) err(`${path}.h`, 'required');
       else expr(`${path}.h`, c.h, scope);

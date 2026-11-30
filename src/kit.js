@@ -927,7 +927,7 @@ export function compileKit(kit) {
       const ids = [];
       for (let i = 0; i < k; i++) {
         const pid = addPart(group, `${c.name} layer ${i + 1}`, mat, [c.outline]);
-        parts.at(-1).build = { unit: `${group.title}/${c.name}`, role: 'layer' };
+        if (k > 1) parts.at(-1).build = { unit: `${group.title}/${c.name}`, role: 'layer' };
         add3d(2, [c.outline], { o: [0, 0, (i + 1) * mt], U: [1, 0, 0], V: [0, 1, 0], n: [0, 0, 1] }, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid });
         ids.push(pid);
       }
@@ -936,8 +936,10 @@ export function compileKit(kit) {
     }
     const [sw, sh] = effectiveSheet(mat, machine).map((v) => v - 2 * SHEET_MARGIN);
     const strips = prismStrip(c.outline, c.h, { tabWidth, maxLen: Math.max(sw, sh) - 2 * tabWidth, mf: minJointFeature(machine, mat) });
-    const sideIds = strips.map((st, k) => addPart(group, strips.length > 1 ? `${c.name} side ${k + 1}` : `${c.name} side`, mat, st.polys, st.scores));
-    const capIds = ['top', 'bottom'].map((cap) => addPart(group, `${c.name} ${cap}`, mat, [c.outline]));
+    // the build guide curls the strip and glues the caps in one step (T4)
+    const unit = `${group.title}/${c.name}`;
+    const sideIds = strips.map((st, k) => { const id = addPart(group, strips.length > 1 ? `${c.name} side ${k + 1}` : `${c.name} side`, mat, st.polys, st.scores); parts.at(-1).build = { unit, role: 'strip' }; return id; });
+    const capIds = ['top', 'bottom'].map((cap) => { const id = addPart(group, `${c.name} ${cap}`, mat, [c.outline]); parts.at(-1).build = { unit, role: 'cap' }; return id; });
     for (const f of prismFaces(c.outline, c.h)) {
       const pid = f.cap ? capIds[f.cap === 'top' ? 0 : 1] : sideIds[Math.max(0, strips.findIndex((st) => f.at < st.to - 1e-6))];
       add3d(2, f.polys, f.plane, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid });
