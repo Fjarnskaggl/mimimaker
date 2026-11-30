@@ -251,3 +251,15 @@ test('a nook switched on and off again, with nothing changed inside it, gives th
     assert.deepEqual({ items: kit.items, openings: kit.openings, lighting: kit.lighting, room: kit.room }, before, `1:${scale}`);
   }
 });
+
+test('a shell\'s saved room contents never come from outside: a kit from a link or file drops them', async () => {
+  const { normalizeKit } = await import('../src/app/kitio.js');
+  const hostile = defaultKit();
+  hostile.shell = { type: 'nook', gap: { w: 200, h: 250, d: 180 }, params: {},
+    contentsBefore: { items: Array.from({ length: 2000 }, () => ({ type: 'chair', x: 0, y: 0, rot: 0 })) }, contentsFitted: 'x' };
+  const k = normalizeKit(hostile);
+  assert.equal('contentsBefore' in k.shell, false);
+  assert.equal('contentsFitted' in k.shell, false);
+  setShellType(k, null);
+  assert.ok(k.items.length <= 500, `${k.items.length} items`);
+});
