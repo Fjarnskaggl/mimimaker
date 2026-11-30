@@ -46,12 +46,13 @@ export const SHELLS = {
  * material (mm, see box.js minJointFeature); joints never go narrower.
  * `cutter` names it in the warning. Defaults: the Knife Blade's 3 mm.
  */
-export function buildShell(spec, { t, fingerWidth = 0, holes = {}, materials, minFeature = MIN_FEATURE.knife, cutter = 'the Knife Blade' }) {
+/** `scale`: the kit's scale (1:scale), so a shell can size things like stair steps to the real world. */
+export function buildShell(spec, { t, fingerWidth = 0, holes = {}, materials, minFeature = MIN_FEATURE.knife, cutter = 'the Knife Blade', scale = 24 }) {
   const def = SHELLS[spec.type];
   if (!def) throw new Error(`Unknown shell type "${spec.type}".`);
   const { W, H, D } = sizeFromGap(spec);
   const fw = Math.max(fingerWidth > 0 ? fingerWidth : autoFingerWidth(t), minFeature);
-  const res = def.build({ W, D, H, t, fingerWidth: fw, minFeature, holes, materials, material: spec.material }, { ...def.defaults, ...(spec.params || {}) });
+  const res = def.build({ W, D, H, t, fingerWidth: fw, minFeature, holes, materials, material: spec.material, scale }, { ...def.defaults, ...(spec.params || {}) });
   const warnings = [...res.warnings];
   if (res.minFinger < minFeature - 1e-9) {
     warnings.push({ level: 'warn', msg: `Shell finger joints are only ${res.minFinger.toFixed(1)} mm wide — ${cutter} is cleaner above ${minFeature} mm.` });

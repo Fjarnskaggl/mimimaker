@@ -70,7 +70,56 @@ export function pickSteps(zTop, run, t, want = 0, {
   return n;
 }
 
-export function buildStaircase({ W, D, H, t, fingerWidth, minFeature, holes = {} }, params) {
+/** A real stair (cm): each step about 18 cm up and 25 cm deep; a landing about a metre deep. */
+const REAL = { rise: 18, going: 25, landing: 100 };
+/** Steeper than this (rise / going) reads as a ladder: only when nothing else fits. */
+const PITCH_STEEP = 1;
+
+/**
+ * The stair from the open front to a landing `zTop` up: step count, rise,
+ * going and landing depth. The count comes from a real-world rise at the
+ * kit's `scale`; the run then follows a comfortable pitch, leaving the rest
+ * of the depth to the landing (between a real landing, or 30 % of the depth
+ * when that is less, and 60 %). A landing depth the user set fixes the run.
+ * Counts whose tabs, slots and risers the cutter can't make cleanly are
+ * avoided unless none fits (see stairCuttable).
+ */
+export function planStair({ zTop, Di, t, scale = 24, minFeature = 0, want = 0, landingDepth = 0 }) {
+  const mm = (cm) => (cm * 10) / scale;
+  const dMin = landingDepth > 0 ? landingDepth : Math.max(25, Math.min(Di * 0.3, mm(REAL.landing)));
+  const dMax = landingDepth > 0 ? landingDepth : Math.max(dMin, Di * 0.6);
+  const runMin = Di - dMax, runMax = Di - dMin;
+  const R = mm(REAL.rise);
+  const shape = (n) => {
+    const rise = zTop / n;
+    const going = clamp((rise * REAL.going) / REAL.rise, runMin / (n - 1), runMax / (n - 1));
+    return { n, rise, going, ok: n >= 2 && rise >= t + 2 && going >= 3 * t && going > 0 };
+  };
+  const score = ({ rise, going }) => {
+    const pitch = rise / going;
+    return Math.abs(Math.log(rise / R)) + 0.5 * Math.abs(Math.log(pitch / PITCH)) + 4 * Math.max(0, pitch - PITCH_STEEP);
+  };
+  const fail = (what) => new Error(`${what} a ${zTop.toFixed(0)} mm climb over ${Math.max(0, runMax).toFixed(0)} mm — make the landing lower or shallower, or change the step count.`);
+  let best = null;
+  const n0 = clampInt(want, 0, 40);
+  if (n0) {
+    best = shape(n0);
+    if (!best.ok) throw fail(`${n0} steps don't fit`);
+  } else {
+    const cuttable = (c) => stairCuttable({ rise: c.rise, going: c.going, t, minFeature });
+    for (const keep of [cuttable, () => true]) {
+      for (let n = 2; n <= 40; n++) {
+        const c = shape(n);
+        if (c.ok && keep(c) && (!best || score(c) < score(best))) best = c;
+      }
+      if (best) break;
+    }
+    if (!best) throw fail('No number of steps fits');
+  }
+  return { steps: best.n, rise: best.rise, going: best.going, landingDepth: Di - best.going * (best.n - 1) };
+}
+
+export function buildStaircase({ W, D, H, t, fingerWidth, minFeature, holes = {}, scale = 24 }, params) {
   const P = { ...STAIRCASE_DEFAULTS, ...params };
   const Wi = W - 2 * t, Di = D - t, Hi = H - 2 * t;
   const parts = [], joints = [], lights = [], warnings = [];
@@ -80,12 +129,11 @@ export function buildStaircase({ W, D, H, t, fingerWidth, minFeature, holes = {}
   if (Hi - zTop < HEADROOM || zTop - t < HEADROOM) {
     throw new Error(`The inside is only ${Hi.toFixed(0)} mm tall — a landing needs ${HEADROOM} mm of headroom above and below it. Use a taller shelf gap.`);
   }
-  const dL = P.landingDepth > 0 ? clamp(P.landingDepth, 30, Di * 0.6) : Di * 0.35;
   const sw = P.stairWidth > 0 ? clamp(P.stairWidth, 15, Wi * 0.6) : clamp(Wi * 0.32, 18, Wi * 0.6);
-  const run = Di - dL; // the stair starts at the open front and runs to the landing
-
-  const n = pickSteps(zTop, run, t, P.steps, { minFeature });
-  const rise = zTop / n, going = run / (n - 1);
+  // the stair starts at the open front and runs to the landing
+  const plan = planStair({ zTop, Di, t, scale, minFeature, want: P.steps, landingDepth: P.landingDepth > 0 ? clamp(P.landingDepth, 30, Di * 0.6) : 0 });
+  const { steps: n, rise, going } = plan;
+  const dL = plan.landingDepth;
 
   // ---------------------------------------------------------------- stairs
   const stair = buildStairs({ steps: n, rise, going, width: sw, t, risers: !!P.risers, topLanding: true, origin: [t, 0, t] });

@@ -174,6 +174,8 @@ export function faceTexture(face, kit, look = resolveLook(kit)) {
   const printed = face.print || (!face.material && face.layer === 1);
   if (printed && id && look[id] && PRINTABLE.has(look[id].id)) return look[id];
   const mat = kit?.materials?.find((m) => m.id === id);
+  // painted after cutting (trim): the material's finish in the paint's colour
+  if (mat && face.paint) return materialFinish({ ...mat, color: face.color });
   return materialFinish(mat || { id: `face-${face.color}`, kind: face.thickness > 0 ? 'board' : 'card', color: face.color });
 }
 
