@@ -64,6 +64,7 @@ function discPoints(f) {
 const shellKit = (type, gap, scale) => {
   const k = defaultKit();
   k.scale = scale; k.items = []; k.openings = [];
+  k.lighting = { ...k.lighting, leds: [] }; // the room's own lights are placed for the room, not this shell
   k.shell = { type, gap, clearance: 2, params: {} };
   return k;
 };
