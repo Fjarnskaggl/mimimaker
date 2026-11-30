@@ -22,13 +22,12 @@ const finite = (compiled) => compiled.parts.every((p) => Number.isFinite(p.w) &&
 const problemsOf = (kit) => kitInputProblems(kit).join('\n');
 
 // ------------------------------------------------- 1. positions with no top
-test('openings: pos is held to the wall length and sill to the wall height', () => {
-  const base = defaultKit();
+test('openings: pos and sill are held to the longest wall a room can have', () => {
   for (const v of [1e5, 1e308]) {
     const kit = normalizeKit({ openings: [{ wall: 'back', kind: 'window', pos: v, sill: v, width: 60, height: 90 }, { wall: 'left', kind: 'door', pos: v, sill: 0, width: 80, height: 200 }] });
-    assert.equal(kit.openings[0].pos, base.room.width);
-    assert.equal(kit.openings[0].sill, base.room.height);
-    assert.equal(kit.openings[1].pos, base.room.depth);
+    assert.equal(kit.openings[0].pos, 1000);
+    assert.equal(kit.openings[0].sill, 1000);
+    assert.equal(kit.openings[1].pos, 1000);
     const [c, ms] = timed(() => compileKit(kit));
     assert.ok(finite(c));
     assert.ok(ms < 3000, `${ms} ms`);

@@ -5,7 +5,7 @@
 // shows only the selected thing; a Checks pill instead of warning banners;
 // the piece library in a drawer; room types in a Start dialog.
 
-import { compileKit } from './kit.js';
+import { compileKit, MAX_OPENINGS } from './kit.js';
 import { CATALOG, defaultKit, defaultMaterialFor } from './catalog.js';
 import { applyRoomType } from './templates.js';
 import { rotateItem, snap, findFreeSpot } from './plan.js';
@@ -198,6 +198,7 @@ function addPiece(type) {
   toast(`Added ${def.label.toLowerCase()}. Drag it on the floor plan to place it.`);
 }
 function addOpening(kind) {
+  if (kit.openings.length >= MAX_OPENINGS) { toast(`A kit holds up to ${MAX_OPENINGS} openings.`, 'error'); return; }
   const o = kind === 'door'
     ? { wall: 'right', kind: 'door', pos: Math.round(kit.room.depth / 2), sill: 0, width: 80, height: 200, trim: true }
     : { wall: 'back', kind: 'window', pos: Math.round(kit.room.width / 2), sill: 90, width: 60, height: 90, trim: true };

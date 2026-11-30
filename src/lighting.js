@@ -109,6 +109,11 @@ export const MAX_LEDS = 200;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const oneOf = (list) => list.join(', ');
+/** Where a light or the power box may sit (cm): wider than any room, but never Infinity. */
+const PLACE_RANGE = [-10000, 10000];
+/** A number of cm held to PLACE_RANGE: 'what's wrong' text, or '' when it's fine. */
+const placeProblem = (v) => (!isNum(v) ? 'must be a number of cm' : v < PLACE_RANGE[0] || v > PLACE_RANGE[1] ? `must be a number of cm from ${PLACE_RANGE[0]} to ${PLACE_RANGE[1]}` : '');
+const clampPlace = (v) => Math.min(PLACE_RANGE[1], Math.max(PLACE_RANGE[0], v));
 
 /**
  * The one cleaning pass for kit.lighting: values that are present and wrong
@@ -142,7 +147,10 @@ export function cleanLighting(L, at = '') {
       pick('mount', POWER_MOUNTS);
       pick('switch', Object.keys(SWITCHES));
       pick('switchAt', SWITCH_FACES);
-      for (const key of ['pos', 'elev']) if (key in p && !isNum(p[key])) { bad(`power.${key}`, 'must be a number of cm'); p[key] = 20; }
+      for (const key of ['pos', 'elev']) {
+        const why = key in p && placeProblem(p[key]);
+        if (why) { bad(`power.${key}`, why); p[key] = isNum(p[key]) ? clampPlace(p[key]) : 20; }
+      }
     }
   }
   if ('leds' in out) {
@@ -179,7 +187,12 @@ function cleanLed(led, bad) {
   pick('color', Object.keys(LED_COLORS), 'warm');
   pick('effect', Object.keys(EFFECTS));
   if ('name' in out && typeof out.name !== 'string') { bad('name', 'must be text'); out.name = ''; }
-  for (const key of ['pos', 'elev', 'x', 'y']) if (key in out && !isNum(out[key])) { bad(key, 'must be a number of cm'); delete out[key]; }
+  for (const key of ['pos', 'elev', 'x', 'y']) {
+    const why = key in out && placeProblem(out[key]);
+    if (!why) continue;
+    bad(key, why);
+    if (isNum(out[key])) out[key] = clampPlace(out[key]); else delete out[key];
+  }
   // numbers from a link or a file skip the inspector: hold them to its ranges
   return cleanEffectFields(out);
 }
