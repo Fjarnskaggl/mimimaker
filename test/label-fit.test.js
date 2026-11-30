@@ -63,15 +63,17 @@ test('no drawn part number runs outside its part or into a hole, in every room t
 });
 
 test('the labels that are left off really do not fit, and are only a few', () => {
-  const off = [];
+  const off = [], named = [];
   for (const [name, c] of compiled) for (const p of c.parts) {
     if (p.label.fits !== false) continue;
     off.push(`${name} #${p.id}`);
+    named.push(`${name} ${p.name}`);
     assert.ok(labelProblem(p), `${name} #${p.id} ${p.name} would fit`);
   }
   // music room 1:24 panels 1–3 and the thin picture frames (see the audit)
   assert.ok(off.includes('music-room 1:24 #55'), off.join(', '));
-  assert.ok(off.includes('living-room 1:24 #52'), off.join(', '));
+  // (part numbers move as pieces gain parts, so the frame is found by name)
+  assert.ok(named.includes('living-room 1:24 Frame'), named.join(', '));
   assert.ok(off.length <= 30, off.join(', '));
 });
 

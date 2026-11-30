@@ -234,7 +234,7 @@ test('every slider combination gives sensible seating: arms above the seat, the 
   }
   for (const raw of corners(CATALOG.bed)) {
     const { by, top, size } = built('bed', raw);
-    const bed = top(by('Bed base')), head = top(by('Headboard'));
+    const bed = top(by('Mattress')), head = top(by('Headboard'));
     if (head < bed * 1.5 - 1e-6) out.push(`bed ${JSON.stringify(raw)}: headboard ${head.toFixed(1)} mm, base ${bed.toFixed(1)}`);
     if (Math.abs(size[2] - Math.max(bed, head)) > 1e-6) out.push(`bed ${JSON.stringify(raw)}: size ${size[2]} vs ${head}`);
   }
