@@ -104,7 +104,7 @@ test('the lamp table\'s round top is drawn on top of its square top', () => {
 test('surfaces and lights stay flat; walls are not extruded in the sketch', () => {
   const faces = compileKit(defaultKit()).faces3d;
   const svg = renderScene(faces);
-  const untagged = (svg.match(/<path(?![^>]*data-item)[^>]*>/g) || []).length;
+  const untagged = (svg.match(/<path(?! class="scores")(?![^>]*data-item)[^>]*>/g) || []).length; // score lines aside
   // the shell, overlays and lights draw one path per face as before (halos only at night)
   assert.equal(untagged, faces.filter((f) => f.item == null && !(f.cull && dot(f.n, viewBasis().cam) <= 1e-6)).length);
 });
@@ -122,4 +122,21 @@ test('perf budget: drawing a crowded room\'s boards stays within its work budget
   // board by board it is ~1.6M (pairs, plane tests, overlap tests, heap steps)
   assert.ok(sceneWork.steps > 0 && sceneWork.steps <= 2.2e6, `${sceneWork.steps} steps`);
   assert.ok((svg.match(/<path/g) || []).length < 4500, 'hidden edge strips are left out');
+});
+
+test('score lines (the cabinet\'s drawer lines) are drawn once per face, not again for its edge strips', () => {
+  for (const type of ['cabinet', 'piano']) {
+    const { faces } = piece(type);
+    for (const view of [{ yaw: -32, pitch: 26 }, { yaw: 30, pitch: 24 }, { yaw: 150, pitch: 30 }]) {
+      const { cam } = viewBasis(view.yaw, view.pitch);
+      const scored = faces.filter((f) => {
+        const s = dot(f.n, cam);
+        return (s > 1e-6 ? f.scores : s < -1e-6 ? f.backScores : null)?.length;
+      });
+      const lines = [...renderScene(faces, view).matchAll(/<path class="scores"[^>]*\sd="([^"]+)"/g)].map((m) => m[1]);
+      if (type === 'cabinet' && view.yaw === -32) assert.ok(scored.length > 0, 'the cabinet front has drawer lines');
+      assert.equal(new Set(lines).size, lines.length, `${type} at ${JSON.stringify(view)}: no line drawn twice`);
+      assert.equal(lines.length, scored.length, `${type} at ${JSON.stringify(view)}: one path per scored face`);
+    }
+  }
 });
