@@ -1,13 +1,21 @@
 import { num, cnt } from './params.js';
 
+// Seating keeps its parts in order whatever the sliders say: the arms stand
+// at least a fifth above the seat, and the back at least 15% above the arms,
+// so it never hides behind them. ARMS and BACK are those heights; the plan
+// size (which sees only the sliders) repeats them.
+const ARMS = 'max(armh, seat * 1.2)';
+const BACK = `max(back, ${ARMS} * 1.15)`;
+const seatLets = { ah: ARMS, bk: BACK };
+
 /** Sofa and armchair share one construction: seat, two arms, arched back. */
 const sofaParts = (seatName = 'Seat') => [
   { kind: 'box', name: seatName, size: ['w - 2 * a', 'dd', 'seat'], faces: 'all', at: ['a', 0, 0] },
-  { kind: 'box', name: 'Left arm', size: ['a', 'dd', 'armh'], faces: 'all', at: [0, 0, 0] },
-  { kind: 'box', name: 'Right arm', size: ['a', 'dd', 'armh'], faces: 'all', at: ['w - a', 0, 0] },
-  { kind: 'flat', name: 'Back', polys: [{ arch: [0, 0, 'w', 'back', 'min(w * 0.08, back * 0.3)'] }], plane: { upright: { y: 'dd' } } },
+  { kind: 'box', name: 'Left arm', size: ['a', 'dd', 'ah'], faces: 'all', at: [0, 0, 0] },
+  { kind: 'box', name: 'Right arm', size: ['a', 'dd', 'ah'], faces: 'all', at: ['w - a', 0, 0] },
+  { kind: 'flat', name: 'Back', polys: [{ arch: [0, 0, 'w', 'bk', 'min(w * 0.08, bk * 0.3)'] }], plane: { upright: { y: 'dd' } } },
 ];
-const sofaLets = { a: 'min(arm, w / 3)', dd: 'd - t' };
+const sofaLets = { a: 'min(arm, w / 3)', dd: 'd - t', ...seatLets };
 
 export const LIVING = [
   {
@@ -15,7 +23,7 @@ export const LIVING = [
     tags: ['seating', 'cosy'], difficulty: 2,
     params: [num('w', 'Width', 80, 320), num('d', 'Depth', 50, 120), num('seat', 'Seat height', 25, 60), num('back', 'Back height', 50, 120), num('arm', 'Arm width', 8, 40), num('armh', 'Arm height', 40, 90)],
     defaults: { w: 200, d: 85, seat: 42, back: 82, arm: 18, armh: 60 },
-    size: ['w', 'd', 'max(back, armh)'],
+    size: ['w', 'd', BACK],
     let: sofaLets,
     components: sofaParts(),
     note: 'Glue the arms to the seat ends, then the back across all three. Felt or fabric scraps make good cushions.',
@@ -25,7 +33,7 @@ export const LIVING = [
     tags: ['seating', 'cosy'], difficulty: 2,
     params: [num('w', 'Width', 50, 140), num('d', 'Depth', 50, 120), num('seat', 'Seat height', 25, 60), num('back', 'Back height', 50, 130), num('arm', 'Arm width', 8, 30), num('armh', 'Arm height', 40, 90)],
     defaults: { w: 90, d: 85, seat: 42, back: 90, arm: 16, armh: 62 },
-    size: ['w', 'd', 'max(back, armh)'],
+    size: ['w', 'd', BACK],
     let: sofaLets,
     components: sofaParts(),
     note: 'Glue the arms to the seat, then the back on behind.',
@@ -36,10 +44,11 @@ export const LIVING = [
     params: [num('w', 'Width', 60, 220), num('d', 'Depth', 20, 70), num('h', 'Height', 60, 160)],
     defaults: { w: 120, d: 35, h: 105 },
     size: ['w', 'd', 'h + 4'],
-    let: { ow: 'w * 0.56', oh: 'h * 0.58', ov: 'min(w * 0.05, 6)' },
+    // the mantel is the plan size; the chimney breast sits back under it by ov
+    let: { ov: 'min(w * 0.05, 6)', bw: 'w - 2 * ov', ow: 'bw * 0.56', oh: 'h * 0.58' },
     components: [
-      { kind: 'box', name: 'Fireplace', size: ['w', 'd', 'h'], faces: 'all', at: [0, 0, 0], holes: { front: [{ arch: ['(w - ow) / 2', 't + 3', 'ow', 'oh'] }] } },
-      { kind: 'box', name: 'Mantel', size: ['w + 2 * ov', 'd + ov', 'max(3 * t, mf, h * 0.05)'], faces: 'all', at: ['-ov', '-ov', 'h'] },
+      { kind: 'box', name: 'Fireplace', size: ['bw', 'd - ov', 'h'], faces: 'all', at: ['ov', 'ov', 0], holes: { front: [{ arch: ['(bw - ow) / 2', 't + 3', 'ow', 'oh'] }] } },
+      { kind: 'box', name: 'Mantel', size: ['w', 'd', 'max(3 * t, mf, h * 0.05)'], faces: 'all', at: [0, 0, 'h'] },
     ],
     note: 'Put an amber LED on the floor inside the opening for a glowing fire. Glue the mantel on top, overhanging the front and sides.',
   },
@@ -140,22 +149,22 @@ export const LIVING = [
     size: ['w', 'w', 'h'],
     components: [
       { kind: 'box', name: 'Lamp table', size: ['w', 'w', 'h'], faces: ['top', 'left', 'right'], shelves: { even: 1, h: 'h' }, at: [0, 0, 0] },
-      { kind: 'flat', name: 'Round top', plane: { floor: { z: 'h' } }, surface: true, polys: [{ circle: ['w / 2', 'w / 2', 'w / 2', 64] }] },
+      { kind: 'flat', name: 'Round top', material: 'paper', plane: { floor: { z: 'h' } }, polys: [{ circle: ['w / 2', 'w / 2', 'w / 2', 64] }] },
     ],
-    note: 'Glue the round top (patterned card looks like a tablecloth) centred on the square top. Put a small LED inside a bead lampshade on top.',
+    note: 'The round top is cut from patterned paper, like a tablecloth: glue it centred on the square top. Put a small LED inside a bead lampshade on top.',
   },
   {
     id: 'loveseat', label: 'Loveseat', theme: 'Living room', placement: 'floor', mat: 'board',
     tags: ['seating', 'cosy'], difficulty: 2,
     params: [num('w', 'Width', 100, 160), num('d', 'Depth', 60, 100), num('seat', 'Seat height', 30, 50), num('back', 'Back height', 60, 100), num('arm', 'Arm width', 8, 25), num('armh', 'Arm height', 45, 75)],
     defaults: { w: 140, d: 80, seat: 42, back: 80, arm: 14, armh: 58 },
-    size: ['w', 'd', 'max(back, armh)'],
-    let: { a: 'min(arm, w / 4)', dd: 'd - t', sw: 'w - 2 * a' },
+    size: ['w', 'd', BACK],
+    let: { a: 'min(arm, w / 4)', dd: 'd - t', sw: 'w - 2 * a', ...seatLets },
     components: [
       { kind: 'box', name: 'Seat', size: ['sw', 'dd', 'seat'], faces: 'all', at: ['a', 0, 0], scores: { top: [{ line: [['sw / 2', 0], ['sw / 2', 'dd']] }] } },
-      { kind: 'box', name: 'Left arm', size: ['a', 'dd', 'armh'], faces: 'all', at: [0, 0, 0] },
-      { kind: 'box', name: 'Right arm', size: ['a', 'dd', 'armh'], faces: 'all', at: ['w - a', 0, 0] },
-      { kind: 'flat', name: 'Back', polys: [{ arch: [0, 0, 'w', 'back', 'min(w * 0.12, back * 0.35)'] }], plane: { upright: { y: 'dd' } } },
+      { kind: 'box', name: 'Left arm', size: ['a', 'dd', 'ah'], faces: 'all', at: [0, 0, 0] },
+      { kind: 'box', name: 'Right arm', size: ['a', 'dd', 'ah'], faces: 'all', at: ['w - a', 0, 0] },
+      { kind: 'flat', name: 'Back', polys: [{ arch: [0, 0, 'w', 'bk', 'min(w * 0.12, bk * 0.35)'] }], plane: { upright: { y: 'dd' } } },
     ],
     note: 'Glue the arms to the seat, then the back across all three. The score line splits the seat into two cushions — cover each with a felt square.',
   },
@@ -164,15 +173,15 @@ export const LIVING = [
     tags: ['seating', 'cosy'], difficulty: 3,
     params: [num('w', 'Width', 180, 320), num('l', 'Return length', 140, 260), num('d', 'Seat depth', 70, 100), num('seat', 'Seat height', 30, 50), num('back', 'Back height', 60, 100), num('arm', 'Arm width', 10, 25), num('armh', 'Arm height', 45, 75)],
     defaults: { w: 240, l: 180, d: 85, seat: 42, back: 80, arm: 15, armh: 58 },
-    size: ['w', 'l', 'max(back, armh)'],
-    let: { a: 'min(arm, d / 3)' },
+    size: ['w', 'l', BACK],
+    let: { a: 'min(arm, d / 3)', ...seatLets },
     components: [
       { kind: 'box', name: 'Long seat', size: ['w - a - t', 'd - t', 'seat'], faces: 'all', at: ['t', 'l - d', 0] },
       { kind: 'box', name: 'Return seat', size: ['d - t', 'l - d - a', 'seat'], faces: 'all', at: ['t', 'a', 0] },
-      { kind: 'box', name: 'Right arm', size: ['a', 'd - t', 'armh'], faces: 'all', at: ['w - a', 'l - d', 0] },
-      { kind: 'box', name: 'Front arm', size: ['d - t', 'a', 'armh'], faces: 'all', at: ['t', 0, 0] },
-      { kind: 'flat', name: 'Long back', plane: { upright: { y: 'l - t' } }, polys: [{ rect: [0, 0, 'w', 'back'] }] },
-      { kind: 'flat', name: 'Side back', plane: { custom: { o: [0, 0, 0], U: [0, 1, 0], V: [0, 0, 1], n: [-1, 0, 0] } }, polys: [{ rect: [0, 0, 'l - t', 'back'] }] },
+      { kind: 'box', name: 'Right arm', size: ['a', 'd - t', 'ah'], faces: 'all', at: ['w - a', 'l - d', 0] },
+      { kind: 'box', name: 'Front arm', size: ['d - t', 'a', 'ah'], faces: 'all', at: ['t', 0, 0] },
+      { kind: 'flat', name: 'Long back', plane: { upright: { y: 'l - t' } }, polys: [{ rect: [0, 0, 'w', 'bk'] }] },
+      { kind: 'flat', name: 'Side back', plane: { custom: { o: [0, 0, 0], U: [0, 1, 0], V: [0, 0, 1], n: [-1, 0, 0] } }, polys: [{ rect: [0, 0, 'l - t', 'bk'] }] },
     ],
     note: 'Glue the two backs together at the corner first, then the long seat and the return seat against them, and the arms at the two open ends. Fits snugly into a room corner.',
   },
