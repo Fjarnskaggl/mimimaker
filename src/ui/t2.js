@@ -43,7 +43,14 @@ export function takeShellRefit() {
 function fitContents(kit, from, to, why) {
   const was = kit.shell?.contentRoom || from;
   noteRefit(refitContents(kit, was, to), why);
+  kit.shell.contentsFitted = contentsSig(kit);
 }
+
+// The room's contents as the shell found them, so switching it off again
+// without having changed them inside puts them back exactly (a refit there
+// and back can't: it rounds, and takes out what didn't fit).
+const contentsOf = (kit) => structuredClone({ items: kit.items, openings: kit.openings, leds: kit.lighting?.leds, power: kit.lighting?.power });
+const contentsSig = (kit) => JSON.stringify({ items: kit.items, openings: kit.openings, leds: kit.lighting?.leds });
 
 /** Copy the shell's effective room size into kit.room (no-op without a shell). */
 export function syncShellRoom(kit) {
@@ -81,12 +88,23 @@ export function setShellType(kit, type) {
     const before = kit.shell?.roomBefore;
     const laidOut = kit.shell?.contentRoom;
     if (before) Object.assign(kit.room, before);
-    if (laidOut) noteRefit(refitContents(kit, laidOut, sizeOf(kit.room)), 'back in the room');
     const power = kit.shell?.powerBefore;
     if (power && kit.lighting?.power) {
       for (const k of PLACE) delete kit.lighting.power[k];
       Object.assign(kit.lighting.power, power);
     }
+    const saved = kit.shell?.contentsBefore;
+    if (saved && kit.shell.contentsFitted === contentsSig(kit)) {
+      if (saved.items) kit.items = saved.items;
+      if (saved.openings) kit.openings = saved.openings;
+      if (kit.lighting) {
+        if (saved.leds) kit.lighting.leds = saved.leds;
+        if (saved.power && kit.lighting.power) {
+          for (const k of Object.keys(kit.lighting.power)) delete kit.lighting.power[k];
+          Object.assign(kit.lighting.power, saved.power);
+        }
+      }
+    } else if (laidOut) noteRefit(refitContents(kit, laidOut, sizeOf(kit.room)), 'back in the room');
     kit.shell = null;
     return;
   }
@@ -101,7 +119,8 @@ export function setShellType(kit, type) {
     if (Object.keys(saved).some((k) => Object.keys(saved[k]).length)) kit.shell.paramsBy = saved;
   } else {
     const { width, depth, height, ceiling } = kit.room;
-    kit.shell = { type, gap: { ...DEFAULT_GAP }, clearance: 2, params: {}, roomBefore: { width, depth, height, ceiling }, contentRoom: { width, depth, height } };
+    kit.shell = { type, gap: { ...DEFAULT_GAP }, clearance: 2, params: {}, roomBefore: { width, depth, height, ceiling }, contentRoom: { width, depth, height },
+      contentsBefore: contentsOf(kit), contentsFitted: contentsSig(kit) };
   }
   syncShellRoom(kit);
 }

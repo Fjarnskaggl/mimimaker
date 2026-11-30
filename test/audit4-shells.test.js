@@ -236,3 +236,18 @@ test('window and door trim stands out against the light through its opening', ()
     for (const f of faces) assert.ok(contrast(f.color, BEHIND) >= 1.6, `${rt.id}: trim ${f.color} against ${BEHIND}: ${contrast(f.color, BEHIND).toFixed(2)}`);
   }
 });
+
+test('a nook switched on and off again, with nothing changed inside it, gives the room back exactly', () => {
+  for (const scale of [24, 12]) {
+    const kit = defaultKit();
+    kit.scale = scale;
+    const before = structuredClone({ items: kit.items, openings: kit.openings, lighting: kit.lighting, room: kit.room });
+    setShellType(kit, 'nook');
+    kit.shell.gap.d = 150;
+    syncShellRoom(kit);
+    setShellType(kit, 'alley');
+    setShellType(kit, '');
+    takeShellRefit();
+    assert.deepEqual({ items: kit.items, openings: kit.openings, lighting: kit.lighting, room: kit.room }, before, `1:${scale}`);
+  }
+});
