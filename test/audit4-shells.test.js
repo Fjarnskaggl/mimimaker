@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { buildShell } from '../src/shells/index.js';
 import { defaultKit } from '../src/catalog.js';
-import { compileKit } from '../src/kit.js';
+import { compileKit, kitInputProblems } from '../src/kit.js';
 import { DEFAULT_MATERIALS } from '../src/materials.js';
 import { setShellType, syncShellRoom, takeShellRefit } from '../src/ui/t2.js';
 import { ROOM_TYPES, applyRoomType } from '../src/templates.js';
@@ -252,14 +252,15 @@ test('a nook switched on and off again, with nothing changed inside it, gives th
   }
 });
 
-test('a shell\'s saved room contents never come from outside: a kit from a link or file drops them', async () => {
+test('a shell\'s saved room contents from a link or file are cleaned like the kit\'s own', async () => {
   const { normalizeKit } = await import('../src/app/kitio.js');
   const hostile = defaultKit();
   hostile.shell = { type: 'nook', gap: { w: 200, h: 250, d: 180 }, params: {},
-    contentsBefore: { items: Array.from({ length: 2000 }, () => ({ type: 'chair', x: 0, y: 0, rot: 0 })) }, contentsFitted: 'x' };
+    contentsBefore: { items: Array.from({ length: 2000 }, () => ({ type: 'chair', x: 0, y: 0, rot: 0 })), openings: [{ kind: 'window', wall: 'back', pos: 1e9, sill: 1e9, width: 40, height: 40 }] } };
   const k = normalizeKit(hostile);
-  assert.equal('contentsBefore' in k.shell, false);
-  assert.equal('contentsFitted' in k.shell, false);
+  k.shell.contentsFitted = JSON.stringify({ items: k.items, openings: k.openings, leds: k.lighting?.leds });
   setShellType(k, null);
   assert.ok(k.items.length <= 500, `${k.items.length} items`);
+  assert.ok(k.openings.every((o) => o.pos <= 1000 && o.sill <= 1000), JSON.stringify(k.openings));
+  assert.ok(kitInputProblems(hostile).some((p) => p.startsWith('shell.contentsBefore.')), 'reported');
 });
