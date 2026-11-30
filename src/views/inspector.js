@@ -11,7 +11,7 @@ import { CATALOG, itemSize } from '../catalog.js';
 import { LED_COLORS } from '../lighting.js';
 import { TOOL_NAMES } from '../materials.js';
 import { collisions, itemParams } from '../plan.js';
-import { replaceInPlace } from '../app/kitio.js';
+import { replaceInPlace, kitFull } from '../app/kitio.js';
 import { shoppingFile } from '../lighting/shopping.js';
 // T2 shells, T5 lighting, T6 textures, T7 remix credit
 import { shellSection, applyRoomLocks, appendRoofControls, shellWiresLights } from '../ui/t2.js';
@@ -235,6 +235,8 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
   }
 
   function addLed(mount, { selectIt = true } = {}) {
+    const full = kitFull(getKit(), 'light'); // undo, redo and a reload keep at most this many
+    if (full) { toast(full); return; }
     const L = getKit().lighting;
     L.enabled = true;
     const led = { name: '', mount, color: 'warm' };
