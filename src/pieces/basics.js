@@ -35,10 +35,12 @@ export const BASICS = [
     tags: ['seating', 'dining'], difficulty: 1,
     params: [num('w', 'Width', 30, 120), num('d', 'Depth', 30, 120), num('seat', 'Seat height', 20, 70), num('back', 'Back height', 50, 140)],
     defaults: { w: 45, d: 45, seat: 45, back: 90 },
-    size: ['w', 'd', 'max(seat, back)'],
+    // the backrest always rises well clear of the seat (at least 1.4 × its height)
+    size: ['w', 'd', 'max(back, seat * 1.4)'],
+    let: { bk: 'max(back, seat * 1.4)' },
     components: [
       { kind: 'box', name: 'Seat', size: ['w', 'd - t', 'seat'], faces: ['top', 'left', 'right'], at: [0, 0, 0] },
-      { kind: 'flat', name: 'Backrest', polys: [{ arch: [0, 0, 'w', 'back', 'w * 0.25'] }], plane: { upright: { y: 'd - t' } } },
+      { kind: 'flat', name: 'Backrest', polys: [{ arch: [0, 0, 'w', 'bk', 'w * 0.25'] }], plane: { upright: { y: 'd - t' } } },
     ],
     note: 'Glue the backrest against the back edges of the seat sides.',
   },

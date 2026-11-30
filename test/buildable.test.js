@@ -489,6 +489,71 @@ test('laminated arms grow away from the seat, not into it (sofa family at their 
   }
 });
 
+// A laminated block whose whole layers come out a little thinner than its
+// space sits against the part beside it, not off it: an armchair's two arms
+// both meet the seat, so the chair looks the same from either side.
+function extentOf(c, re, i) {
+  const ids = new Set(c.parts.filter((p) => re.test(p.name)).map((p) => p.id));
+  const vals = c.faces3d.filter((f) => ids.has(f.part)).flatMap((f) => f.polys.flat().flatMap((q) => [q[i], q[i] - f.n[i] * (f.thickness || 0)]));
+  return [Math.min(...vals), Math.max(...vals)];
+}
+
+test('laminated arms sit flush against the seat on both sides, at every size and in every board', () => {
+  const boards = base.materials.filter((m) => m.kind === 'board').map((m) => m.id);
+  const out = [];
+  for (const type of ['armchair', 'sofa', 'loveseat']) {
+    for (const [label, params] of sizes(CATALOG[type])) for (const m of boards) {
+      const c = compileKit(soloKit(base, type, params, m));
+      const L = extentOf(c, /^Left arm/, 0), R = extentOf(c, /^Right arm/, 0), S = extentOf(c, /^Seat/, 0);
+      const left = S[0] - L[1], right = R[0] - S[1];
+      if (Math.abs(left) > 0.01 || Math.abs(right) > 0.01) out.push(`${type} ${label} in ${m}: ${left.toFixed(2)} mm gap on the left, ${right.toFixed(2)} on the right`);
+    }
+  }
+  for (const [label, params] of sizes(CATALOG.cornersofa)) for (const m of boards) {
+    const c = compileKit(soloKit(base, 'cornersofa', params, m));
+    const right = extentOf(c, /^Right arm/, 0)[0] - extentOf(c, /^Long seat/, 0)[1];
+    const front = extentOf(c, /^Return seat/, 1)[0] - extentOf(c, /^Front arm/, 1)[1];
+    if (Math.abs(right) > 0.01 || Math.abs(front) > 0.01) out.push(`cornersofa ${label} in ${m}: ${right.toFixed(2)} mm by the right arm, ${front.toFixed(2)} by the front arm`);
+  }
+  assert.deepEqual(out, []);
+});
+
+test('a piano\'s legs stay flush with its case on both sides, whatever the board', () => {
+  const boards = base.materials.filter((m) => m.kind === 'board').map((m) => m.id);
+  const out = [];
+  for (const [label, params] of sizes(CATALOG.piano)) for (const m of boards) {
+    const c = compileKit(soloKit(base, 'piano', params, m));
+    const body = extentOf(c, /^Piano /, 0), l1 = extentOf(c, /^Leg 1/, 0), l2 = extentOf(c, /^Leg 2/, 0);
+    const left = l1[0] - body[0], right = body[1] - l2[1];
+    if (Math.abs(left) > 0.01 || Math.abs(right) > 0.01) out.push(`piano ${label} in ${m}: left leg ${left.toFixed(2)} mm in from the case, right leg ${right.toFixed(2)}`);
+  }
+  assert.deepEqual(out, []);
+});
+
+test('a laminated toilet at 1:48 keeps its bowl centred under its tank', () => {
+  for (const [label, params] of [...sizes(CATALOG.toilet), ['30 wide', { w: 30 }]]) for (const m of base.materials.filter((x) => x.kind === 'board').map((x) => x.id)) {
+    const kit = soloKit(base, 'toilet', params, m);
+    kit.scale = 48;
+    const c = compileKit(kit);
+    const bowl = extentOf(c, /^Bowl/, 0), tank = extentOf(c, /^Tank/, 0);
+    assert.ok(Math.abs((bowl[0] + bowl[1]) - (tank[0] + tank[1])) / 2 < 0.01, `${label} in ${m}: bowl ${bowl.map((v) => v.toFixed(2))}, tank ${tank.map((v) => v.toFixed(2))}`);
+  }
+});
+
+test('a laminated wall cabinet sits against the wall, not off it', () => {
+  const out = [];
+  for (const type of ['bathcabinet', 'uppercabinet']) {
+    for (const [label, params] of sizes(CATALOG[type])) for (const m of base.materials.filter((x) => x.kind === 'board').map((x) => x.id)) {
+      const c = compileKit(soloKit(base, type, params, m));
+      const ids = new Set(c.parts.filter((p) => p.group !== 'Room box' && !/wallpaper|floor|frame/i.test(`${p.group} ${p.name}`)).map((p) => p.id));
+      const back = Math.max(...c.faces3d.filter((f) => ids.has(f.part)).flatMap((f) => f.polys.flat().flatMap((q) => [q[1], q[1] - f.n[1] * (f.thickness || 0)])));
+      const gap = (c.dims.D - c.dims.t) - back;
+      if (Math.abs(gap) > 0.01) out.push(`${type} ${label} in ${m}: ${gap.toFixed(2)} mm off the wall`);
+    }
+  }
+  assert.deepEqual(out, []);
+});
+
 test('a stack of thick books at 1:24 sits book on book, each as thick as its layers', () => {
   const def = CATALOG.books;
   const params = Object.fromEntries(def.params.filter((q) => q.type === 'number').map((q) => [q.key, q.max]));

@@ -226,7 +226,7 @@
         "type": "nightstand",
         "material": "card110",
         "x": 245,
-        "y": 10,
+        "y": 5,
         "rot": 0,
         "params": {
           "w": 45,
@@ -288,14 +288,16 @@
           "wall": "back",
           "pos": 115,
           "elev": 200,
-          "color": "warm"
+          "color": "warm",
+          "shade": true
         },
         {
           "name": "Floor lamp",
           "mount": "floor",
           "x": 227,
           "y": 92,
-          "color": "warm"
+          "color": "warm",
+          "height": 146
         }
       ]
     },

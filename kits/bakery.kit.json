@@ -286,7 +286,7 @@
       {
         "type": "planter",
         "material": "chip15",
-        "x": 200,
+        "x": 195,
         "y": 205,
         "rot": 0,
         "params": {
@@ -300,7 +300,7 @@
         "type": "littleplant",
         "material": "card110",
         "x": 290,
-        "y": 220,
+        "y": 225,
         "rot": 0,
         "params": {
           "p": 10,
@@ -350,7 +350,8 @@
           "wall": "back",
           "pos": 230,
           "elev": 150,
-          "color": "warm"
+          "color": "warm",
+          "shade": true
         },
         {
           "name": "Shelf glow",

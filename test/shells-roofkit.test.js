@@ -25,7 +25,7 @@ test('a gable roof sits on the room box: gable + two slopes, solid in 3D, up to 
     assert.equal(faces.length, 3);
     assert.ok(faces.every((f) => f.thickness === t));
     const top = Math.max(...faces.flatMap((f) => f.polys.flat().map((p) => p[2])));
-    assert.ok(Math.abs(top - (r.dims.H + gableRise(r.dims.W, t, pitch))) < 1e-6, `ridge at ${top}`);
+    assert.ok(Math.abs(top - (r.dims.H + gableRise(r.dims.W, t, pitch, 'outer'))) < 1e-6, `ridge at ${top}`);
     assert.ok(r.groups.find((g) => g.title === 'Roof').steps.length > 0);
     assert.ok(!r.warnings.some((w) => w.level === 'error'), JSON.stringify(r.warnings));
     // every roof part lands on a sheet

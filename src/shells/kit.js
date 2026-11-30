@@ -11,6 +11,39 @@ import { SHELLS, shellSize, buildShell } from './index.js';
 import { buildGableRoof } from './roof.js';
 import { ellipsePoly } from '../geometry.js';
 import { LED_COLORS } from '../lighting.js';
+import { partContains } from './fit.js';
+
+/** See-through panes: a shell's glazing is drawn at this opacity in both views. */
+export const GLAZING_OPACITY = 0.25;
+const GLOW_R = 7, CORE_R = 2;
+
+/**
+ * Where a shell light's glow is drawn: a disc at the LED, facing the way the
+ * light shows. An alley's LEDs sit in a cavity behind a facade (or the
+ * backdrop), so their disc stands in the cavity's mid-plane facing the
+ * street and shows only through the lit windows; every other shell light
+ * hangs under a shelf, a floor, a landing, a bench or the roof, so its disc
+ * faces down. The radius shrinks until the disc clears every solid part
+ * (spacers, walls, a shallow shelf), so a glow never pokes through the shell.
+ */
+export function glowDisc(light, parts, t) {
+  const side = light.side;
+  const [n, U, V] = side === 'left' ? [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+    : side === 'right' ? [[-1, 0, 0], [0, -1, 0], [0, 0, 1]]
+    : side === 'back' ? [[0, -1, 0], [1, 0, 0], [0, 0, 1]]
+    : [[0, 0, -1], [1, 0, 0], [0, -1, 0]];
+  const at = (r, a) => light.p.map((c, i) => c + r * (Math.cos(a) * U[i] + Math.sin(a) * V[i]));
+  const clear = (r) => {
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * 2 * Math.PI;
+      for (const q of [at(r + 0.3, a), at(r / 2, a)]) if (parts.some((p) => partContains(p, p.thickness ?? t, q))) return false;
+    }
+    return true;
+  };
+  let r = GLOW_R;
+  while (r > CORE_R && !clear(r)) r -= 0.5;
+  return { plane: { o: light.p, U, V, n }, r, core: Math.min(CORE_R, r * 0.6) };
+}
 
 /**
  * The kit as the compiler should see it with its shell: effective room,
@@ -83,7 +116,7 @@ export function shellLighting(prep, { t }) {
   if (!prep?.def.wiredLights || !prep.kit.lighting?.enabled) return none;
   let sh;
   try {
-    sh = buildShell(prep.spec, { t, materials: prep.kit.materials });
+    sh = buildShell(prep.spec, { t, materials: prep.kit.materials, scale: prep.kit.scale });
   } catch {
     return none; // compileShell reports the problem
   }
@@ -116,7 +149,7 @@ export function prepareShell(kit, warn) {
 export function compileShell(prep, { t, fingerWidth, minFeature, cutter, holes, getMat, newGroup, addPart, add3d, addRod, warn, xf }) {
   let sh;
   try {
-    sh = buildShell(prep.spec, { t, fingerWidth, minFeature, cutter, holes, materials: prep.kit.materials });
+    sh = buildShell(prep.spec, { t, fingerWidth, minFeature, cutter, holes, materials: prep.kit.materials, scale: prep.kit.scale });
   } catch (err) {
     warn(err.message, 'error');
     return { type: prep.spec.type, joints: [], lights: [] };
@@ -126,8 +159,10 @@ export function compileShell(prep, { t, fingerWidth, minFeature, cutter, holes, 
   for (const p of sh.parts) {
     const mat = getMat(p.material, p.name);
     if (!groups.has(p.group)) { groups.set(p.group, newGroup(p.group, mat)); groupMat.set(p.group, mat); }
-    ids.set(p.key, addPart(groups.get(p.group), p.name, mat, p.polys, p.scores));
-    add3d(0, p.polys, p.plane, xf, mat.color, { thickness: mat.thickness, material: mat.id }); // solid: material runs along −n
+    const id = addPart(groups.get(p.group), p.name, mat, p.polys, p.scores);
+    ids.set(p.key, id);
+    // solid: material runs along −n; panes are see-through
+    add3d(0, p.polys, p.plane, xf, mat.color, { thickness: mat.thickness, material: mat.id, part: id, ...(p.role === 'glazing' ? { opacity: GLAZING_OPACITY } : {}) });
   }
   // bought round stock (the spiral stair's dowel post): drawn and billed, never cut
   for (const r of sh.rods || []) {
@@ -135,13 +170,16 @@ export function compileShell(prep, { t, fingerWidth, minFeature, cutter, holes, 
     if (g && addRod) addRod(r, groupMat.get(r.group), g, xf, r.group);
     else warn(`The ${r.name.toLowerCase()} (${r.d} mm ${r.stock}) couldn't be added to the ${r.group.toLowerCase()} — it's missing from the bill and the 3D view.`);
   }
+  // painted and papered surfaces (an alley's sky, vellum behind lit windows): shown, never cut
+  const paintOn = getMat(prep.spec.material, 'Shell');
+  for (const d of sh.decals || []) add3d(1.2, d.polys, d.plane, xf, d.color, { material: paintOn.id, paint: true });
   for (const s of sh.steps) groups.get(s.group)?.steps.push(s.text);
   // LED spots glow in the preview; wired ones are on the LED map too (#16)
   for (const l of sh.lights) {
     const hex = LED_COLORS[l.color]?.hex || LED_COLORS.warm.hex;
-    const plane = { o: l.p, U: [1, 0, 0], V: [0, 0, 1], n: [0, -1, 0] };
-    add3d(1.7, [ellipsePoly(0, 0, 7, 7, 24)], plane, xf, hex, { opacity: 0.28, glow: true });
-    add3d(1.8, [ellipsePoly(0, 0, 2, 2, 16)], plane, xf, hex, { glow: true });
+    const { plane, r, core } = glowDisc(l, sh.parts, t);
+    add3d(1.7, [ellipsePoly(0, 0, r, r, 24)], plane, xf, hex, { opacity: 0.28, glow: true });
+    add3d(1.8, [ellipsePoly(0, 0, core, core, 16)], plane, xf, hex, { glow: true });
   }
   return {
     type: sh.type,
@@ -164,15 +202,17 @@ export function compileRoof(room, { W, D, H, t, fingerWidth, rm, newGroup, addPa
     return null;
   }
   const pitch = Math.max(20, Math.min(60, Number(roof.pitch) || 40));
-  const res = buildGableRoof({ W, D, t, pitch, z0: H, fingerWidth });
+  // a room box stands free, so its slopes rest on the walls' outer corners and overhang them a little
+  const over = Math.max(4, 2.5 * t);
+  const res = buildGableRoof({ W, D, t, pitch, z0: H, fingerWidth, seat: 'outer', overhang: { eave: over, front: over } });
   const group = newGroup('Roof', rm);
   for (const p of res.parts) {
-    addPart(group, p.name, rm, p.polys, p.scores);
-    add3d(0, p.polys, p.plane, xf, rm.color, { thickness: t, material: rm.id });
+    const id = addPart(group, p.name, rm, p.polys, p.scores);
+    add3d(0, p.polys, p.plane, xf, rm.color, { thickness: t, material: rm.id, part: id });
   }
   group.steps.push(
     'Glue the gable upright on the back wall\'s top edge, flush with the back.',
     'Slide the left roof\'s tabs into the notches on the left of the gable, resting it on the left wall, then the right roof the same way — it tucks under the left one at the ridge. Glue along the walls, the gable and the ridge.',
   );
-  return { pitch, rise: res.rise, joints: res.joints };
+  return { pitch, rise: res.rise, joints: res.joints, under: res.under };
 }

@@ -307,7 +307,8 @@
           "mount": "floor",
           "x": 307,
           "y": 22,
-          "color": "warm"
+          "color": "warm",
+          "height": 146
         }
       ]
     },

@@ -202,6 +202,12 @@ function cleanLed(led, bad, places) {
   pick('color', Object.keys(LED_COLORS), 'warm');
   pick('effect', Object.keys(EFFECTS));
   if ('name' in out && typeof out.name !== 'string') { bad('name', 'must be text'); out.name = ''; }
+  if ('shade' in out && typeof out.shade !== 'boolean') { bad('shade', 'must be true or false'); delete out.shade; }
+  if ('height' in out) { // a floor light's bulb height: up a lamp's stem, on a table
+    const [, hi] = placeRange('elev', out.wall, places);
+    const why = placeProblem(out.height, [0, hi]);
+    if (why) { bad('height', why); if (isNum(out.height)) out.height = clampPlace(out.height, [0, hi]); else delete out.height; }
+  }
   for (const key of ['pos', 'elev', 'x', 'y']) {
     const range = placeRange(key, out.wall, places);
     const why = key in out && placeProblem(out[key], range);
@@ -329,12 +335,16 @@ export function planLighting(lighting, ctx) {
     const route = base && face === 'bottom' ? { points: [p], crossesOpening: false } : routeWire({ face, p }, power, ctx, obstacles);
     if (route.crossesOpening) warnings.push(`${label}'s wire would cross a window or door on the outside — tape it around the opening by hand.`);
     const inBase = !base ? 0 : face === 'bottom' ? base.floorRun(u, v) : base.inRun;
-    const length = pathLength(route.points) + t + inBase;
+    // a floor light can stand raised (in a lamp's shade, on a table): its wires
+    // still come in through the floor hole and run up to it
+    const lift = face === 'bottom' && isNum(led.height) && led.height > 0 ? led.height * s : 0;
+    const length = pathLength(route.points) + t + inBase + lift;
     leds.push({
       src: i, // index in kit.lighting.leds (some lights are skipped, e.g. a ceiling light with no ceiling)
       label, name: led.name || '', mount: led.mount, face, u, v, p, color: led.color || 'warm',
       route: route.points, length, leadCm: Math.ceil((length / 10 + 3) / 5) * 5,
       effect: fx, load: effectLoad(led), misplaced,
+      lift, shade: led.shade === true && !effectLoad(led)?.device, // a card shade over the bulb (not over a motor or speaker)
       size: EFFECTS[fx]?.limits?.sizeMm ? effectValue(led, 'sizeMm', fx) : Number.isFinite(led.sizeMm) ? Math.min(200, Math.max(20, led.sizeMm)) : 50,
     });
   });

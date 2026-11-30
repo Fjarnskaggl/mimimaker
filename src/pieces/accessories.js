@@ -87,7 +87,7 @@ export const ACCESSORIES = [
     size: ['p * 1.6', 'p', 'p * 0.9 + max(0.5, h * 0.05) + h * 0.9'],
     let: {
       lobes: "kind == 'succulent' ? 2.5 : kind == 'fern' ? 5.5 : 9.5", sw: 'max(mf, p * 0.15)', slot: 'max(1.5, t + 0.3)',
-      P: 'board ? max(p, sw + 0.4 + 2 * (mf + t)) : p', W: 'P * 1.6', ph: 'max(p * 0.9, mf)', lh: 'board ? max(h, 2 * mf) : h', gap: 'max(0.5, lh * 0.05)',
+      P: 'board ? max(p, sw + 0.4 + 2 * (mf + t)) : p', W: 'P * 1.6', ph: 'max(p * 0.9, mf, board ? P * 0.75 : 0)', lh: 'board ? max(h, 2 * mf) : h', gap: 'max(0.5, lh * 0.05)',
     },
     components: [
       { kind: 'box', name: 'Pot', size: ['P', 'P', 'ph'], faces: 'all', at: ['(W - P) / 2', 0, 0], holes: { top: [{ rect: ['(P - sw) / 2 - 0.2', '(P - slot) / 2', 'sw + 0.4', 'slot'] }] } },

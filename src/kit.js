@@ -16,11 +16,33 @@ import { SHELLS } from './shells/index.js';
 import { buildBase } from './lighting/base.js';
 import { HARDWARE_COLORS, hardwareName } from './hardware.js';
 import { fanRotor, turntableDisc, MOTION } from './lighting/motion.js';
+import { SHADE, shadeKind, shadeNet, shadeFaces } from './lighting/shade.js';
+import { MIN_SHELF_OPENING } from './pieces/shapes.js';
 
 /** Material left under a door so the wall panel stays in one piece (mm). */
 const DOOR_SILL = 0.8;
 /** Gap between overlays (wallpaper, flooring) and the walls (mm). */
 const OVERLAY_MARGIN = 0.5;
+
+// ------------------------------------------------------------- trim colour
+// What a window or door shows behind it in the 3D view (the light stage),
+// and how strongly a frame should stand out against it (contrast ratio).
+const OPENING_LIGHT = '#e9d6b2', TRIM_CONTRAST = 1.8, TRIM_PAINT = '#6b4f36';
+const hexLum = (hex) => {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+};
+const hexContrast = (a, b) => { const [x, y] = [hexLum(a), hexLum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const mixHex = (a, b, k) => `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('')}`;
+/** The trim's colour, or a darker shade of it when it would vanish against the light through its opening. */
+export function trimShade(color) {
+  if (!/^#[0-9a-f]{6}$/i.test(color || '')) return color;
+  for (let k = 0; k <= 1.0001; k += 0.05) {
+    const c = k ? mixHex(color, TRIM_PAINT, k) : color;
+    if (hexContrast(c, OPENING_LIGHT) >= TRIM_CONTRAST) return c;
+  }
+  return TRIM_PAINT;
+}
 
 const ROOM_FACE_NAMES = { bottom: 'Floor', top: 'Ceiling', back: 'Back wall', left: 'Left wall', right: 'Right wall', front: 'Front' };
 const WALLS = ['back', 'left', 'right'];
@@ -33,18 +55,37 @@ const v3 = {
 };
 const onPlane = (pl) => ([u, v]) => v3.add(pl.o, v3.add(v3.mul(pl.U, u), v3.mul(pl.V, v)));
 
+/**
+ * Where a floor piece's flat lies: on its plane, its thickness behind it —
+ * except a flat cut from a material of its own (a paper cloth, a felt
+ * cushion), which lies on the plane with its thickness in front, so it sits
+ * on the part under it rather than sinking into it.
+ */
+function flatPlane(c, fmat) {
+  if (!c.material || c.surface || c.wall || !c.plane) return c.plane;
+  return { ...c.plane, o: v3.add(c.plane.o, v3.mul(c.plane.n, fmat.thickness)) };
+}
+
 /** A piece component's solid as [lo, hi] in the piece's frame (null for rods and wall-hung flats). */
 function componentBounds(c, mat) {
   const at = c.at || [0, 0, 0];
   if (c.kind === 'box') return [at, v3.add(at, c.size)];
   if (c.kind === 'rod' || c.wall || !c.plane || !c.polys?.length) return null;
   const th = c.surface ? 0 : mat.thickness;
-  const pts = c.polys[0].map(onPlane(c.plane)).flatMap((q) => [q, v3.add(q, v3.mul(c.plane.n, -th))]).map((q) => v3.add(q, at));
+  const pl = flatPlane(c, mat);
+  const pts = c.polys[0].map(onPlane(pl)).flatMap((q) => [q, v3.add(q, v3.mul(pl.n, -th))]).map((q) => v3.add(q, at));
   return [[0, 1, 2].map((i) => Math.min(...pts.map((q) => q[i]))), [0, 1, 2].map((i) => Math.max(...pts.map((q) => q[i])))];
 }
 
 /** Narrowest strip (mm) of each part shape seen, keyed by its outline: recompiles reuse it. */
 const STRIP_CACHE = new Map();
+
+/**
+ * A strip this little (mm) under the cutter's smallest feature is still
+ * cut cleanly: curves drawn as short chords come out a hair under the width
+ * they were made at (a 1.5 mm arched frame measures 1.4992 mm).
+ */
+export const STRIP_TOL = 0.01;
 
 /** A laminated stack this much (mm) thicker than its space is taken up by glue and squeeze. */
 const STACK_TOL = 0.35;
@@ -186,6 +227,27 @@ function cleanKitInput(kit) {
   // -------------------------------------------------------------------- shell
   if (isObj(out.shell) && Object.hasOwn(SHELLS, out.shell.type)) {
     const sh = out.shell = { ...out.shell };
+    // what the room held before the shell went on, kept to give it back
+    // exactly when the shell goes off: cleaned like the kit's own pieces,
+    // openings and lights, since a link or file can carry anything here
+    if ('contentsBefore' in sh) {
+      const cb = sh.contentsBefore;
+      if (!isObj(cb)) { bad('shell.contentsBefore', 'must be an object'); delete sh.contentsBefore; delete sh.contentsFitted; } else {
+        const inner = {};
+        if ('items' in cb) inner.items = cb.items;
+        if ('openings' in cb) inner.openings = cb.openings;
+        if ('leds' in cb || 'power' in cb) inner.lighting = { ...('leds' in cb ? { leds: cb.leds } : {}), ...('power' in cb ? { power: cb.power } : {}) };
+        const r = cleanKitInput(inner);
+        for (const msg of r.problems) problems.push(`shell.contentsBefore.${msg}`);
+        sh.contentsBefore = {
+          ...('items' in cb ? { items: r.kit.items } : {}),
+          ...('openings' in cb ? { openings: r.kit.openings } : {}),
+          ...('leds' in cb ? { leds: r.kit.lighting?.leds } : {}),
+          ...('power' in cb ? { power: r.kit.lighting?.power } : {}),
+        };
+      }
+    }
+    if ('contentsFitted' in sh && typeof sh.contentsFitted !== 'string') { bad('shell.contentsFitted', 'must be text'); delete sh.contentsFitted; }
     if (!isObj(sh.gap)) { bad('shell.gap', 'must be { w, h, d }'); sh.gap = { ...DEFAULT_GAP }; } else {
       sh.gap = { ...sh.gap };
       for (const k of ['w', 'h', 'd']) ranged(sh.gap, k, SHELL_GAP_RANGE, DEFAULT_GAP[k], `shell.gap.${k}`, 'a number of mm');
@@ -372,7 +434,19 @@ export function compileKit(kit) {
       polys: polys2d.map((poly) => poly.map((p) => xf.p(map(p)))), n: xf.n(plane.n),
       ...(opts.led != null ? { led: opts.led } : {}), // a light's glow: its index in kit.lighting.leds (click to select)
       ...(opts.part != null ? { part: opts.part } : {}), // the cut part this face shows, where the compiler knows it
+      ...(opts.paint ? { paint: true } : {}), // painted after cutting: shows its own colour, not the material's
+      ...scores3d(map, xf, plane, opts),
     });
+  };
+  // Score lines (drawer and door gaps, keys, cushion splits) as 3D polylines
+  // on the face: `scores` lie in its plane (the side n points to),
+  // `backScores` on the far side of its board, `thickness` behind it.
+  const scores3d = (map, xf, plane, opts) => {
+    const out = {};
+    const behind = (q, d) => [q[0] - plane.n[0] * d, q[1] - plane.n[1] * d, q[2] - plane.n[2] * d];
+    if (opts.scores?.length) out.scores = opts.scores.map((line) => line.map((p) => xf.p(map(p))));
+    if (opts.backScores?.length) out.backScores = opts.backScores.map((line) => line.map((p) => xf.p(behind(map(p), opts.thickness || 0))));
+    return out;
   };
   // Joint tabs never go narrower than the machine cuts cleanly in that material.
   const cutterName = (mat) => (machine.family === 'laser' ? 'the laser' : `the ${TOOL_NAMES[mat.tool] || 'blade'}`);
@@ -468,7 +542,7 @@ export function compileKit(kit) {
     if (rm.thickness < 0.7) warn(`The room box is cut from ${rm.name}; laminate two layers or back it with foam board so it stands up.`, 'info');
   }
   // >>> T2 roofs: kit.room.roof = { type: 'gable', pitch } puts a bevel-free gable roof on the box
-  if (!shellPrep) compileRoof(room, { W, D, H, t, fingerWidth: jointWidth(rm), rm, newGroup, addPart, add3d, warn, xf: worldXf });
+  const roof = shellPrep ? null : compileRoof(room, { W, D, H, t, fingerWidth: jointWidth(rm), rm, newGroup, addPart, add3d, warn, xf: worldXf });
   // <<< T2 roofs
 
   // ------------------------------------------------------------ trim pieces
@@ -476,6 +550,7 @@ export function compileKit(kit) {
   if (trimOpenings.length) {
     const tm = getMat(room.trimMaterial, 'Trim');
     const g = newGroup('Window & door trim', tm);
+    const shade = trimShade(tm.color); // a frame as pale as the light through its opening disappears: it's painted darker
     for (const o of trimOpenings) {
       const b = Math.max(1.5, Math.min(o.w, o.h) * 0.08);
       let polys;
@@ -499,10 +574,11 @@ export function compileKit(kit) {
       }
       const id = addPart(g, `${cap(o.wall)} ${o.door ? 'door frame' : 'window frame'}`, tm, polys);
       const fr = faceFrame(o.wall, W, D, H, t + 0.3, 'inner');
-      add3d(1.5, polys, fr, worldXf, tm.color, { material: tm.id });
+      add3d(1.5, polys, fr, worldXf, shade, { material: tm.id, part: id, ...(shade !== tm.color ? { paint: true } : {}) });
       g.steps.push(`Glue ${o.door ? 'door' : 'window'} frame #${id} around the ${o.wall} wall opening on the inside face.`);
     }
     if (trimOpenings.some((o) => !o.door)) g.steps.push('Optional: glue clear acetate behind window frames for glass.');
+    if (shade !== tm.color) g.steps.splice(0, 0, `Before gluing, colour the frames a few shades darker than ${tm.name} (paint, wood stain or a marker, ${shade} in the 3D view) so they stand out round the light of the openings.`);
   }
 
   // ------------------------------------------------- wallpaper and flooring
@@ -532,6 +608,27 @@ export function compileKit(kit) {
       const fr = faceFrame(wall, W, D, H, t + 0.15, 'inner');
       add3d(1, polys, { ...fr, o: v3.add(fr.o, v3.add(v3.mul(fr.U, u0), v3.mul(fr.V, v0))) }, worldXf, wm.color, { material: wm.id, print: true });
     }
+    // the gable under a roof (seen from the room unless a ceiling hides it), papered on from the back wall's top
+    if (roof && !room.ceiling) {
+      const cosP = Math.cos((roof.pitch * Math.PI) / 180);
+      const rise = (x) => roof.under(x) - m / cosP - m; // above the wallpaper's top edge, a margin under the roof
+      const x0 = t + m, x1 = W - t - m, mid = W / 2;
+      // up each side wall as far as the roof leaves room, else from where the slope meets the paper's edge
+      const side = (x, toward) => {
+        if (rise(x) > 0.5) return [[x, rise(x)]];
+        const k = (rise(mid) - rise(x)) / Math.abs(mid - x); // rise per mm toward the middle
+        return [[x + toward * (-rise(x) / k), 0]];
+      };
+      const left = side(x0, 1), right = side(x1, -1);
+      const poly = [[left.at(-1)[1] > 0 ? x0 : left[0][0], 0], [right[0][1] > 0 ? x1 : right[0][0], 0], ...(right[0][1] > 0 ? right : []), [mid, rise(mid)], ...(left[0][1] > 0 ? left : [])]
+        .map(([x, z]) => [x - x0, z]);
+      if (rise(mid) > 2) {
+        const id = addPart(g, 'Gable wallpaper', wm, [poly]);
+        parts.at(-1).print = true;
+        const fr = faceFrame('back', W, D, H, t + 0.15, 'inner');
+        add3d(1, [poly], { ...fr, o: v3.add(fr.o, v3.add(v3.mul(fr.U, x0), v3.mul(fr.V, vTop))) }, worldXf, wm.color, { material: wm.id, print: true, part: id });
+      }
+    }
     g.steps.push(`Glue wallpaper ${fmtIds(g.parts)} to the inside of each wall with a glue stick or spray adhesive before adding furniture. Line the cut-outs up with the window and door openings.`);
   }
   if (room.floor?.enabled) {
@@ -547,8 +644,11 @@ export function compileKit(kit) {
   }
 
   // ----------------------------------------------------------------- lights
+  let shadeJob = null; // card shades (led.shade) and the Lighting group they're cut in
+  const raisedLeds = []; // floor lights up a lamp's stem or on a table: { bulb, hex, own (its own card shade) }
   if (lighting.enabled && lighting.leds.length) {
     const effectFaces = new Map(); // fan rotor / turntable part name -> its 3D face
+    const shades = []; // lights with a card shade (led.shade): cut and drawn once the Lighting group exists
     for (const led of lighting.leds) {
       const ledIndex = led.src; // index in kit.lighting.leds, for click-to-select
       if (led.inside) continue; // T2 shells: a shell's own LEDs already glow where they sit (#16)
@@ -563,8 +663,24 @@ export function compileKit(kit) {
       }
       // <<< [T5]
       const hex = LED_COLORS[led.color]?.hex || LED_COLORS.warm.hex;
-      add3d(1.7, [ellipsePoly(led.u, led.v, 7, 7, 24)], fr, worldXf, hex, { opacity: 0.28, glow: true, led: ledIndex });
+      const kind = shadeKind(led);
+      const surface = v3.add(faceFrame(led.face, W, D, H, t, 'inner').o, v3.add(v3.mul(fr.U, led.u), v3.mul(fr.V, led.v))); // the LED hole, on the room's inside
+      if (led.face === 'bottom' && (led.lift > 0 || kind)) {
+        // raised off the floor (up a lamp's stem, on a table): its glow is at
+        // the bulb, level, and it lights the lamp's shade (litFaces below)
+        const bulb = [surface[0], surface[1], t + Math.max(led.lift, kind ? SHADE.bulb : 0)];
+        const plane = { o: bulb, U: [1, 0, 0], V: [0, 1, 0], n: [0, 0, 1] };
+        add3d(1.7, [ellipsePoly(0, 0, 4, 4, 24)], plane, worldXf, hex, { opacity: 0.28, glow: true, led: ledIndex });
+        add3d(1.8, [ellipsePoly(0, 0, 1.6, 1.6, 16)], plane, worldXf, hex, { glow: true, led: ledIndex });
+        raisedLeds.push({ bulb, hex, own: !!kind });
+        if (kind) shades.push({ led, kind, hex, at: bulb, n: [0, 0, 1], floorZ: t });
+        continue;
+      }
+      // under a shade the glow is a wash on the wall or ceiling round it
+      const r = kind ? 9 : 7;
+      add3d(1.7, [ellipsePoly(led.u, led.v, r, r, 24)], fr, worldXf, hex, { opacity: 0.28, glow: true, led: ledIndex });
       add3d(1.8, [ellipsePoly(led.u, led.v, 2, 2, 16)], fr, worldXf, hex, { glow: true, led: ledIndex });
+      if (kind) shades.push({ led, kind, hex, at: surface, n: fr.n });
     }
     const powerName = POWER_KINDS[lighting.power.kind] || POWER_KINDS.battery;
     const lightGroup = newGroup('Lighting', null, { // [T5] kept in a variable for the cable cover
@@ -583,6 +699,7 @@ export function compileKit(kit) {
       ],
       parts: [],
     });
+    if (shades.length) shadeJob = { shades, group: lightGroup }; // cut after the furniture, so no other part's number moves
     // [T5] cable cover and motor mounts: cut, and drawn on the outside of their wall
     const stackT = {}; // thickness already stacked on the outside of each face
     const placed = (lighting.parts || []).filter((p) => p.place).sort((a, b) => a.place.layer - b.place.layer);
@@ -691,19 +808,23 @@ export function compileKit(kit) {
     // what a laminated block must not grow into: the piece's other parts,
     // and the floor under a floor piece or the wall behind a wall piece
     const BIG = 1e6;
-    const solids = comps.map((c) => componentBounds(c, mat));
+    const solids = comps.map((c) => componentBounds(c, c.material && mats.has(c.material) ? mats.get(c.material) : mat));
     const ground = def.placement === 'wall' ? [[-BIG, id, -BIG], [BIG, BIG, BIG]] : [[-BIG, -BIG, -BIG], [BIG, BIG, 0]];
     comps.forEach((c, ci) => {
       const at = c.at || [0, 0, 0];
       const cxf = { p: (q) => xf.p(v3.add(q, at)), n: xf.n };
       const others = () => [ground, ...solids.filter((b, k) => b && k !== ci)].map(([lo, hi]) => [v3.sub(lo, at), v3.sub(hi, at)]);
+      // the whole piece's box, for a block free on both sides: it keeps the
+      // face on the piece's outside (a piano's legs stay flush with its case)
+      const known = solids.filter(Boolean);
+      others.piece = known.length ? [[0, 1, 2].map((i) => Math.min(...known.map((b) => b[0][i])) - at[i]), [0, 1, 2].map((i) => Math.max(...known.map((b) => b[1][i])) - at[i])] : null;
       if (c.kind === 'rod') addRod(c, mat, group, cxf, title);
-      else if (c.kind === 'box') compileBox(c, mat, group, cxf, title, others);
+      else if (c.kind === 'box') compileBox(c, mat, group, cxf, title, others, { wall: def.placement === 'wall' });
       else {
-        const plane = c.wall ? wallPlane : c.plane;
         const fmat = c.material ? getMat(c.material, title) : mat;
+        const plane = c.wall ? wallPlane : flatPlane(c, fmat);
         const pid = addPart(group, c.name, fmat, c.polys, c.scores || []);
-        add3d(c.surface ? 1.5 : 2, c.polys, plane, c.wall ? worldXf : cxf, fmat.color, { cull: false, thickness: c.surface ? undefined : fmat.thickness, material: fmat.id, part: pid });
+        add3d(c.surface ? 1.5 : 2, c.polys, plane, c.wall ? worldXf : cxf, fmat.color, { cull: false, thickness: c.surface ? undefined : fmat.thickness, material: fmat.id, part: pid, scores: c.scores });
         group.steps.push(`Glue the ${c.name.toLowerCase()} (#${pid}) in place.`);
       }
     });
@@ -761,7 +882,7 @@ export function compileKit(kit) {
     group.steps.push(h.text);
   }
 
-  function compileBox(c, mat, group, xf, title, others = null) {
+  function compileBox(c, mat, group, xf, title, others = null, opts = {}) {
     let [bw, bd, bh] = c.size;
     const mt = mat.thickness;
     // an open board box (a shelf, a cabinet) too thin to joint keeps its
@@ -771,8 +892,16 @@ export function compileKit(kit) {
       const grown = [bw, bd, bh].map((v) => Math.max(v, least));
       if (grown.some((v, i) => v > c.size[i] + 1e-9)) {
         warn(`${title}: ${c.name} is made ${grown.map((v) => v.toFixed(1)).join(' × ')} mm, the least ${mat.name} can joint — make it bigger or use thinner board.`, 'info');
+        // a wall piece keeps its back on the wall: the extra depth goes out into the room
+        if (opts.wall && grown[1] > bd) {
+          const dy = grown[1] - bd, inner = xf;
+          xf = { p: (q) => inner.p(v3.add(q, [0, -dy, 0])), n: inner.n };
+        }
         [bw, bd, bh] = grown;
       }
+    }
+    if (c.shelvesAsked > (c.shelves || []).length) {
+      warn(`${title}: only ${(c.shelves || []).length} of the ${c.shelvesAsked} shelves fit in the ${c.name.toLowerCase()} with at least ${MIN_SHELF_OPENING} mm between them — make it taller for more.`, 'info');
     }
     if (mat.kind === 'fabric') {
       warn(`${title}: ${mat.name} can't make boxes — choose board or cardstock.`);
@@ -802,14 +931,35 @@ export function compileKit(kit) {
       const k = Math.max(least, Math.round(dims[ax] / mt));
       let shift = 0; // where the stack starts along the axis, from the near face
       const over = k * mt - dims[ax];
-      if (over > 1e-6 && others) {
+      if (Math.abs(over) > 1e-6 && others) {
         const lo = [0, 0, 0], hi = [bw, bd, bh];
         const beyond = (a, b) => { const l = [...lo], h = [...hi]; l[ax] = a; h[ax] = b; return [l, h]; };
         const around = others();
         const clear = (region) => !around.some((o) => boxesMeet(region, o));
-        if (clear(beyond(dims[ax], dims[ax] + over))) shift = 0;
-        else if (clear(beyond(-over, 0))) shift = -over;
-        else if (over > STACK_TOL) warn(`${title}: ${c.name} is ${(k * mt).toFixed(1)} mm thick in ${k} layers of ${mat.name}, ${over.toFixed(1)} mm more than its ${dims[ax].toFixed(1)} mm space — the parts either side of it sit that much further apart.`);
+        // free on both sides: keep the face that is on the outside of the
+        // piece fixed (both, so half each way, when the block is centred in it)
+        const outward = () => {
+          const pc = others.piece;
+          if (!pc) return 0;
+          const dl = -pc[0][ax], dr = pc[1][ax] - dims[ax];
+          return Math.abs(dl - dr) < 0.01 ? -over / 2 : dl < dr ? 0 : -over;
+        };
+        if (over > 0) {
+          const farClear = clear(beyond(dims[ax], dims[ax] + over)), nearClear = clear(beyond(-over, 0));
+          if (farClear && nearClear) shift = outward();
+          else if (farClear) shift = 0;
+          else if (nearClear) shift = -over;
+          else if (over > STACK_TOL) warn(`${title}: ${c.name} is ${(k * mt).toFixed(1)} mm thick in ${k} layers of ${mat.name}, ${over.toFixed(1)} mm more than its ${dims[ax].toFixed(1)} mm space, so it runs into the parts beside it by that much — make its space a whole number of layers or use another board.`);
+        } else {
+          // thinner than its space: the stack sits against whatever is
+          // beside it (an arm against the seat, on either side of a chair),
+          // so the gap is left on the open side where nothing shows it
+          const EPS = 0.01;
+          const nearBusy = !clear(beyond(-EPS, 0)), farBusy = !clear(beyond(dims[ax], dims[ax] + EPS));
+          if (farBusy && !nearBusy) shift = -over;
+          else if (farBusy && nearBusy) shift = -over / 2; // between two parts: the gap shared, not all on one side
+          else if (!nearBusy) shift = outward();
+        }
       }
       if (Math.abs(k * mt - dims[ax]) > 0.5 * mt + 1e-6) warn(`${title}: ${c.name} is ${(k * mt).toFixed(1)} mm thick in ${k} layers of ${mat.name}, not ${dims[ax].toFixed(1)} mm.`);
       const lost = FACE_NAMES.filter((f) => f !== nearFace && f !== farFace && ((holes[f] || []).length || (scores[f] || []).length));
@@ -825,7 +975,9 @@ export function compileKit(kit) {
         const sc = [...(i === 0 ? scores[nearFace] || [] : []), ...(i === k - 1 ? scores[farFace] || [] : [])];
         const pid = addPart(group, `${c.name} layer ${i + 1}`, mat, polys, sc);
         parts.at(-1).build = { unit: `${group.title}/${c.name}`, role: 'layer' }; // T4: one block, glued up in a stack
-        add3d(2, polys, plane, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid });
+        // a stack's layers face the near side across x and y, the far (top) side across z
+        const [front, back] = ax === 2 ? [i === k - 1 ? scores[farFace] : null, i === 0 ? scores[nearFace] : null] : [i === 0 ? scores[nearFace] : null, i === k - 1 ? scores[farFace] : null];
+        add3d(2, polys, plane, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid, scores: front, backScores: back });
         ids.push(pid);
       }
       group.steps.push(`${c.name}: glue layers ${fmtIds(ids)} into a stack, edges flush, and press it flat under a book while it sets.`);
@@ -838,7 +990,7 @@ export function compileKit(kit) {
       checkFingers(res.minFinger, mat, title);
       const ids = res.panels.map((pn) => {
         const pid = addPart(group, `${c.name} ${pn.face}`, mat, [pn.outline, ...pn.holes], pn.scores);
-        add3d(2, [pn.outline, ...pn.holes], faceFrame(pn.face, bw, bd, bh), xf, mat.color, { cull: closed, thickness: mt, material: mat.id, part: pid });
+        add3d(2, [pn.outline, ...pn.holes], faceFrame(pn.face, bw, bd, bh), xf, mat.color, { cull: closed, thickness: mt, material: mat.id, part: pid, scores: pn.scores });
         return pid;
       });
       const shelfIds = res.shelves.map((sp, k) => {
@@ -860,15 +1012,40 @@ export function compileKit(kit) {
     for (const f of c.faces) {
       const [a, b] = f === 'bottom' || f === 'top' ? [bw, bd] : f === 'front' || f === 'back' ? [bw, bh] : [bd, bh];
       const k = net.pieces.findIndex((pc) => pc.faces.includes(f));
-      add3d(2, [rectPoly(0, 0, a, b), ...((c.holes || {})[f] || [])], faceFrame(f, bw, bd, bh), xf, mat.color, { cull: c.faces.length === 6, thickness: mt, material: mat.id, part: ids[k >= 0 ? k : 0] });
+      add3d(2, [rectPoly(0, 0, a, b), ...((c.holes || {})[f] || [])], faceFrame(f, bw, bd, bh), xf, mat.color, { cull: c.faces.length === 6, thickness: mt, material: mat.id, part: ids[k >= 0 ? k : 0], scores: (c.scores || {})[f] });
     }
     const shelfIds = (c.shelves || []).map((z, k) => {
-      const sw = bw - 2 * mt, sd = bd - (c.faces.includes('back') ? mt : 0);
+      const y0 = c.faces.includes('front') ? mt : 0;
+      const sw = bw - 2 * mt, sd = bd - y0 - (c.faces.includes('back') ? mt : 0);
       const pc = tabbedRect(sw, sd, [false, true, c.faces.includes('back'), true], Math.min(tabWidth, z - mt));
-      return addPart(group, `${c.name} shelf ${k + 1}`, mat, pc.polys, pc.scores);
+      const pid = addPart(group, `${c.name} shelf ${k + 1}`, mat, pc.polys, pc.scores);
+      // drawn as the flat shelf between the sides (its tabs fold down out of sight)
+      add3d(2, [rectPoly(0, 0, sw, sd)], { o: [mt, y0, z + mt], U: [1, 0, 0], V: [0, 1, 0], n: [0, 0, 1] }, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid });
+      return pid;
     });
     group.steps.push(`${c.name}: crease every score line on ${fmtIds(ids)} (a ruler and bone folder help), fold it up and glue the tabs on the inside.`);
     if (shelfIds.length) group.steps.push(`Fold the tabs of shelves ${fmtIds(shelfIds)} down and glue them inside at even heights.`);
+  }
+
+  // card shades round their bulbs: cut from the trim card (any card if the trim is board)
+  if (shadeJob) {
+    currentItem = null; // not part of any piece
+    const trim = mats.get(room.trimMaterial);
+    const sm = trim?.kind === 'card' ? trim : kit.materials.find((m) => m.kind === 'card');
+    if (!sm) warn('Light shades are folded from card, and this kit has no card material — add one in Materials to cut them.', 'warn');
+    const ids = [];
+    for (const sh of sm ? shadeJob.shades : []) {
+      const net = shadeNet(sh.kind, { holeD: lighting.holeDiameter, tabWidth });
+      const name = `${sh.led.label} ${sh.kind === 'ceiling' ? 'ceiling shade' : sh.kind === 'wall' ? 'wall shade' : 'lampshade'}`;
+      const pid = addPart(shadeJob.group, name, sm, net[0].polys, net[0].scores);
+      ids.push(pid);
+      const { faces, xf } = shadeFaces(sh.kind, { at: sh.at, n: sh.n, floorZ: sh.floorZ, holeD: lighting.holeDiameter });
+      for (const f of faces) {
+        add3d(2, f.polys, f.plane, xf, sm.color, { thickness: sm.thickness, material: sm.id, part: pid });
+        Object.assign(faces3d.at(-1), { lit: sh.hex, led: sh.led.src }); // the card glows with its light at night, and a click on it picks the light
+      }
+    }
+    if (ids.length) shadeJob.group.steps.push(`Once each LED is in, glue its folded shade (${fmtIds(ids)}) over it: a wall or ceiling shade's flat side over the LED hole, the bulb poking through the hole in it; a lampshade standing round its bulb. Thin or pale card glows best.`);
   }
 
   // ------------------------------------------------------------- materials
@@ -910,7 +1087,7 @@ export function compileKit(kit) {
       w = narrowestStrip(part.polys);
       STRIP_CACHE.set(shape, w);
     }
-    if (w < min - 1e-6) {
+    if (w < min - STRIP_TOL) {
       const cutter = machine.family === 'laser' ? 'laser' : TOOL_NAMES[m.tool] || 'cutter';
       warn(`${part.group}: ${part.name} (#${part.id}) has a ${w.toFixed(1)} mm strip of ${m.name}, narrower than the ${min} mm the ${cutter} cuts cleanly — make it bigger or cut it from another material.`);
     }
@@ -926,6 +1103,16 @@ export function compileKit(kit) {
       warn(`Part #${p.id} (${p.group} – ${p.name}, ${p.w.toFixed(0)}×${p.h.toFixed(0)} mm) is larger than a ${sw}×${sh} mm ${m.name} sheet. Shrink the design or use a bigger sheet/mat.`, 'error');
     }
     packed.sheets.forEach((sheet, i) => sheets.push({ ...sheet, material: m, index: i + 1, count: packed.sheets.length }));
+  }
+
+  // a raised light in a lamp piece's shade lights that shade: the item faces
+  // close round the bulb glow with it at night (not the stem or the base)
+  for (const r of raisedLeds) {
+    if (r.own) continue;
+    for (const f of faces3d) {
+      if (f.item == null || f.glow || f.lit) continue;
+      if (f.polys[0].every((q) => Math.abs(q[0] - r.bulb[0]) <= 10 && Math.abs(q[1] - r.bulb[1]) <= 10 && Math.abs(q[2] - r.bulb[2]) <= 8)) f.lit = r.hex;
+    }
   }
 
   return {

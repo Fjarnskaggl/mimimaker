@@ -284,7 +284,7 @@
       {
         "type": "cafetable",
         "material": "bass16",
-        "x": 200,
+        "x": 185,
         "y": 150,
         "rot": 0,
         "params": {
@@ -296,7 +296,7 @@
       {
         "type": "chair",
         "material": "bass16",
-        "x": 262,
+        "x": 247,
         "y": 157,
         "rot": 270,
         "params": {
@@ -314,8 +314,8 @@
           "leaf": 80
         },
         "material": "card65",
-        "x": 300,
-        "y": 205,
+        "x": 284,
+        "y": 95,
         "rot": 0
       }
     ],

@@ -261,7 +261,7 @@
       {
         "type": "plant",
         "material": "card65",
-        "x": 10,
+        "x": 4,
         "y": 0,
         "rot": 0,
         "params": {
@@ -311,7 +311,8 @@
           "wall": "back",
           "pos": 195,
           "elev": 110,
-          "color": "warm"
+          "color": "warm",
+          "shade": true
         },
         {
           "name": "Fairy lights",

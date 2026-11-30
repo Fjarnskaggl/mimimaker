@@ -8,7 +8,7 @@
 import { compileKit, kitFull } from './kit.js';
 import { CATALOG, defaultKit, defaultMaterialFor } from './catalog.js';
 import { applyRoomType } from './templates.js';
-import { rotateItem, snap, findFreeSpot } from './plan.js';
+import { rotateItem, snap, findFreeSpot, spaceWindows } from './plan.js';
 import { estimateCutMinutes, formatMinutes } from './make.js';
 import { unwrapKitFile } from './share.js';
 import { renderScene } from './preview3d.js';
@@ -23,7 +23,7 @@ import { pieceLibrary } from './ui/t1.js';
 // T3 wiring: per-machine cut files
 import { nestInBackground } from './ui/t3.js';
 // T2 shells
-import { syncShellRoom, shellWiresLights } from './ui/t2.js';
+import { syncShellRoom, shellWiresLights, takeShellRefit } from './ui/t2.js';
 import { openSubmitDialog, openBundleDialog } from './ui/t7.js';
 import { creatorBundle } from './share/bundle.js';
 import { h } from './ui/dom.js';
@@ -80,6 +80,9 @@ function update({ sidebar = false } = {}) {
   else renderView();
   nestInBackground(compiled, (c) => { if (c !== compiled) return; renderSummary(); if (view.tab === 'sheets' || view.tab === 'guide') renderView(); }); // T3
   if (!hist.restoring) (sidebar ? hist.commitNow() : hist.scheduleCommit());
+  // T2 shells: pieces a shell had no room for were taken out; say which, with an Undo
+  const refit = takeShellRefit();
+  if (refit.message && !hist.restoring) hist.undoToast(refit.message);
 }
 
 // ---------------------------------------------------------------- history
@@ -206,9 +209,11 @@ function addOpening(kind) {
     ? { wall: 'right', kind: 'door', pos: Math.round(kit.room.depth / 2), sill: 0, width: 80, height: 200, trim: true }
     : { wall: 'back', kind: 'window', pos: Math.round(kit.room.width / 2), sill: 90, width: 60, height: 90, trim: true };
   kit.openings.push(o);
+  const spread = kind !== 'door' && kit.openings.filter((x) => x.wall === o.wall && x.kind !== 'door' && x.kind !== 'archdoor').length > 1;
+  if (spread) spaceWindows(kit, o.wall); // windows share the wall evenly, not stacked in the middle
   view.sel = { kind: 'opening', index: kit.openings.length - 1 };
   restructured();
-  toast(`Added a ${kind} to the ${o.wall} wall.`);
+  toast(spread ? `Added a window and spaced the ${o.wall} wall's windows evenly.` : `Added a ${kind} to the ${o.wall} wall.`);
 }
 
 function openDrawer() {
