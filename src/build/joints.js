@@ -157,7 +157,7 @@ export function jointGraph(kit, compiled) {
     const info = items.get(g);
     const boxes = new Map(); // box name -> { faces, shelves, net }
     const box = (name) => {
-      if (!boxes.has(name)) boxes.set(name, { faces: {}, shelves: [], net: null, layers: [], partsByFace: {} });
+      if (!boxes.has(name)) boxes.set(name, { faces: {}, shelves: [], net: null, layers: [], strips: [], caps: [], partsByFace: {} });
       return boxes.get(name);
     };
     // first pass: candidate box faces (a face name alone isn't enough — a box
@@ -183,6 +183,8 @@ export function jointGraph(kit, compiled) {
       const unit = `${g.title}/${c.box}`;
       if (c.role === 'shelf') b.shelves.push(node(c.p, { unit, role: 'shelf' }));
       else if (c.role === 'layer') b.layers.push(node(c.p, { unit, role: 'layer' }));
+      else if (c.role === 'strip') b.strips.push(node(c.p, { unit, role: 'strip' }));
+      else if (c.role === 'cap') b.caps.push(node(c.p, { unit, role: 'cap' }));
       else if (c.role === 'net') b.net = node(c.p, { unit, role: 'net' });
       else {
         const n = node(c.p, { unit, role: null, face: c.face });
@@ -193,6 +195,9 @@ export function jointGraph(kit, compiled) {
     for (const b of boxes.values()) {
       // a laminated block: each layer glued flat onto the one before
       for (let k = 1; k < b.layers.length; k++) join(b.layers[k].id, b.layers[k - 1].id, 'flat');
+      // a curled prism: its lengths tab onto each other, its caps onto the strip's edge tabs
+      for (let k = 1; k < b.strips.length; k++) join(b.strips[k].id, b.strips[k - 1].id, 'glue-tab');
+      for (const cap of b.caps) if (b.strips[0]) join(cap.id, b.strips[0].id, 'glue-tab');
       const panels = Object.values(b.faces);
       const board = panels.some((n) => n.role === 'panel');
       joinFaces(b.faces, board ? 'finger' : 'glue-tab');
@@ -204,7 +209,7 @@ export function jointGraph(kit, compiled) {
     }
     // boxes of one item glue to each other (seat ↔ arms), flats onto the first box
     // a jointed box anchors the piece before a laminated block (the seat, not an arm)
-    const anchors = [...boxes.values()].sort((x, y) => (x.layers.length > 0) - (y.layers.length > 0)).map((b) => b.net || b.faces.back || b.faces.bottom || Object.values(b.faces)[0] || b.shelves[0] || b.layers[0]).filter(Boolean);
+    const anchors = [...boxes.values()].sort((x, y) => (x.layers.length > 0) - (y.layers.length > 0)).map((b) => b.net || b.faces.back || b.faces.bottom || Object.values(b.faces)[0] || b.shelves[0] || b.layers[0] || b.strips[0]).filter(Boolean);
     for (let k = 1; k < anchors.length; k++) join(anchors[k].id, anchors[0].id, 'flat', 'boxes of one piece');
     const firstUnit = anchors[0]?.unit;
     for (const p of flats) {
