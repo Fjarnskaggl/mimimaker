@@ -23,11 +23,11 @@ export const PRINT_BLEED = 1;
 const PART_GAP = 2; // between neighbouring bleeds
 /**
  * The most print-area panels one part is cut into. A real wall or floor
- * needs a handful; a part this big (100 sheets, over 4 m²) was stretched by a
- * far-off opening, so it isn't printed (the README says to cut it plain)
- * rather than tiled for minutes or forever.
+ * needs a handful, a 2 m book-nook wall about 120; a part bigger than that
+ * (over 7 m²) was stretched by a far-off opening, so it isn't printed (the
+ * README says to cut it plain) rather than tiled for minutes or forever.
  */
-export const MAX_PRINT_PANELS = 100;
+export const MAX_PRINT_PANELS = 250;
 
 const f = (v) => {
   const r = Math.round(v * 1000) / 1000;
