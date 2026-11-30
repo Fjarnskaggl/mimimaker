@@ -110,3 +110,32 @@ test('the round pieces build: every part held, nothing through anything, no thin
     }
   }
 });
+
+test('the build guide curls a card prism up from its strip and caps, in one step', async () => {
+  const { buildSteps } = await import('../src/build/steps.js');
+  const { kit, c } = compileSolo('bakery', { kind: 'cake' }, 'card110');
+  const steps = buildSteps(kit, c);
+  const parts = mine(c);
+  const strip = parts.find((p) => /^Cake side/.test(p.name)), caps = parts.filter((p) => /^Cake (top|bottom)$/.test(p.name));
+  const step = steps.find((s) => s.parts.includes(strip.id));
+  assert.ok(step, 'a step for the strip');
+  for (const cap of caps) assert.ok(step.parts.includes(cap.id), `cap #${cap.id} in the same step`);
+  assert.match(step.text.join(' '), /curl/i);
+  assert.ok(!steps.some((s) => /Glue the cake side/i.test(s.text.join(' '))), 'not a loose flat');
+});
+
+test('a one-layer stack is not called a stack', async () => {
+  const { buildSteps } = await import('../src/build/steps.js');
+  const { kit, c } = compileSolo('stool', {}, 'bass16');
+  const base = mine(c).filter((p) => /^Base layer/.test(p.name));
+  if (base.length === 1) {
+    const text = buildSteps(kit, c).filter((s) => s.parts.includes(base[0].id)).map((s) => s.text.join(' ')).join(' ');
+    assert.doesNotMatch(text, /into a stack/);
+  }
+});
+
+test('a prism outline cannot be switched off with when', () => {
+  const bad = structuredClone(DRUM);
+  bad.components[0].outline = { when: 'w > 100', circle: ['w / 2', 'w / 2', 'w / 2'] };
+  assert.match(validatePiece(bad).join('\n'), /outline/);
+});
