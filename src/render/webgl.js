@@ -255,7 +255,7 @@ export function createViewer(THREE) {
       spot.shadow.mapSize.set(1024, 1024);
       spot.shadow.bias = -0.0005;
       Object.assign(spot.shadow.camera, { near: size * 0.5, far: size * 14 });
-      const glow = new THREE.Mesh(new THREE.PlaneGeometry(W.width * 1.3, W.height * 1.3), new THREE.MeshBasicMaterial({ color: MOON.glow }));
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(W.width * 1.3, W.height * 1.3), new THREE.MeshBasicMaterial({ color: MOON.glow, side: THREE.DoubleSide })); // double-sided like the lights' glows: one shared program, so night needs no new one
       glow.position.set(...W.center.map((c, i) => c - n[i] * 4)); // just behind the board
       glow.up.set(0, 0, 1);
       glow.lookAt(...W.center);
