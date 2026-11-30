@@ -106,4 +106,30 @@ test('a piece may only name paints that exist', () => {
   assert.deepEqual(validatePiece(piece), []);
   piece.components[0].paint = "w > 3 ? 'leaf' : 'black'";
   assert.deepEqual(validatePiece(piece), []);
+  // a select option may be compared, but never given as the paint itself
+  piece.params.push({ key: 'kind', label: 'Kind', type: 'select', options: ['fern', 'moss'] });
+  piece.defaults.kind = 'fern';
+  piece.components[0].paint = "kind == 'moss' ? 'fern' : 'leaf'";
+  assert.deepEqual(validatePiece(piece), []);
+  piece.components[0].paint = "kind == 'fern' ? 'moss' : 'leaf'";
+  assert.match(validatePiece(piece).join('\n'), /unknown paint "moss"/);
+  // an expression that names no paint at all can't give one
+  piece.components[0].paint = 'kind';
+  assert.match(validatePiece(piece).join('\n'), /paint/);
+});
+
+test('the colour step fits the part: outer layers of a laminated book, paint for board', () => {
+  const { c } = compileSolo('bookrow', {}, 'bass16');
+  const step = c.groups.at(-1).steps.find((s) => /^Before gluing, colour/.test(s));
+  assert.ok(step, 'a colour step');
+  assert.doesNotMatch(step, /use card/, 'board is painted, not swapped for card');
+  const book1 = c.parts.filter((p) => /^Book 1 layer/.test(p.name)).map((p) => p.id);
+  assert.ok(book1.length > 2, 'book 1 is several layers');
+  for (const id of book1.slice(1, -1)) assert.doesNotMatch(step, new RegExp(`#${id}\\b`), `inner layer #${id} isn't coloured`);
+});
+
+test('notes no longer repeat the colour the step already gives', () => {
+  for (const type of ['plant', 'littleplant', 'planter', 'chalkboard', 'tv']) {
+    assert.doesNotMatch(CATALOG[type].note, /green card|black card|Paint the greenery/i, type);
+  }
 });
