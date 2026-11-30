@@ -1,4 +1,5 @@
 import { num } from './params.js';
+import { handleParts } from './fronts.js';
 
 export const BATHROOM = [
   {
@@ -22,11 +23,21 @@ export const BATHROOM = [
     tags: ['water', 'storage'], difficulty: 2,
     params: [num('w', 'Width', 40, 160), num('d', 'Depth', 30, 60), num('h', 'Height', 60, 100)],
     defaults: { w: 80, d: 45, h: 85 },
+    // the basin fits inside the oval hole and hangs from an oval rim on top
+    let: { rx: 'min(w * 0.25, w / 2 - t - mf)', ry: 'min(d * 0.22, d / 2 - t - mf)', ba: 'rx - 0.3', bb: 'ry - 0.3', bdp: 'board ? max(1, round(h * 0.15 / t)) * t : h * 0.15', rm: 'max(mf, t)', ri: 'mf / 2' },
     components: [{
       kind: 'box', name: 'Vanity', size: ['w', 'd', 'h'], faces: 'all', at: [0, 0, 0],
       scores: { front: [{ fronts: { style: "'doors'", count: 2, w: 'w', h: 'h' } }] },
-      holes: { top: [{ ellipse: ['w / 2', 'd * 0.5', 'min(w * 0.25, w / 2 - t - mf)', 'min(d * 0.22, d / 2 - t - mf)', 32] }] },
-    }],
+      holes: { top: [{ ellipse: ['w / 2', 'd * 0.5', 'rx', 'ry', 32] }] },
+    },
+    // an oval basin block (a strip and caps in card, a stack in board) dropped into the hole
+    { kind: 'prism', name: 'Basin', paint: "'white'", outline: { ellipse: ['w / 2', 'd / 2', 'ba', 'bb', 40] }, h: 'bdp', at: [0, 0, 'h - bdp'] },
+    {
+      kind: 'flat', name: 'Basin rim', paint: "'white'", plane: { floor: { z: 'h + t' } },
+      polys: [{ ellipse: ['w / 2', 'd / 2', 'rx + rm', 'ry + rm', 48] }, { ellipse: ['w / 2', 'd / 2', 'ba - ri', 'bb - ri', 48] }],
+    },
+    ...handleParts({ style: "'doors'", count: 2 })],
+    note: 'Drop the basin box in through the oval hole and glue the rim on the top round it.',
   },
   {
     id: 'toilet', label: 'Toilet', theme: 'Bathroom', placement: 'floor', mat: 'card',

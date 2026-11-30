@@ -1,5 +1,6 @@
 import { num, cnt, sel } from './params.js';
 import { legLets, legParts, apronParts } from './legs.js';
+import { handleParts } from './fronts.js';
 
 // a top on four legs with aprons between them, the top a whole number of layers
 const tableLets = { tt: 'max(1, round(max(mf * 0.5, h * 0.04) / t)) * t', ah: 'max(mf, h * 0.08)', ...legLets('w', 'd', 0.02, 'h - tt') };
@@ -31,8 +32,8 @@ export const BASICS = [
     components: [{
       kind: 'box', name: 'Cabinet', size: ['w', 'd', 'h'], faces: 'all', at: [0, 0, 0],
       scores: { front: [{ fronts: { style: 'style', count: 'round(count)', w: 'w', h: 'h' } }] },
-    }],
-    note: 'Score lines on the front mark drawer or door gaps; glue on tiny bead handles if you like.',
+    }, ...handleParts({ style: 'style', count: 'round(count)' })],
+    note: 'Score lines on the front mark drawer or door gaps; glue the paper handles on centred on each drawer, or beside the edge where two doors meet.',
   },
   {
     id: 'table', label: 'Table', theme: 'Basics', placement: 'floor', mat: 'board',

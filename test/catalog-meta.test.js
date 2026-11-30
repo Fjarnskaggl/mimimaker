@@ -26,7 +26,7 @@ test('tags are lower-case words without repeats', () => {
 
 test('part counts come from the real compiler, per material kind', () => {
   assert.deepEqual(partCount('bookshelf'), { board: 8, card: 4, fabric: 0 });
-  assert.deepEqual(partCount('cabinet'), { board: 6, card: 1, fabric: 0 });
+  assert.deepEqual(partCount('cabinet'), { board: 9, card: 4, fabric: 3 }); // + three paper handles
   assert.deepEqual(partCount('sofa'), { board: 19, card: 4, fabric: 1 });
   assert.deepEqual(partCount('rug'), { board: 1, card: 1, fabric: 1 });
   // parameters change the count: more shelves, more parts
@@ -47,7 +47,7 @@ test('pieceInfo summarises a piece for the library card', () => {
     difficultyLabel: DIFFICULTY[CATALOG.bookshelf.difficulty],
     parts: 8,
   });
-  assert.equal(pieceInfo('frame').parts, 1, 'parts counted in the piece\'s preferred material');
+  assert.equal(pieceInfo('frame').parts, 2, 'parts counted in the piece\'s preferred material: frame and picture');
   assert.equal(pieceInfo('books').parts, 3);
 });
 

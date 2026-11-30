@@ -37,8 +37,11 @@ export const DECOR = [
     defaults: { w: 40, h: 50, border: 5 },
     size: ['w', 0, 'h'],
     let: { W: 'max(w, mf)', H: 'max(h, mf)', b: 'max(mf, min(border, W / 2 - 0.5, H / 2 - 0.5))' },
-    components: [{ kind: 'flat', name: 'Frame', polys: [{ rect: [0, 0, 'W', 'H'] }, { when: 'W - 2 * b >= mf && H - 2 * b >= mf', rect: ['b', 'b', 'W - 2 * b', 'H - 2 * b'] }], wall: true, surface: true }],
-    note: 'Glue a printed picture behind the frame, then glue it to the wall.',
+    components: [
+      { kind: 'flat', name: 'Picture', paint: "'print'", when: 'W - 2 * b >= mf && H - 2 * b >= mf', polys: [{ rect: ['b', 'b', 'W - 2 * b', 'H - 2 * b'] }], wall: true, surface: true },
+      { kind: 'flat', name: 'Frame', polys: [{ rect: [0, 0, 'W', 'H'] }, { when: 'W - 2 * b >= mf && H - 2 * b >= mf', rect: ['b', 'b', 'W - 2 * b', 'H - 2 * b'] }], wall: true, surface: true },
+    ],
+    note: 'Glue the picture (a print cut to the opening) on the wall and the frame over it.',
   },
   {
     id: 'mirror', label: 'Round mirror / clock', theme: 'Decor', placement: 'wall', mat: 'card',
@@ -47,8 +50,11 @@ export const DECOR = [
     defaults: { w: 45, border: 4 },
     size: ['w', 0, 'w'],
     let: { r: 'max(w, mf) / 2', b: 'max(mf * 1.01, min(border, r - 0.5))' },
-    components: [{ kind: 'flat', name: 'Mirror rim', polys: [{ ellipse: ['r', 'r', 'r', 'r', 64] }, { when: 'r - b >= mf / 2', ellipse: ['r', 'r', 'r - b', 'r - b', 64] }], wall: true, surface: true }],
-    note: 'Back the rim with mirror card or a printed clock face.',
+    components: [
+      { kind: 'flat', name: 'Mirror', paint: "'mirror'", when: 'r - b >= mf / 2', polys: [{ ellipse: ['r', 'r', 'r - b', 'r - b', 64] }], wall: true, surface: true },
+      { kind: 'flat', name: 'Mirror rim', polys: [{ ellipse: ['r', 'r', 'r', 'r', 64] }, { when: 'r - b >= mf / 2', ellipse: ['r', 'r', 'r - b', 'r - b', 64] }], wall: true, surface: true },
+    ],
+    note: 'Cut the mirror from mirror card (or a printed clock face), glue it on the wall and the rim round it.',
   },
   {
     id: 'tv', label: 'Wall TV', theme: 'Decor', placement: 'wall', mat: 'card',

@@ -381,7 +381,7 @@ export function buildAlley({ W, D, H, t, fingerWidth, minFeature = MIN_FEATURE.k
     const wins = blocks.flatMap((bk) => bk.windows);
     const y0 = Di - cb - t;
     parts.push({
-      key: 'backdrop', name: 'Skyline backdrop', group: 'Backdrop', role: 'backdrop',
+      key: 'backdrop', name: 'Skyline backdrop', group: 'Backdrop', role: 'backdrop', paint: 'slate', // a dark silhouette against the pale sky
       polys: [cleanPolygon(outline), ...wins.filter((w) => w.lit).map((w) => windowPoly(w))],
       scores: wins.filter((w) => !w.lit).flatMap((w) => edgesOf(windowPoly(w))),
       plane: { o: [bx0, y0, t], U: [1, 0, 0], V: [0, 0, 1], n: [0, -1, 0] },

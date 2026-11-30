@@ -1,10 +1,11 @@
 import { num, cnt } from './params.js';
 import { legLets, legParts } from './legs.js';
+import { handleParts } from './fronts.js';
 
 const drawerBox = (name, style) => [{
   kind: 'box', name, size: ['w', 'd', 'h'], faces: 'all', at: [0, 0, 0],
   scores: { front: [{ fronts: { style: `'${style}'`, count: 'round(count)', w: 'w', h: 'h' } }] },
-}];
+}, ...handleParts({ style: `'${style}'`, count: 'round(count)' })];
 
 export const BEDROOM = [
   {
@@ -107,8 +108,9 @@ export const BEDROOM = [
         kind: 'flat', name: 'Mirror frame', plane: { upright: { y: 'd - t', z: 'h' } },
         polys: [{ arch: ['(w - mw) / 2', 0, 'mw', 'mh'] }, { arch: ['(w - mw) / 2 + b', 'b', 'mw - 2 * b', 'mh - 2 * b'] }],
       },
+      { kind: 'flat', name: 'Mirror', paint: "'mirror'", material: 'paper', when: 'mw - 2 * b >= mf && mh - 2 * b >= mf', plane: { upright: { y: 'd - t', z: 'h' } }, polys: [{ arch: ['(w - mw) / 2 + b', 'b', 'mw - 2 * b', 'mh - 2 * b'] }] },
     ],
-    note: 'Back the mirror frame with mirror card and glue it upright along the back edge of the top. A bead and a scrap of lace make a tiny jewellery box.',
+    note: 'Cut the mirror from mirror card to fit the frame’s opening, and glue the frame upright along the back edge of the top. A bead and a scrap of lace make a tiny jewellery box.',
   },
   {
     id: 'crib', label: 'Crib', theme: 'Bedroom', placement: 'floor', mat: 'board',

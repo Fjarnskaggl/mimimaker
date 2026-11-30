@@ -16,21 +16,24 @@
  },
  "cabinet": {
   "label": "Cabinet / dresser",
-  "meta": "3493ef562a4725f5",
+  "meta": "8c7e77247be5df60",
   "components": [
-   "box:Cabinet"
+   "box:Cabinet",
+   "flat:Handle 1",
+   "flat:Handle 2",
+   "flat:Handle 3"
   ],
   "cases": {
-   "defaults@board": "6daabb1a1f26dfd1",
-   "defaults@card": "e805f5054de596e3",
+   "defaults@board": "299822d741deace8",
+   "defaults@card": "39467b1b72ba415c",
    "min@board": "02c35f722e0b0a7f",
    "min@card": "02c35f722e0b0a7f",
    "max@board": "4b503561c8a03bcf",
    "max@card": "4b503561c8a03bcf",
-   "style=drawers@board": "6daabb1a1f26dfd1",
-   "style=drawers@card": "e805f5054de596e3",
-   "style=doors@board": "b79d4bd3ddf928f3",
-   "style=doors@card": "3f8362a9967d9609",
+   "style=drawers@board": "299822d741deace8",
+   "style=drawers@card": "39467b1b72ba415c",
+   "style=doors@board": "face87124292e22e",
+   "style=doors@card": "97fe2c2d7e779f01",
    "style=plain@board": "eee378c4dcb77ac0",
    "style=plain@card": "eee378c4dcb77ac0"
   }
@@ -202,12 +205,12 @@
    "flat:Shade spider"
   ],
   "cases": {
-   "defaults@board": "e2167235d683d439",
-   "defaults@card": "9a98896476f22e2f",
-   "min@board": "4d841eb17eea2ba0",
-   "min@card": "ad026b1f475f7df5",
-   "max@board": "08454dacb5fb37cc",
-   "max@card": "305dff5b1aa0f0fe"
+   "defaults@board": "f64d8ae6e8c64cf8",
+   "defaults@card": "146882eff0564dd5",
+   "min@board": "f094db374d2f9fa0",
+   "min@card": "3c7770e439d0c477",
+   "max@board": "44f15228c909d21c",
+   "max@card": "f5c91615bd7b1668"
   }
  },
  "sideboard": {
@@ -215,15 +218,18 @@
   "meta": "0b0a1128f0cca193",
   "components": [
    "box:Sideboard",
-   "box:Top"
+   "box:Top",
+   "flat:Handle 1",
+   "flat:Handle 2",
+   "flat:Handle 3"
   ],
   "cases": {
-   "defaults@board": "f1065d7f987b6216",
-   "defaults@card": "2ac15f62241453e1",
-   "min@board": "7921c13300892875",
-   "min@card": "ce5ecd6a77f80b14",
-   "max@board": "85a5117fd6caf04d",
-   "max@card": "42a43eb2bdb4f876"
+   "defaults@board": "acfe74f587046793",
+   "defaults@card": "d889f9e4a048e4ee",
+   "min@board": "f465ac0c505e9561",
+   "min@card": "8b34a8198872f5e0",
+   "max@board": "efda33daae3e21e1",
+   "max@card": "513e79f605b1edb7"
   }
  },
  "piano": {
@@ -236,12 +242,12 @@
    "box:Leg 2"
   ],
   "cases": {
-   "defaults@board": "c19d5a81c30df9c0",
-   "defaults@card": "c19d5a81c30df9c0",
-   "min@board": "563e01d1ba21373f",
-   "min@card": "563e01d1ba21373f",
-   "max@board": "58db326c03b30d13",
-   "max@card": "58db326c03b30d13"
+   "defaults@board": "2e368e799917cd5a",
+   "defaults@card": "2e368e799917cd5a",
+   "min@board": "23a114c1650db878",
+   "min@card": "23a114c1650db878",
+   "max@board": "87ab570ba40d2de0",
+   "max@card": "87ab570ba40d2de0"
   }
  },
  "firescreen": {
@@ -342,45 +348,53 @@
   "label": "Nightstand",
   "meta": "6c0deb7a2541bf84",
   "components": [
-   "box:Nightstand"
+   "box:Nightstand",
+   "flat:Handle 1",
+   "flat:Handle 2"
   ],
   "cases": {
-   "defaults@board": "05ccc7f3d56e5f64",
-   "defaults@card": "0fb75d36c9862a66",
+   "defaults@board": "2df7e17b5c767577",
+   "defaults@card": "843d05ba593418e2",
    "min@board": "21a5af19744d7f82",
    "min@card": "21a5af19744d7f82",
-   "max@board": "0742ef832228dfaf",
-   "max@card": "b7b9d68cf1a44002"
+   "max@board": "f71aed5c0e2c436d",
+   "max@card": "fe8748318009c47c"
   }
  },
  "dresser": {
   "label": "Chest of drawers",
   "meta": "a8b6be3007e6da0d",
   "components": [
-   "box:Dresser"
+   "box:Dresser",
+   "flat:Handle 1",
+   "flat:Handle 2",
+   "flat:Handle 3",
+   "flat:Handle 4"
   ],
   "cases": {
-   "defaults@board": "f819111be00e0e66",
-   "defaults@card": "88bbb3cd42ef9be3",
-   "min@board": "af275e259d995350",
-   "min@card": "9e856c1972070b30",
-   "max@board": "f874b3cd46166311",
-   "max@card": "35d51effcd938f16"
+   "defaults@board": "a2afb68ab02c5d22",
+   "defaults@card": "a1ff2a2b991162bc",
+   "min@board": "b1760fae68bbd049",
+   "min@card": "231c52e445051edd",
+   "max@board": "9b241589520cbe1c",
+   "max@card": "9cf1860c8ce52261"
   }
  },
  "wardrobe": {
   "label": "Wardrobe",
   "meta": "0a4bc398f912934f",
   "components": [
-   "box:Wardrobe"
+   "box:Wardrobe",
+   "flat:Handle 1",
+   "flat:Handle 2"
   ],
   "cases": {
-   "defaults@board": "f7d83b50da70ab7f",
-   "defaults@card": "73791bdd36d40665",
-   "min@board": "f9b936827ad57585",
-   "min@card": "f9b936827ad57585",
-   "max@board": "799cad1e18b76a57",
-   "max@card": "29853b321e3c6435"
+   "defaults@board": "d6d1696966109217",
+   "defaults@card": "842965c1cc789529",
+   "min@board": "692f854a8145badc",
+   "min@card": "c11ea10436b53c75",
+   "max@board": "0d300c3efdb38eba",
+   "max@card": "989bd1e5b30979a4"
   }
  },
  "bunkbed": {
@@ -405,18 +419,19 @@
  },
  "dressingtable": {
   "label": "Dressing table",
-  "meta": "9115e6afdf06acac",
+  "meta": "636242028e0c4d77",
   "components": [
    "box:Dressing table",
-   "flat:Mirror frame"
+   "flat:Mirror frame",
+   "flat:Mirror"
   ],
   "cases": {
-   "defaults@board": "8e7c6b9681c5cd70",
-   "defaults@card": "6e5bba784a5063d9",
-   "min@board": "aebcfa676a51b89f",
-   "min@card": "31b9363bd3ce8702",
-   "max@board": "5f7abf616f19f0e4",
-   "max@card": "1e69455b803992e4"
+   "defaults@board": "a66d453c785748a6",
+   "defaults@card": "e11b686d483f564c",
+   "min@board": "150048eac1233839",
+   "min@card": "3a8b7d4df72c500a",
+   "max@board": "90385540de15cadd",
+   "max@card": "b52222078ac46de8"
   }
  },
  "crib": {
@@ -442,45 +457,55 @@
   "label": "Base cabinet",
   "meta": "c77cdba3024183a0",
   "components": [
-   "box:Base cabinet"
+   "box:Base cabinet",
+   "flat:Handle 1",
+   "flat:Handle 2"
   ],
   "cases": {
-   "defaults@board": "88f21544e4baa1bb",
-   "defaults@card": "19e5869d33dbb9e6",
-   "min@board": "482124e8b8a58c43",
-   "min@card": "482124e8b8a58c43",
-   "max@board": "a870a3ea9bd58748",
-   "max@card": "b47f47c242787a63"
+   "defaults@board": "ae0393aa06619187",
+   "defaults@card": "8d7995237aa03d95",
+   "min@board": "c5833036363e6c1b",
+   "min@card": "3c3cef8193ee0804",
+   "max@board": "62471d0534bfffae",
+   "max@card": "8f7178b7d63d2458"
   }
  },
  "sink": {
   "label": "Sink unit",
-  "meta": "edb355ce76f46acf",
+  "meta": "e63903dfaff6a863",
   "components": [
-   "box:Sink unit"
+   "box:Sink unit",
+   "box:Basin",
+   "flat:Basin rim",
+   "flat:Handle 1",
+   "flat:Handle 2"
   ],
   "cases": {
-   "defaults@board": "fe519cdb9d248f44",
-   "defaults@card": "7158723fa22d495c",
+   "defaults@board": "c62d0fa70ab6425e",
+   "defaults@card": "6786818557f6372e",
    "min@board": "d9becba8aba3f940",
-   "min@card": "4ec3c7a2eee79d2c",
-   "max@board": "11998c821fac5849",
-   "max@card": "53ebf91829fa8914"
+   "min@card": "378ec9b77d69113b",
+   "max@board": "aa903360c5c93a12",
+   "max@card": "7533caec24b18440"
   }
  },
  "stove": {
   "label": "Stove",
-  "meta": "808b6a3373cdcfda",
+  "meta": "b90943ea43223180",
   "components": [
+   "flat:Burner 1",
+   "flat:Burner 2",
+   "flat:Burner 3",
+   "flat:Burner 4",
    "box:Stove"
   ],
   "cases": {
-   "defaults@board": "e8e5cf73f79a2d92",
-   "defaults@card": "e2c86986bd2297ce",
-   "min@board": "ce945f51159e29a9",
-   "min@card": "44de16898937e6ac",
-   "max@board": "0fbc322d3e2d01cc",
-   "max@card": "2a22e5f6d682aa8f"
+   "defaults@board": "ca850c94f342b463",
+   "defaults@card": "223978e1fa054eb7",
+   "min@board": "dd441abdcf804623",
+   "min@card": "b38cca1f41257a3d",
+   "max@board": "861f94379b504172",
+   "max@card": "1c94c773659fc672"
   }
  },
  "fridge": {
@@ -533,15 +558,18 @@
   "meta": "2d6eca062cfe2f8f",
   "components": [
    "box:Island",
-   "box:Worktop"
+   "box:Worktop",
+   "flat:Handle 1",
+   "flat:Handle 2",
+   "flat:Handle 3"
   ],
   "cases": {
-   "defaults@board": "cfc1729915dde900",
-   "defaults@card": "9b188f0c08e7bb3d",
-   "min@board": "91427671e4074204",
-   "min@card": "91427671e4074204",
-   "max@board": "254aa2f1740f92a9",
-   "max@card": "0a67223e3710d254"
+   "defaults@board": "69385a336b17091f",
+   "defaults@card": "d180fa7f66fffa10",
+   "min@board": "5c1798ce118fbf04",
+   "min@card": "84c6227a11d22184",
+   "max@board": "8d331e070657449e",
+   "max@card": "457d6b1a95871fca"
   }
  },
  "bathtub": {
@@ -562,17 +590,21 @@
  },
  "vanity": {
   "label": "Vanity",
-  "meta": "0919913248655d70",
+  "meta": "e3afc8dd9662e06a",
   "components": [
-   "box:Vanity"
+   "box:Vanity",
+   "prism:Basin",
+   "flat:Basin rim",
+   "flat:Handle 1",
+   "flat:Handle 2"
   ],
   "cases": {
-   "defaults@board": "3f3b405ef092a0be",
-   "defaults@card": "40139c346e92816f",
-   "min@board": "e7160e9dcdb88428",
-   "min@card": "c2667376aeb0a8c1",
-   "max@board": "13aac694b024dede",
-   "max@card": "b4808ce9ee54d599"
+   "defaults@board": "f0ad5f7638b256c9",
+   "defaults@card": "76eb237da6ffe282",
+   "min@board": "161535523aeeaed6",
+   "min@card": "ef53c3ad5af0708f",
+   "max@board": "475670bb747b9f63",
+   "max@card": "54f3696bf4822710"
   }
  },
  "toilet": {
@@ -841,32 +873,34 @@
  },
  "frame": {
   "label": "Picture frame",
-  "meta": "b0cc9e8577babba0",
+  "meta": "0c4fcbc28e507c5d",
   "components": [
+   "flat:Picture",
    "flat:Frame"
   ],
   "cases": {
-   "defaults@board": "318180deb21ebd29",
-   "defaults@card": "1abff1401208f77c",
+   "defaults@board": "a0dc2b0a42d38dad",
+   "defaults@card": "379b8e14f39e93ca",
    "min@board": "88f871d280d7a8bf",
    "min@card": "7208b544cea2a0d6",
-   "max@board": "63f0d39b5bb92b37",
-   "max@card": "63f0d39b5bb92b37"
+   "max@board": "4b7e8c4cabca2252",
+   "max@card": "4b7e8c4cabca2252"
   }
  },
  "mirror": {
   "label": "Round mirror / clock",
-  "meta": "228dfbaa7b34eb56",
+  "meta": "d6b036fd6c0e9284",
   "components": [
+   "flat:Mirror",
    "flat:Mirror rim"
   ],
   "cases": {
-   "defaults@board": "c40019eb29675c18",
-   "defaults@card": "f719f10ccad20369",
+   "defaults@board": "baa7e59dbe9e93e3",
+   "defaults@card": "b3895d9abfb185a3",
    "min@board": "8ec1ed83bbd7eb5e",
    "min@card": "9966bd7aebc75d5e",
-   "max@board": "e77fc429865e8571",
-   "max@card": "e77fc429865e8571"
+   "max@board": "5a1329bda6f95558",
+   "max@card": "5a1329bda6f95558"
   }
  },
  "tv": {
