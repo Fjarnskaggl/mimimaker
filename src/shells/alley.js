@@ -22,7 +22,7 @@ import { MIN_FEATURE } from '../box.js';
 import { rectPoly, archPoly, ellipsePoly, cleanPolygon } from '../geometry.js';
 
 export const ALLEY_DEFAULTS = {
-  buildings: 3, layers: 2, cavity: 6, perspective: 0.6, horizon: 0.4,
+  buildings: 3, layers: 2, cavity: 7, perspective: 0.6, horizon: 0.4,
   windowW: 8, windowH: 12, litRatio: 0.5, seed: 1, backdrop: true, backCavity: 6,
   reliefMaterial: 'bass08',
 };
@@ -50,8 +50,12 @@ const FRAME = 1.2;
 const EDGE = 1.5, BRIDGE = 2;
 /** Smallest hole the Knife Blade cuts cleanly (mm). */
 const MIN_HOLE = 3;
-/** Wire notch at the foot of each cavity spacer (mm). */
-const NOTCH_W = 3, NOTCH_H = 6;
+/** Wire notch at the foot of each cavity spacer (mm): room round the 3 mm wire. */
+const NOTCH_W = 4, NOTCH_H = 7;
+/** The back wall above the skyline is painted as a pale sky; vellum behind a lit window glows warm. */
+export const SKY = '#c9dcef', VELLUM = '#ffe2a8';
+/** Vellum overlaps its window hole by this much (mm), and sits this far behind the board. */
+const VELLUM_LAP = 0.8, VELLUM_BACK = 0.3;
 /** Behind the front, a spacer is just a foot block and a head block (mm). */
 const FOOT_H = NOTCH_H + 8, HEAD_H = 12;
 
@@ -185,6 +189,7 @@ export function buildAlley({ W, D, H, t, fingerWidth, minFeature = MIN_FEATURE.k
   const lens = lengthsFor(nb);
 
   const parts = [], lights = [], steps = [], joints = [];
+  const decals = []; // painted and papered surfaces the 3D view shows; nothing to cut
   const glue = (a, b) => joints.push({ a, b, kind: 'flat' });
   const buildings = [];
   const groupOf = { left: 'Left facade', right: 'Right facade' };
@@ -255,6 +260,10 @@ export function buildAlley({ W, D, H, t, fingerWidth, minFeature = MIN_FEATURE.k
     }
     const wins = blds.flatMap((b) => b.windows);
     const baseHoles = wins.filter((w) => w.lit).map((w) => toPanel(windowPoly(w)));
+    // vellum glued behind each lit window, in the light cavity
+    const behind = facePlane(0);
+    behind.o = behind.o.map((v, i) => v - behind.n[i] * (t + VELLUM_BACK));
+    for (const w of wins.filter((q) => q.lit)) decals.push({ kind: 'diffuser', side, polys: [toPanel(windowPoly(w, VELLUM_LAP))], plane: behind, color: VELLUM });
     // unlit windows are drawn (pen) on the front-most layer, where they're seen
     const drawn = (list) => list.filter((w) => !w.lit).flatMap((w) => edgesOf(toPanel(windowPoly(w))));
     const baseScores = layers === 1 ? drawn(wins) : [];
@@ -290,14 +299,16 @@ export function buildAlley({ W, D, H, t, fingerWidth, minFeature = MIN_FEATURE.k
     // the wire notch is open on the facade side, leaving one leg against the
     // wall: c − NOTCH_W wide (the cutter's minimum at the default cavity)
     // rather than two legs half that
-    const notch = c - NOTCH_W >= 2;
-    const a = c - NOTCH_W;
+    // (as wide as NOTCH_W where the cavity leaves the leg that much; a shallow cavity's notch is just the wire's width)
+    const nw = c - minFeature >= 2 * WIRE_R ? Math.min(NOTCH_W, c - minFeature) : 2 * WIRE_R;
+    const notch = c - nw >= 2;
+    const a = c - nw;
     const foot = (h) => (!notch ? rectPoly(0, 0, c, h)
       : side === 'left' // spacer u runs +x: the facade is at u = c on the left, u = 0 on the right
         ? [[0, 0], [a, 0], [a, NOTCH_H], [c, NOTCH_H], [c, h], [0, h]]
-        : [[0, NOTCH_H], [NOTCH_W, NOTCH_H], [NOTCH_W, 0], [c, 0], [c, h], [0, h]]);
+        : [[0, NOTCH_H], [nw, NOTCH_H], [nw, 0], [c, 0], [c, h], [0, h]]);
     // the wire runs along the floor in the notches, out of the back wall behind them
-    const wireOff = notch ? c - NOTCH_W / 2 : c / 2;
+    const wireOff = notch ? c - nw / 2 : c / 2;
     const x = side === 'left' ? t : W - t - c;
     const plane = (ys) => ({ o: [x, ys, t], U: [1, 0, 0], V: [0, 0, 1], n: [0, -1, 0] });
     spacerYs.forEach((ys, k) => {
@@ -340,11 +351,14 @@ export function buildAlley({ W, D, H, t, fingerWidth, minFeature = MIN_FEATURE.k
   // ------------------------------------------------------------- backdrop
   let back = null;
   if (backdrop) {
+    // the backdrop spans from base facade to base facade: the relief layers
+    // stop short of the back, so starting it at the street would leave a slit
+    const bx0 = t + c + t, span = W - 2 * bx0;
     const s = sAt(Di) * 0.8;
-    const k = street > 60 ? 3 : 2;
+    const k = span > 60 ? 3 : 2;
     const cuts = [0];
-    for (let i = 1; i < k; i++) cuts.push((street * (i + (rng() - 0.5) * 0.4)) / k);
-    cuts.push(street);
+    for (let i = 1; i < k; i++) cuts.push((span * (i + (rng() - 0.5) * 0.4)) / k);
+    cuts.push(span);
     const blocks = [];
     for (let i = 0; i < k; i++) {
       const R = Hi * (0.65 + 0.3 * rng());
@@ -362,7 +376,7 @@ export function buildAlley({ W, D, H, t, fingerWidth, minFeature = MIN_FEATURE.k
     for (let i = 0; i < k; i++) {
       blocks[i].windows = blocks[i].windows.filter((w) => w.u0 >= blocks[i].u0 + EDGE + 0.5 && w.u0 + w.w <= blocks[i].u1 - EDGE - 0.5);
     }
-    const outline = [[0, 0], [street, 0]];
+    const outline = [[0, 0], [span, 0]];
     for (let i = k - 1; i >= 0; i--) outline.push([blocks[i].u1, blocks[i].roof], [blocks[i].u0, blocks[i].roof]);
     const wins = blocks.flatMap((bk) => bk.windows);
     const y0 = Di - cb - t;
@@ -370,14 +384,19 @@ export function buildAlley({ W, D, H, t, fingerWidth, minFeature = MIN_FEATURE.k
       key: 'backdrop', name: 'Skyline backdrop', group: 'Backdrop', role: 'backdrop',
       polys: [cleanPolygon(outline), ...wins.filter((w) => w.lit).map((w) => windowPoly(w))],
       scores: wins.filter((w) => !w.lit).flatMap((w) => edgesOf(windowPoly(w))),
-      plane: { o: [sx0, y0, t], U: [1, 0, 0], V: [0, 0, 1], n: [0, -1, 0] },
+      plane: { o: [bx0, y0, t], U: [1, 0, 0], V: [0, 0, 1], n: [0, -1, 0] },
     });
+    // vellum behind its lit windows, and the back wall above it painted as sky
+    for (const w of wins.filter((q) => q.lit)) {
+      decals.push({ kind: 'diffuser', side: 'back', polys: [windowPoly(w, VELLUM_LAP)], plane: { o: [bx0, y0 + t + VELLUM_BACK, t], U: [1, 0, 0], V: [0, 0, 1], n: [0, -1, 0] }, color: VELLUM });
+    }
+    decals.push({ kind: 'sky', polys: [rectPoly(0, 0, span, Hi)], plane: { o: [bx0, Di - 0.1, t], U: [1, 0, 0], V: [0, 0, 1], n: [0, -1, 0] }, color: SKY });
     const hb = Math.min(blocks[0].roof, blocks[k - 1].roof) - 1;
     parts.push(
       { key: 'backdrop-spacer0', name: 'Backdrop spacer 1', group: 'Backdrop', role: 'spacer', side: 'back', polys: [rectPoly(0, 0, cb, hb)], scores: [],
-        plane: { o: [sx0 + t, Di - cb, t], U: [0, 1, 0], V: [0, 0, 1], n: [1, 0, 0] } },
+        plane: { o: [bx0 + t, Di - cb, t], U: [0, 1, 0], V: [0, 0, 1], n: [1, 0, 0] } },
       { key: 'backdrop-spacer1', name: 'Backdrop spacer 2', group: 'Backdrop', role: 'spacer', side: 'back', polys: [rectPoly(0, 0, cb, hb)], scores: [],
-        plane: { o: [sx1 - t, Di, t], U: [0, -1, 0], V: [0, 0, 1], n: [-1, 0, 0] } },
+        plane: { o: [W - bx0 - t, Di, t], U: [0, -1, 0], V: [0, 0, 1], n: [-1, 0, 0] } },
     );
     glue('backdrop', 'shell-bottom');
     for (const key of ['backdrop-spacer0', 'backdrop-spacer1']) {
@@ -389,10 +408,10 @@ export function buildAlley({ W, D, H, t, fingerWidth, minFeature = MIN_FEATURE.k
     const lit = wins.filter((w) => w.lit);
     if (lit.length) {
       const mean = (f) => lit.reduce((sum, w) => sum + f(w), 0) / lit.length;
-      const p = [sx0 + mean((w) => w.u0 + w.w / 2), Di - cb / 2, t + mean((w) => w.v0 + w.h / 2)];
+      const p = [bx0 + mean((w) => w.u0 + w.w / 2), Di - cb / 2, t + mean((w) => w.v0 + w.h / 2)];
       lights.push({ building: 'backdrop', side: 'back', p, color: 'warm', name: 'Backdrop', where: 'Backdrop cavity', wire: wire(p, W / 2) });
     }
-    back = { blocks, y: y0, cavity: cb };
+    back = { blocks, y: y0, cavity: cb, x0: bx0, x1: W - bx0 };
   }
 
   // ---------------------------------------------------------------- shell
@@ -425,7 +444,7 @@ export function buildAlley({ W, D, H, t, fingerWidth, minFeature = MIN_FEATURE.k
   steps.push({ group: 'Shell', text: 'Test the lights, then glue the roof on. Paint the back wall above the skyline as sky.' });
 
   return {
-    parts, joints, lights, steps, warnings, minFinger: shell.minFinger,
+    parts, joints, lights, steps, warnings, decals, minFinger: shell.minFinger,
     alley: { layers, cavity: c, horizon: Vz, street: { x0: sx0, x1: sx1 }, buildings, backdrop: back },
   };
 }

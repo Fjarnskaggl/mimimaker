@@ -116,7 +116,7 @@ export function shellLighting(prep, { t }) {
   if (!prep?.def.wiredLights || !prep.kit.lighting?.enabled) return none;
   let sh;
   try {
-    sh = buildShell(prep.spec, { t, materials: prep.kit.materials });
+    sh = buildShell(prep.spec, { t, materials: prep.kit.materials, scale: prep.kit.scale });
   } catch {
     return none; // compileShell reports the problem
   }
@@ -149,7 +149,7 @@ export function prepareShell(kit, warn) {
 export function compileShell(prep, { t, fingerWidth, minFeature, cutter, holes, getMat, newGroup, addPart, add3d, addRod, warn, xf }) {
   let sh;
   try {
-    sh = buildShell(prep.spec, { t, fingerWidth, minFeature, cutter, holes, materials: prep.kit.materials });
+    sh = buildShell(prep.spec, { t, fingerWidth, minFeature, cutter, holes, materials: prep.kit.materials, scale: prep.kit.scale });
   } catch (err) {
     warn(err.message, 'error');
     return { type: prep.spec.type, joints: [], lights: [] };
@@ -170,6 +170,9 @@ export function compileShell(prep, { t, fingerWidth, minFeature, cutter, holes, 
     if (g && addRod) addRod(r, groupMat.get(r.group), g, xf, r.group);
     else warn(`The ${r.name.toLowerCase()} (${r.d} mm ${r.stock}) couldn't be added to the ${r.group.toLowerCase()} — it's missing from the bill and the 3D view.`);
   }
+  // painted and papered surfaces (an alley's sky, vellum behind lit windows): shown, never cut
+  const paintOn = getMat(prep.spec.material, 'Shell');
+  for (const d of sh.decals || []) add3d(1.2, d.polys, d.plane, xf, d.color, { material: paintOn.id, paint: true });
   for (const s of sh.steps) groups.get(s.group)?.steps.push(s.text);
   // LED spots glow in the preview; wired ones are on the LED map too (#16)
   for (const l of sh.lights) {
@@ -199,15 +202,17 @@ export function compileRoof(room, { W, D, H, t, fingerWidth, rm, newGroup, addPa
     return null;
   }
   const pitch = Math.max(20, Math.min(60, Number(roof.pitch) || 40));
-  const res = buildGableRoof({ W, D, t, pitch, z0: H, fingerWidth });
+  // a room box stands free, so its slopes rest on the walls' outer corners and overhang them a little
+  const over = Math.max(4, 2.5 * t);
+  const res = buildGableRoof({ W, D, t, pitch, z0: H, fingerWidth, seat: 'outer', overhang: { eave: over, front: over } });
   const group = newGroup('Roof', rm);
   for (const p of res.parts) {
-    addPart(group, p.name, rm, p.polys, p.scores);
-    add3d(0, p.polys, p.plane, xf, rm.color, { thickness: t, material: rm.id });
+    const id = addPart(group, p.name, rm, p.polys, p.scores);
+    add3d(0, p.polys, p.plane, xf, rm.color, { thickness: t, material: rm.id, part: id });
   }
   group.steps.push(
     'Glue the gable upright on the back wall\'s top edge, flush with the back.',
     'Slide the left roof\'s tabs into the notches on the left of the gable, resting it on the left wall, then the right roof the same way — it tucks under the left one at the ridge. Glue along the walls, the gable and the ridge.',
   );
-  return { pitch, rise: res.rise, joints: res.joints };
+  return { pitch, rise: res.rise, joints: res.joints, under: res.under };
 }

@@ -18,10 +18,15 @@
 import { cleanPolygon, jointSegments, narrowestSegment, panelOutline, profilePlain } from '../geometry.js';
 import { autoFingerWidth } from '../box.js';
 
-/** Rise of a gable roof over a box `W` wide in board `t` at `pitch` degrees. */
-export function gableRise(W, t, pitch) {
+/**
+ * Rise of a gable roof over a box `W` wide in board `t` at `pitch` degrees.
+ * `seat`: the slopes rest on the walls' top 'inner' corners (the roof stays
+ * within the box's width: a shell in a shelf gap) or 'outer' corners (so
+ * the eaves can overhang the walls).
+ */
+export function gableRise(W, t, pitch, seat = 'inner') {
   const th = (pitch * Math.PI) / 180;
-  return (W / 2 - t) * Math.tan(th) + t / Math.cos(th);
+  return (W / 2 - (seat === 'outer' ? 0 : t)) * Math.tan(th) + t / Math.cos(th);
 }
 
 // separating-axis test for two convex polygons (touching is not overlap)
@@ -44,21 +49,31 @@ function convexOverlap(a, b, eps = 1e-9) {
  * @param {number} o.t board thickness    @param {number} o.pitch degrees (20–60)
  * @param {number} o.z0 height of the box top
  * @param {number} [o.fingerWidth] 0 = auto
+ * @param {'inner'|'outer'} [o.seat='inner'] wall corner the slopes rest on (see gableRise)
+ * @param {{ eave?: number, front?: number }} [o.overhang] how far (mm) the slopes run past
+ *   the walls: down the slope at the eaves (needs seat 'outer'), and out over the open front
  */
-export function buildGableRoof({ W, D, t, pitch, z0, fingerWidth = 0 }) {
+export function buildGableRoof({ W, D, t, pitch, z0, fingerWidth = 0, seat = 'inner', overhang = {} }) {
   const th = (pitch * Math.PI) / 180;
   const c = Math.cos(th), s = Math.sin(th);
-  const rise = gableRise(W, t, pitch);
+  const rise = gableRise(W, t, pitch, seat);
   const fw = fingerWidth > 0 ? fingerWidth : autoFingerWidth(t);
+  const outer = seat === 'outer';
+  const eave = outer ? Math.max(0, overhang.eave || 0) : 0; // an inner seat has the wall right under the eave
+  const front = Math.max(0, overhang.front || 0);
 
-  // cross-section (x, z): each slope's inner corner sits on its wall's top inner
-  // corner; A is the eave's outer corner, a runs up the slope, n points inward
+  // cross-section (x, z): each slope's underside rests on its wall's top inner
+  // (or outer) corner; A is the point of the slope's top surface above it, a
+  // runs up the slope, n points inward. u = 0 at A; the slope starts at u = −eave
+  const x0 = outer ? 0 : t;
   const sides = {
-    left: { A: [t - t * s, z0 + t * c], a: [c, s], n: [s, -c] },
-    right: { A: [W - t + t * s, z0 + t * c], a: [-c, s], n: [-s, -c] },
+    left: { A: [x0 - t * s, z0 + t * c], a: [c, s], n: [s, -c] },
+    right: { A: [W - x0 + t * s, z0 + t * c], a: [-c, s], n: [-s, -c] },
   };
   const at = (sd, u, d = 0) => [sd.A[0] + sd.a[0] * u + sd.n[0] * d, sd.A[1] + sd.a[1] * u + sd.n[1] * d];
-  const rect = (sd, L) => [at(sd, 0), at(sd, L), at(sd, L, t), at(sd, 0, t)];
+  const rect = (sd, L) => [at(sd, -eave), at(sd, L), at(sd, L, t), at(sd, -eave, t)];
+  // the gable meets each slope from where its top surface passes the wall's outer face
+  const ug = outer ? t * Math.tan(th) : 0;
 
   // left slope runs to the apex; the right one is as long as it can be without overlapping it
   const Lleft = (W / 2 - sides.left.A[0]) / c;
@@ -75,8 +90,8 @@ export function buildGableRoof({ W, D, t, pitch, z0, fingerWidth = 0 }) {
 
   // a few tabs along each slope's back edge (see jointSegments): the gable keeps the rest, and both ends
   for (const sd of Object.values(sides)) {
-    const segs = jointSegments(sd.L, fw);
-    sd.segs = segs.map(({ a0, a1, tab }) => ({ u0: a0, u1: a1, tab }));
+    const segs = jointSegments(sd.L - ug, fw);
+    sd.segs = segs.map(({ a0, a1, tab }) => ({ u0: ug + a0, u1: ug + a1, tab }));
     sd.minFinger = narrowestSegment(segs);
   }
 
@@ -89,19 +104,21 @@ export function buildGableRoof({ W, D, t, pitch, z0, fingerWidth = 0 }) {
   for (const sg of [...sides.left.segs].reverse()) gpts.push(at(sides.left, sg.u1, sg.tab ? t : 0), at(sides.left, sg.u0, sg.tab ? t : 0));
   const gable = cleanPolygon(gpts.map(([x, z]) => [x, z - z0]));
 
-  // slopes: L along the slope × (D − t) deep, tabs out of the back edge through the gable
+  // slopes: eave + L along the slope × (D − t + front) deep, tabs out of the back edge through the gable
+  const Dp = D - t + front;
   const slope = (sd) => {
-    const Dp = D - t;
+    const Lp = eave + sd.L;
     const top = [...sd.segs].reverse().map((sg) => ({ a0: sd.L - sg.u1, a1: sd.L - sg.u0, d: sg.tab ? -t : 0 }));
-    return panelOutline(sd.L, Dp, [profilePlain(sd.L), profilePlain(Dp), top, profilePlain(Dp)]);
+    return panelOutline(Lp, Dp, [profilePlain(Lp), profilePlain(Dp), top, profilePlain(Dp)]);
   };
+  const origin = (sd) => { const [x, z] = at(sd, -eave); return [x, -front, z]; };
   const parts = [
     { key: 'roof-gable', name: 'Gable', group: 'Roof', role: 'roof', polys: [gable], scores: [],
       plane: { o: [0, D - t, z0], U: [1, 0, 0], V: [0, 0, 1], n: [0, -1, 0] } },
     { key: 'roof-left', name: 'Left roof', group: 'Roof', role: 'roof', polys: [slope(sides.left)], scores: [],
-      plane: { o: [sides.left.A[0], 0, sides.left.A[1]], U: [c, 0, s], V: [0, 1, 0], n: [-s, 0, c] } },
+      plane: { o: origin(sides.left), U: [c, 0, s], V: [0, 1, 0], n: [-s, 0, c] } },
     { key: 'roof-right', name: 'Right roof', group: 'Roof', role: 'roof', polys: [slope(sides.right)], scores: [],
-      plane: { o: [sides.right.A[0], 0, sides.right.A[1]], U: [-c, 0, s], V: [0, 1, 0], n: [s, 0, c] } },
+      plane: { o: origin(sides.right), U: [-c, 0, s], V: [0, 1, 0], n: [s, 0, c] } },
   ];
   const joints = [
     { a: 'roof-left', b: 'roof-gable', kind: 'finger' },
@@ -109,8 +126,10 @@ export function buildGableRoof({ W, D, t, pitch, z0, fingerWidth = 0 }) {
     { a: 'roof-left', b: 'roof-right', kind: 'flat' },
   ];
   const strips = Object.entries(sides).map(([side, sd]) => ({ side, from: sd.A, dir: sd.a, inward: sd.n, length: sd.L }));
+  // the room side of the gable, under the slopes (x, z above z0): where a gable is papered
+  const under = (x) => (Math.min(x, W - x) - x0) * Math.tan(th);
   return {
-    parts, joints, rise, ridgeGap, pitch,
+    parts, joints, rise, ridgeGap, pitch, seat, overhang: { eave, front }, under,
     strips, minFinger: Math.min(sides.left.minFinger, sides.right.minFinger),
   };
 }
