@@ -226,6 +226,9 @@ function cleanKitInput(kit) {
   // -------------------------------------------------------------------- shell
   if (isObj(out.shell) && Object.hasOwn(SHELLS, out.shell.type)) {
     const sh = out.shell = { ...out.shell };
+    // what the room held before the shell went on is the app's own record, kept
+    // to give it back exactly: one from a link or file is never trusted
+    delete sh.contentsBefore; delete sh.contentsFitted;
     if (!isObj(sh.gap)) { bad('shell.gap', 'must be { w, h, d }'); sh.gap = { ...DEFAULT_GAP }; } else {
       sh.gap = { ...sh.gap };
       for (const k of ['w', 'h', 'd']) ranged(sh.gap, k, SHELL_GAP_RANGE, DEFAULT_GAP[k], `shell.gap.${k}`, 'a number of mm');
