@@ -7,7 +7,7 @@ import { CATALOG, itemSize, defaultKit } from './catalog.js';
 import { TOOL_NAMES, effectiveSheet, machineFor, materialProblems, SCALES, DEFAULT_MATERIALS } from './materials.js';
 import { packBestCached, SHEET_MARGIN } from './nest.js';
 import { partLabel } from './labels.js';
-import { planLighting, cleanLighting, LED_COLORS, POWER_KINDS } from './lighting.js';
+import { planLighting, cleanLighting, LED_COLORS, POWER_KINDS, MAX_LEDS } from './lighting.js';
 import { checkTextureSpec } from './textures/look.js';
 import { archPoly, ellipsePoly, rectPoly, bbox, translatePolys, narrowestStrip } from './geometry.js';
 // T2 shells
@@ -77,12 +77,26 @@ const badWall = (w) => !KIT_WALLS.includes(w);
 const inheritedType = (t) => typeof t !== 'string' || (t in CATALOG && !Object.hasOwn(CATALOG, t));
 /** Most pieces a kit keeps: more is no room anyone builds, and each one is compiled. */
 export const MAX_ITEMS = 500;
+/**
+ * Why the kit can't take another piece or light (`what`: 'piece' | 'light'),
+ * or null. The app asks before it adds or duplicates one, so it never makes a
+ * kit the cleaner would cut when undo, redo or a reload passes through it.
+ */
+export function kitFull(kit, what) {
+  const [n, max, noun] = what === 'light' ? [kit.lighting?.leds?.length ?? 0, MAX_LEDS, 'lights'] : [kit.items?.length ?? 0, MAX_ITEMS, 'pieces'];
+  return n >= max ? `A kit holds up to ${max} ${noun}. Remove one to add another.` : null;
+}
 export const OPENING_KINDS = ['window', 'arch', 'round', 'door', 'archdoor'];
 const ROTATIONS = [0, 90, 180, 270];
 // the inspector's ranges
 const ROOM_RANGE = [20, 1000]; // cm
-// a book-nook shell sets the room from its own size (at 1:87 that is metres), and the compiler recomputes it
-const SHELL_ROOM_RANGE = [5, 5000]; // cm
+// A book-nook shell sets the room from its shelf gap (at 1:87 that is tens of
+// metres) and the compiler recomputes it, so a shelled room only has to be
+// positive numbers; the gap is what's held to a range, the one its fields use.
+/** Shelf gap a shell takes, each way (mm): the sidebar's gap fields use it too. */
+export const SHELL_GAP_RANGE = [20, 2000];
+export const DEFAULT_GAP = { w: 90, h: 230, d: 180 };
+const CLEARANCE_RANGE = [0, 10]; // mm
 const OPENING_RANGE = [5, 1000]; // cm
 const FINGER_RANGE = [0, 30]; // mm, 0 = automatic
 const TAB_RANGE = [1, 15]; // mm
@@ -127,12 +141,25 @@ function cleanKitInput(kit) {
     });
   }
 
+  // -------------------------------------------------------------------- shell
+  if (isObj(out.shell) && Object.hasOwn(SHELLS, out.shell.type)) {
+    const sh = out.shell = { ...out.shell };
+    if (!isObj(sh.gap)) { bad('shell.gap', 'must be { w, h, d }'); sh.gap = { ...DEFAULT_GAP }; } else {
+      sh.gap = { ...sh.gap };
+      for (const k of ['w', 'h', 'd']) ranged(sh.gap, k, SHELL_GAP_RANGE, DEFAULT_GAP[k], `shell.gap.${k}`, 'a number of mm');
+    }
+    ranged(sh, 'clearance', CLEARANCE_RANGE, 2, 'shell.clearance', 'a number of mm');
+  }
+
   // --------------------------------------------------------------------- room
   if ('room' in out) {
     if (!isObj(out.room)) { bad('room', 'must be an object'); out.room = structuredClone(base.room); } else {
       const r = out.room = { ...out.room };
       const shelled = isObj(out.shell) && Object.hasOwn(SHELLS, out.shell.type);
-      for (const k of ['width', 'depth', 'height']) ranged(r, k, shelled ? SHELL_ROOM_RANGE : ROOM_RANGE, base.room[k], `room.${k}`, 'a number of cm');
+      for (const k of ['width', 'depth', 'height']) {
+        if (!shelled) ranged(r, k, ROOM_RANGE, base.room[k], `room.${k}`, 'a number of cm');
+        else if (k in r && !(isNum(r[k]) && r[k] > 0)) { bad(`room.${k}`, 'must be a positive number of cm'); r[k] = base.room[k]; }
+      }
       bool(r, 'ceiling', 'room.ceiling');
       for (const k of ['material', 'trimMaterial']) if (k in r && typeof r[k] !== 'string') { bad(`room.${k}`, 'must be a material id'); r[k] = base.room[k]; }
       for (const k of ['wallpaper', 'floor']) {
