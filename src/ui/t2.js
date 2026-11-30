@@ -8,7 +8,7 @@
 import { SHELLS } from '../shells/index.js';
 import { shellRoom, shellPower } from '../shells/kit.js';
 
-export const DEFAULT_GAP = { w: 90, h: 230, d: 180 };
+import { DEFAULT_GAP, SHELL_GAP_RANGE } from '../kit.js';
 
 /** Copy the shell's effective room size into kit.room (no-op without a shell). */
 export function syncShellRoom(kit) {
@@ -119,7 +119,7 @@ export function shellSection(kit, ui) {
       h('p', { class: 'hint' }, 'Measure the shelf gap it slides into. The shell is cut from the structure board and replaces the room box; its inside becomes the room.'),
       h('div', { class: 'grid3' },
         ...[['w', 'Gap width'], ['h', 'Gap height'], ['d', 'Gap depth']].map(([k, label]) => tag(
-          numberField(label, sh.gap[k], edit((v) => { sh.gap[k] = v; }), { min: 20, unit: 'mm' }), 'data-shell-gap', k))),
+          numberField(label, sh.gap[k], edit((v) => { sh.gap[k] = v; }), { min: SHELL_GAP_RANGE[0], max: SHELL_GAP_RANGE[1], unit: 'mm' }), 'data-shell-gap', k))),
       numberField('Clearance', sh.clearance ?? 2, edit((v) => { sh.clearance = Math.max(0, v); }), { min: 0, max: 10, step: 0.5, unit: 'mm' }),
     );
     if (def.params.length) {

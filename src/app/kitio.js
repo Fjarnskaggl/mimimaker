@@ -2,10 +2,13 @@
 // storage, a share link, an opened file or the gallery, so everything that
 // opens one goes through normalizeKit.
 
-import { sanitizeKit } from '../kit.js';
+import { sanitizeKit, kitFull as kitFullOf } from '../kit.js';
 import { defaultKit } from '../catalog.js';
 import { DEFAULT_MATERIALS, withMaterialDefaults } from '../materials.js';
 import { normalizeLighting } from '../lighting.js';
+
+/** Why `kit` can't take another piece or light, or null (see kitFull in kit.js); here for the views. */
+export const kitFull = (kit, what) => kitFullOf(kit, what);
 
 export const STORE_KEY = 'mimimaker.kit.v1';
 

@@ -7,15 +7,16 @@ import { h } from '../ui/dom.js';
 import { CATALOG, itemSize } from '../catalog.js';
 import { collisions, moveItem, rotateItem, slideOnWall, snap, itemParams, snapFloorMove, snapWallMove } from '../plan.js';
 import { planSVG, posOnWall } from '../planview.js';
+import { kitFull } from '../app/kitio.js';
 
 /**
  * ctx: getKit (the kit on screen, read each time), view (the app's view
  * state), select(sel), renderInspector(opts), markPlanPoint(), changed() and
  * restructured() (recompile, and redraw the views, or also the inspector),
- * undoToast(msg), undo(), redo(), closePops() (true if a popover was open) and
- * closeDrawer().
+ * undoToast(msg), toast(msg), undo(), redo(), closePops() (true if a popover was
+ * open) and closeDrawer().
  */
-export function createPlanEditor({ getKit, view, select, renderInspector, markPlanPoint, changed, restructured, undoToast, undo, redo, closePops, closeDrawer }) {
+export function createPlanEditor({ getKit, view, select, renderInspector, markPlanPoint, changed, restructured, undoToast, toast, undo, redo, closePops, closeDrawer }) {
   function selectedEntity() {
     const s = view.sel;
     if (!s) return null;
@@ -45,6 +46,8 @@ export function createPlanEditor({ getKit, view, select, renderInspector, markPl
     if (!e) return;
     if (action === 'rotate' && isFloorItem(e)) rotateItem(getKit(), e.index);
     if (action === 'duplicate' && e.kind === 'item') {
+      const full = kitFull(getKit(), 'piece'); // undo, redo and a reload keep at most this many
+      if (full) { toast(full); return; }
       const copy = structuredClone(e.obj);
       if (e.def.placement === 'floor') { copy.x = (copy.x ?? 0) + 10; copy.y = (copy.y ?? 0) + 10; } else copy.pos = (copy.pos ?? 0) + 10;
       getKit().items.splice(e.index + 1, 0, copy);
