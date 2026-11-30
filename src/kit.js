@@ -226,9 +226,27 @@ function cleanKitInput(kit) {
   // -------------------------------------------------------------------- shell
   if (isObj(out.shell) && Object.hasOwn(SHELLS, out.shell.type)) {
     const sh = out.shell = { ...out.shell };
-    // what the room held before the shell went on is the app's own record, kept
-    // to give it back exactly: one from a link or file is never trusted
-    delete sh.contentsBefore; delete sh.contentsFitted;
+    // what the room held before the shell went on, kept to give it back
+    // exactly when the shell goes off: cleaned like the kit's own pieces,
+    // openings and lights, since a link or file can carry anything here
+    if ('contentsBefore' in sh) {
+      const cb = sh.contentsBefore;
+      if (!isObj(cb)) { bad('shell.contentsBefore', 'must be an object'); delete sh.contentsBefore; delete sh.contentsFitted; } else {
+        const inner = {};
+        if ('items' in cb) inner.items = cb.items;
+        if ('openings' in cb) inner.openings = cb.openings;
+        if ('leds' in cb || 'power' in cb) inner.lighting = { ...('leds' in cb ? { leds: cb.leds } : {}), ...('power' in cb ? { power: cb.power } : {}) };
+        const r = cleanKitInput(inner);
+        for (const msg of r.problems) problems.push(`shell.contentsBefore.${msg}`);
+        sh.contentsBefore = {
+          ...('items' in cb ? { items: r.kit.items } : {}),
+          ...('openings' in cb ? { openings: r.kit.openings } : {}),
+          ...('leds' in cb ? { leds: r.kit.lighting?.leds } : {}),
+          ...('power' in cb ? { power: r.kit.lighting?.power } : {}),
+        };
+      }
+    }
+    if ('contentsFitted' in sh && typeof sh.contentsFitted !== 'string') { bad('shell.contentsFitted', 'must be text'); delete sh.contentsFitted; }
     if (!isObj(sh.gap)) { bad('shell.gap', 'must be { w, h, d }'); sh.gap = { ...DEFAULT_GAP }; } else {
       sh.gap = { ...sh.gap };
       for (const k of ['w', 'h', 'd']) ranged(sh.gap, k, SHELL_GAP_RANGE, DEFAULT_GAP[k], `shell.gap.${k}`, 'a number of mm');
