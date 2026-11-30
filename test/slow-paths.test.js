@@ -52,11 +52,13 @@ const manyWindows = (n) => {
   k.openings = Array.from({ length: n }, (_, i) => ({ wall: ['back', 'left', 'right'][i % 3], kind: 'window', pos: 10 + (i * 7) % 980, sill: 10 + (i * 13) % 900, width: 5, height: 5 }));
   return k;
 };
+// built in code, not opened, so it skips normalizeKit (which now keeps at most
+// MAX_OPENINGS): the strip check must stay fast however many holes a wall has
 const alley = (g) => normalizeKit({ ...defaultKit(), shell: { type: 'alley', gap: { w: g, h: g, d: g * 0.75 }, params: {} } });
 
 // ------------------------------------------------------------ thin strips
 test('a kit with 5000 small windows compiles in seconds, not minutes', () => {
-  const kit = normalizeKit(JSON.parse(JSON.stringify(manyWindows(5000))));
+  const kit = JSON.parse(JSON.stringify(manyWindows(5000)));
   const [, ms] = timed(() => compileKit(kit));
   assert.ok(ms < 6000, `${ms.toFixed(0)} ms`); // 14–39 s before
 });
@@ -87,7 +89,7 @@ test('narrowestStrip does near-linear work on a 600 mm alley facade', () => {
 });
 
 test('narrowestStrip does near-linear work on a wall with 1700 windows', () => {
-  const c = compileKit(normalizeKit(manyWindows(5000)));
+  const c = compileKit(manyWindows(5000));
   const wall = c.parts.reduce((a, p) => (edgeCount(p.polys) > edgeCount(a.polys) ? p : a));
   const n = edgeCount(wall.polys);
   assert.ok(n > 5000, `${n} edges`);
@@ -113,7 +115,7 @@ test('narrowestStrip gives exactly the old answer on every room type, shell and 
   const dir = new URL('../kits/', import.meta.url).pathname;
   for (const f of readdirSync(dir).filter((n) => n.endsWith('.kit.json'))) kits.push([f, JSON.parse(readFileSync(dir + f, 'utf8')).kit]);
   kits.push(['alley 300', alley(300)]);
-  kits.push(['300 windows', normalizeKit(manyWindows(300))]);
+  kits.push(['300 windows', manyWindows(300)]);
   let measured = 0;
   for (const [label, kit] of kits) {
     const seen = new Set();
