@@ -13,7 +13,7 @@ import { PAINTS } from './paints.js';
 export const FACES = ['bottom', 'top', 'front', 'back', 'left', 'right'];
 export const PLACEMENTS = ['floor', 'wall'];
 export const MATS = ['board', 'card', 'fabric'];
-export const KINDS = ['box', 'flat', 'rod'];
+export const KINDS = ['box', 'flat', 'rod', 'prism'];
 /** Bought round stock a rod component stands for (not cut: listed in the bill of materials). */
 export const STOCKS = ['dowel', 'wire', 'tube'];
 export const UNITS = ['cm'];
@@ -31,6 +31,7 @@ export const PLANES = ['upright', 'floor', 'custom'];
 const HEADER = ['id', 'label', 'theme', 'placement', 'mat', 'params', 'defaults', 'size', 'let', 'components', 'note', 'tags', 'difficulty'];
 const BOX_FIELDS = ['kind', 'name', 'size', 'at', 'faces', 'shelves', 'scores', 'holes', 'when', 'material', 'solid', 'paint'];
 const FLAT_FIELDS = ['kind', 'name', 'polys', 'scores', 'plane', 'wall', 'surface', 'at', 'when', 'material', 'paint'];
+const PRISM_FIELDS = ['kind', 'name', 'outline', 'h', 'at', 'when', 'material', 'paint'];
 const ROD_FIELDS = ['kind', 'name', 'stock', 'd', 'from', 'to', 'at', 'when'];
 const REPEAT_FIELDS = ['repeat', 'as', 'let', 'each', 'when'];
 const IDENT_RE = /^[A-Za-z_]\w*$/;
@@ -278,6 +279,16 @@ export function validatePiece(piece) {
       exprList(`${path}.from`, c.from, scope, 3);
       exprList(`${path}.to`, c.to, scope, 3);
       if (piece.placement === 'wall') err(path, 'rods stand in floor pieces');
+      return;
+    }
+    if (c.kind === 'prism') {
+      for (const k of Object.keys(c)) if (!PRISM_FIELDS.includes(k)) err(`${path}.${k}`, 'unknown field');
+      if (c.outline === undefined) err(`${path}.outline`, 'required');
+      else if (isObj(c.outline) && 'repeat' in c.outline) err(`${path}.outline`, 'must be one shape');
+      else shape(`${path}.outline`, c.outline, scope);
+      if (c.h === undefined) err(`${path}.h`, 'required');
+      else expr(`${path}.h`, c.h, scope);
+      if (piece.placement === 'wall') err(path, 'prisms stand in floor pieces');
       return;
     }
     if (c.kind === 'box') {

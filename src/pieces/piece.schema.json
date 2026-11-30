@@ -56,7 +56,7 @@
         "let": { "$ref": "#/$defs/lets" }, "when": { "$ref": "#/$defs/expr" }, "each": {}
       }
     },
-    "componentEntry": { "oneOf": [{ "$ref": "#/$defs/box" }, { "$ref": "#/$defs/flat" }, { "$ref": "#/$defs/rod" }, { "allOf": [{ "$ref": "#/$defs/repeat" }, { "properties": { "each": { "$ref": "#/$defs/componentEntry" } } }] }] },
+    "componentEntry": { "oneOf": [{ "$ref": "#/$defs/box" }, { "$ref": "#/$defs/flat" }, { "$ref": "#/$defs/rod" }, { "$ref": "#/$defs/prism" }, { "allOf": [{ "$ref": "#/$defs/repeat" }, { "properties": { "each": { "$ref": "#/$defs/componentEntry" } } }] }] },
     "shapeEntry": { "oneOf": [{ "$ref": "#/$defs/shape" }, { "allOf": [{ "$ref": "#/$defs/repeat" }, { "properties": { "each": { "$ref": "#/$defs/shapeEntry" } } }] }] },
     "scoreEntry": { "oneOf": [{ "$ref": "#/$defs/score" }, { "allOf": [{ "$ref": "#/$defs/repeat" }, { "properties": { "each": { "$ref": "#/$defs/scoreEntry" } } }] }] },
     "rod": {
@@ -86,6 +86,14 @@
         "when": { "$ref": "#/$defs/expr" }, "material": { "type": "string" },
         "paint": { "$ref": "#/$defs/expr", "description": "A colour the part is finished in after cutting: an expression giving a paint name from paints.js ('leaf', 'black', …). The 3D views show it and the steps say to colour it." },
         "solid": { "type": "boolean", "description": "Laminate it: layers stacked across its thinnest side instead of a jointed box. Board blocks too thin to joint are laminated anyway." }
+      }
+    },
+    "prism": {
+      "type": "object", "required": ["kind", "name", "outline", "h"], "additionalProperties": false,
+      "description": "An outline stood up to height h (floor pieces): card curls a side strip round two caps, board stacks layers cut to the outline.",
+      "properties": {
+        "kind": { "const": "prism" }, "name": { "type": "string" }, "outline": { "$ref": "#/$defs/shape" }, "h": { "$ref": "#/$defs/expr" },
+        "at": { "$ref": "#/$defs/vec3" }, "when": { "$ref": "#/$defs/expr" }, "material": { "type": "string" }, "paint": { "$ref": "#/$defs/expr" }
       }
     },
     "flat": {

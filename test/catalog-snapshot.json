@@ -586,32 +586,37 @@
  },
  "stool": {
   "label": "Bar stool",
-  "meta": "e9fd5d2570b0e864",
+  "meta": "c632a2d9ba6ca42a",
   "components": [
-   "box:Stool"
+   "prism:Base",
+   "rod:Column",
+   "prism:Seat",
+   "flat:Footrest"
   ],
   "cases": {
-   "defaults@board": "f1303cbc54239d0d",
-   "defaults@card": "f1303cbc54239d0d",
-   "min@board": "fdd04e72d39afe9b",
-   "min@card": "fdd04e72d39afe9b",
-   "max@board": "c4f75a375d4ef914",
-   "max@card": "c4f75a375d4ef914"
+   "defaults@board": "f30670035e176641",
+   "defaults@card": "74c728f9645de78b",
+   "min@board": "99dd3b9f6139c355",
+   "min@card": "60e422eb32744f75",
+   "max@board": "8969f74a694f6a25",
+   "max@card": "fb3179e81a520f0e"
   }
  },
  "cafetable": {
   "label": "Café table",
-  "meta": "f299e6e7154841a3",
+  "meta": "2a232ca45ef097fb",
   "components": [
-   "box:Café table"
+   "prism:Base",
+   "rod:Column",
+   "prism:Top"
   ],
   "cases": {
-   "defaults@board": "43610c0408db6fde",
-   "defaults@card": "43610c0408db6fde",
-   "min@board": "71d73a48fcce97e9",
-   "min@card": "71d73a48fcce97e9",
-   "max@board": "2ba557a54cbae227",
-   "max@card": "2ba557a54cbae227"
+   "defaults@board": "ccc12307f1a2eea6",
+   "defaults@card": "55eecc5068cf8f0d",
+   "min@board": "fd816c737d3d6aad",
+   "min@card": "2412a68171c95c07",
+   "max@board": "3e418ab0efbed00f",
+   "max@card": "9a9d5d24ec5a50b2"
   }
  },
  "displayshelf": {
@@ -944,23 +949,24 @@
  },
  "bakery": {
   "label": "Bakery treats",
-  "meta": "d73c7d5438227fde",
+  "meta": "b0ba92c9f87aaba8",
   "components": [
-   "box:Cake"
+   "prism:Cake",
+   "flat:Icing"
   ],
   "cases": {
-   "defaults@board": "c58953ecb634e61d",
-   "defaults@card": "c58953ecb634e61d",
-   "min@board": "72b237712ab47921",
-   "min@card": "72b237712ab47921",
-   "max@board": "a53e81bf334b2e37",
-   "max@card": "a53e81bf334b2e37",
-   "kind=cake@board": "c58953ecb634e61d",
-   "kind=cake@card": "c58953ecb634e61d",
-   "kind=loaf@board": "b0b5a2858e27dc26",
-   "kind=loaf@card": "b0b5a2858e27dc26",
-   "kind=pie@board": "3ae6f2c81db5cc3e",
-   "kind=pie@card": "3ae6f2c81db5cc3e"
+   "defaults@board": "f3358ffb49b0836b",
+   "defaults@card": "c101050af67fa709",
+   "min@board": "2a5fef6a54532895",
+   "min@card": "547850ab05d9b9cd",
+   "max@board": "933af525fd4aa8ae",
+   "max@card": "749236a8590ec363",
+   "kind=cake@board": "f3358ffb49b0836b",
+   "kind=cake@card": "c101050af67fa709",
+   "kind=loaf@board": "cabcd65e71610aa3",
+   "kind=loaf@card": "cabcd65e71610aa3",
+   "kind=pie@board": "56aa58643f48c440",
+   "kind=pie@card": "0e7c9a26a3a42cd3"
   }
  },
  "sign": {

@@ -19,6 +19,7 @@ import { fanRotor, turntableDisc, MOTION } from './lighting/motion.js';
 import { SHADE, shadeKind, shadeNet, shadeFaces } from './lighting/shade.js';
 import { MIN_SHELF_OPENING } from './pieces/shapes.js';
 import { PAINTS } from './pieces/paints.js';
+import { prismStrip, prismFaces, STRIP_LEAST } from './prism.js';
 
 /** Material left under a door so the wall panel stays in one piece (mm). */
 const DOOR_SILL = 0.8;
@@ -71,6 +72,10 @@ function flatPlane(c, fmat) {
 function componentBounds(c, mat) {
   const at = c.at || [0, 0, 0];
   if (c.kind === 'box') return [at, v3.add(at, c.size)];
+  if (c.kind === 'prism') {
+    const b = bbox([c.outline]);
+    return [v3.add(at, [b.x0, b.y0, 0]), v3.add(at, [b.x1, b.y1, Math.max(c.h, mat.kind === 'board' ? Math.max(1, Math.round(c.h / mat.thickness)) * mat.thickness : 0)])];
+  }
   if (c.kind === 'rod' || c.wall || !c.plane || !c.polys?.length) return null;
   const th = c.surface ? 0 : mat.thickness;
   const pl = flatPlane(c, mat);
@@ -823,6 +828,7 @@ export function compileKit(kit) {
       const paintFrom = faces3d.length, partsFrom = parts.length;
       if (c.kind === 'rod') addRod(c, mat, group, cxf, title);
       else if (c.kind === 'box') compileBox(c, mat, group, cxf, title, others, { wall: def.placement === 'wall' });
+      else if (c.kind === 'prism') compilePrism(c, c.material ? getMat(c.material, title) : mat, group, cxf, title);
       else {
         const fmat = c.material ? getMat(c.material, title) : mat;
         const plane = c.wall ? wallPlane : flatPlane(c, fmat);
@@ -905,6 +911,38 @@ export function compileKit(kit) {
     h.text = `Cut ${hardwareName(c.stock, c.d)} ${Math.floor(length + 1e-6)} mm long for the ${c.name.toLowerCase()}.`;
     hardware.push(h);
     group.steps.push(h.text);
+  }
+
+  // An outline stood up to a height: in board a stack of layers cut to the
+  // outline; in card a side strip (in lengths that fit the sheet) curled
+  // round, its edge tabs folded in and a cap glued on each end.
+  function compilePrism(c, mat, group, xf, title) {
+    if (mat.kind === 'fabric') { warn(`${title}: ${mat.name} can't make a ${c.name.toLowerCase()} — choose board or cardstock.`); return; }
+    if (!(c.h > 0.01) || !(c.outline?.length >= 3)) { warn(`${title}: the ${c.name.toLowerCase()} has no size at this size — make the piece bigger.`); return; }
+    const mt = mat.thickness;
+    // board, or card too low to curl a strip round (a table top): a stack of layers
+    if (mat.kind === 'board' || c.h < STRIP_LEAST * minJointFeature(machine, mat)) {
+      const k = Math.max(1, Math.round(c.h / mt));
+      if (Math.abs(k * mt - c.h) > 0.5 * mt + 1e-6) warn(`${title}: ${c.name} is ${(k * mt).toFixed(1)} mm tall in ${k} layers of ${mat.name}, not ${c.h.toFixed(1)} mm.`);
+      const ids = [];
+      for (let i = 0; i < k; i++) {
+        const pid = addPart(group, `${c.name} layer ${i + 1}`, mat, [c.outline]);
+        parts.at(-1).build = { unit: `${group.title}/${c.name}`, role: 'layer' };
+        add3d(2, [c.outline], { o: [0, 0, (i + 1) * mt], U: [1, 0, 0], V: [0, 1, 0], n: [0, 0, 1] }, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid });
+        ids.push(pid);
+      }
+      group.steps.push(k > 1 ? `${c.name}: glue layers ${fmtIds(ids)} into a stack, edges flush, and press it flat under a book while it sets.` : `${c.name} (${fmtIds(ids)}) is a single layer: glue it in place.`);
+      return;
+    }
+    const [sw, sh] = effectiveSheet(mat, machine).map((v) => v - 2 * SHEET_MARGIN);
+    const strips = prismStrip(c.outline, c.h, { tabWidth, maxLen: Math.max(sw, sh) - 2 * tabWidth, mf: minJointFeature(machine, mat) });
+    const sideIds = strips.map((st, k) => addPart(group, strips.length > 1 ? `${c.name} side ${k + 1}` : `${c.name} side`, mat, st.polys, st.scores));
+    const capIds = ['top', 'bottom'].map((cap) => addPart(group, `${c.name} ${cap}`, mat, [c.outline]));
+    for (const f of prismFaces(c.outline, c.h)) {
+      const pid = f.cap ? capIds[f.cap === 'top' ? 0 : 1] : sideIds[Math.max(0, strips.findIndex((st) => f.at < st.to - 1e-6))];
+      add3d(2, f.polys, f.plane, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid });
+    }
+    group.steps.push(`${c.name}: crease the fold lines on ${fmtIds(sideIds)}, curl ${sideIds.length > 1 ? 'the lengths into a ring, each end tab under the next length' : 'it into a ring and glue the end tab inside the other end'}, fold the edge tabs in and glue caps ${fmtIds(capIds)} onto them.`);
   }
 
   function compileBox(c, mat, group, xf, title, others = null, opts = {}) {

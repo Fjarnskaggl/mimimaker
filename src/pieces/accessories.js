@@ -31,20 +31,31 @@ export const ACCESSORIES = [
     let: {
       D: "kind == 'loaf' ? w * 0.5 : w",
       H: "kind == 'cake' ? w * 0.6 : kind == 'loaf' ? w * 0.4 : w * 0.2",
+      r: 'w / 2',
+      // the round body is a whole number of layers in board, and the top lies on it
+      bh: 'board ? max(1, round((H - t) / t)) * t : H - t',
     },
-    components: [{
-      kind: 'box', name: "{kind == 'cake' ? 'Cake' : kind == 'loaf' ? 'Loaf' : 'Pie'}", size: ['w', 'D', 'H'], faces: 'all', at: [0, 0, 0],
-      scores: {
-        front: [{ when: "kind == 'cake'", repeat: 2, as: 'k', each: { line: [[0, 'H * (k + 1) / 3'], ['w', 'H * (k + 1) / 3']] } }],
-        top: [
-          { when: "kind == 'cake'", circle: ['w / 2', 'D / 2', 'w * 0.35'] },
-          { when: "kind == 'loaf'", repeat: 3, as: 'k', each: { line: [['w * (0.25 + 0.25 * k) - D * 0.15', 'D * 0.2'], ['w * (0.25 + 0.25 * k) + D * 0.15', 'D * 0.8']] } },
-          { when: "kind == 'pie'", repeat: 2, as: 'k', each: { line: [['w * (k + 1) / 3', 'D * 0.1'], ['w * (k + 1) / 3', 'D * 0.9']] } },
-          { when: "kind == 'pie'", repeat: 2, as: 'k', each: { line: [['w * 0.1', 'D * (k + 1) / 3'], ['w * 0.9', 'D * (k + 1) / 3']] } },
+    components: [
+      { when: "kind == 'cake'", kind: 'prism', name: 'Cake', paint: "'sponge'", outline: { circle: ['r', 'r', 'r', 48] }, h: 'bh' },
+      {
+        when: "kind == 'cake'", kind: 'flat', name: 'Icing', paint: "'icing'", plane: { floor: { z: 'bh + t' } },
+        polys: [{ circle: ['r', 'r', 'r', 48] }], scores: [{ circle: ['r', 'r', 'r * 0.55', 32] }],
+      },
+      { when: "kind == 'pie'", kind: 'prism', name: 'Pie', paint: "'crust'", outline: { circle: ['r', 'r', 'r * 0.94', 48] }, h: 'bh' },
+      {
+        when: "kind == 'pie'", kind: 'flat', name: 'Lattice crust', paint: "'crust'", plane: { floor: { z: 'bh + t' } },
+        polys: [{ circle: ['r', 'r', 'r', 48] }],
+        scores: [
+          { repeat: 4, as: 'k', let: { x: 'w * (k + 1) / 5', c: 'sqrt(max(0, r * r - (x - r) * (x - r))) * 0.92' }, each: { line: [['x', 'r - c'], ['x', 'r + c']] } },
+          { repeat: 4, as: 'k', let: { y: 'w * (k + 1) / 5', c: 'sqrt(max(0, r * r - (y - r) * (y - r))) * 0.92' }, each: { line: [['r - c', 'y'], ['r + c', 'y']] } },
         ],
       },
-    }],
-    note: 'Fold it up from white or brown card; the score lines are cake layers, loaf slashes or pie lattice — trace them with a brown or pink pen. A dab of white glue makes icing.',
+      {
+        when: "kind == 'loaf'", kind: 'box', name: 'Loaf', paint: "'crust'", size: ['w', 'D', 'H'], faces: 'all', at: [0, 0, 0],
+        scores: { top: [{ repeat: 3, as: 'k', each: { line: [['w * (0.25 + 0.25 * k) - D * 0.15', 'D * 0.2'], ['w * (0.25 + 0.25 * k) + D * 0.15', 'D * 0.8']] } }] },
+      },
+    ],
+    note: 'The cake and pie are a strip curled round two discs (a stack of discs in board), with the icing or lattice crust glued on top; the loaf folds up as a little box. Trace the score lines with a brown pen; a dab of white glue makes drips of icing.',
   },
   {
     id: 'sign', label: 'Hanging sign', theme: 'Accessories', placement: 'wall', mat: 'card',

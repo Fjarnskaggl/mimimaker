@@ -1,5 +1,18 @@
 import { num, cnt } from './params.js';
 
+// A round top on a dowel column standing on a round base. `st` is the top's
+// thickness and `bw` the base's width: both whole layers in board, so the
+// column meets them exactly.
+const pedestalLets = (st, bw) => ({
+  R: 'min(w, d) / 2', ts: `board ? max(1, round((${st}) / t)) * t : ${st}`, B: `${bw} / 2`,
+  bh: 'board ? max(1, round(max(2, h * 0.03) / t)) * t : max(2, h * 0.03)', rod: 'max(3, min(w, d) * 0.1)',
+});
+const pedestal = (top) => [
+  { kind: 'prism', name: 'Base', outline: { circle: ['w / 2', 'd / 2', 'B', 40] }, h: 'bh' },
+  { kind: 'rod', name: 'Column', stock: 'dowel', d: 'rod', from: ['w / 2', 'd / 2', 'bh'], to: ['w / 2', 'd / 2', 'h - ts'] },
+  { kind: 'prism', name: top, outline: { ellipse: ['w / 2', 'd / 2', 'w / 2', 'd / 2', 48] }, h: 'ts', at: [0, 0, 'h - ts'] },
+];
+
 export const CAFE = [
   {
     id: 'cafecounter', label: 'Shop counter', theme: 'Café', placement: 'floor', mat: 'board',
@@ -14,14 +27,25 @@ export const CAFE = [
     tags: ['seating', 'shop'], difficulty: 1,
     params: [num('w', 'Width', 25, 50), num('d', 'Depth', 25, 50), num('h', 'Height', 40, 85)],
     defaults: { w: 35, d: 35, h: 75 },
-    components: [{ kind: 'box', name: 'Stool', size: ['w', 'd', 'h'], faces: ['top', 'left', 'right'], at: [0, 0, 0] }],
+    size: ['w', 'd', 'h'],
+    let: pedestalLets('max(2 * t, mf, h * 0.06)', 'min(w, d) * 0.8'),
+    components: [
+      ...pedestal('Seat'),
+      {
+        kind: 'flat', name: 'Footrest', plane: { floor: { z: 'h * 0.33' } }, when: 'R * 0.75 - rod / 2 - 0.15 >= mf',
+        polys: [{ circle: ['w / 2', 'd / 2', 'R * 0.75', 40] }, { circle: ['w / 2', 'd / 2', 'rod / 2 + 0.15', 20] }],
+      },
+    ],
+    note: 'Glue the base layers, stand the dowel column in the middle, thread the footrest ring down it and glue the seat on top.',
   },
   {
     id: 'cafetable', label: 'Café table', theme: 'Café', placement: 'floor', mat: 'board',
     tags: ['table', 'shop'], difficulty: 1,
     params: [num('w', 'Width', 40, 100), num('d', 'Depth', 40, 100), num('h', 'Height', 60, 80)],
     defaults: { w: 60, d: 60, h: 75 },
-    components: [{ kind: 'box', name: 'Café table', size: ['w', 'd', 'h'], faces: ['top', 'left', 'right'], at: [0, 0, 0] }],
+    let: pedestalLets('max(2 * t, mf, h * 0.04)', 'min(w, d) * 0.55'),
+    components: pedestal('Top'),
+    note: 'Glue the base, stand the dowel column in its middle and glue the top on, level. A paper doily makes a tablecloth.',
   },
   {
     id: 'displayshelf', label: 'Display shelving', theme: 'Café', placement: 'floor', mat: 'board',
