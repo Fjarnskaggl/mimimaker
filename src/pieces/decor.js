@@ -21,11 +21,12 @@ export const DECOR = [
     tags: ['plant', 'green'], difficulty: 2,
     params: [num('w', 'Pot width', 10, 60), num('h', 'Pot height', 10, 60), num('leaf', 'Plant height', 20, 150)],
     defaults: { w: 30, h: 30, leaf: 70 },
-    size: ['w', 'w', 'h + max(1, leaf * 0.05) + leaf * 0.9'],
-    let: { lw: 'w * 1.8', sw: 'max(mf, w * 0.12)', gap: 'max(1, leaf * 0.05)', slot: 'max(1.5, t + 0.3)' },
+    // the leaves spread 1.8 × the pot's width, so that is the plan's width
+    size: ['w * 1.8', 'w', 'h + max(1, leaf * 0.05) + leaf * 0.9'],
+    let: { lw: 'w * 1.8', px: '(lw - w) / 2', sw: 'max(mf, w * 0.12)', gap: 'max(1, leaf * 0.05)', slot: 'max(1.5, t + 0.3)' },
     components: [
-      { kind: 'box', name: 'Pot', size: ['w', 'w', 'h'], faces: 'all', at: [0, 0, 0], holes: { top: [{ rect: ['(w - sw) / 2 - 0.2', '(w + t - slot) / 2', 'sw + 0.4', 'slot'] }] } },
-      { kind: 'flat', name: 'Leaves', polys: [{ plant: ['lw', 'leaf', 3.5, 'sw', 'h - t + gap'] }], plane: { upright: { x: '(w - lw) / 2', y: 'w / 2', z: 't' } } },
+      { kind: 'box', name: 'Pot', size: ['w', 'w', 'h'], faces: 'all', at: ['px', 0, 0], holes: { top: [{ rect: ['(w - sw) / 2 - 0.2', '(w + t - slot) / 2', 'sw + 0.4', 'slot'] }] } },
+      { kind: 'flat', name: 'Leaves', polys: [{ plant: ['lw', 'leaf', 3.5, 'sw', 'h - t + gap'] }], plane: { upright: { x: 0, y: 'w / 2', z: 't' } } },
     ],
     note: 'Cut the leaves from green card. Fold up the pot (its top is the soil), push the stem down through the slot until it stands on the pot floor, and glue it. Dab glue and coffee grounds on top for soil.',
   },
@@ -77,12 +78,14 @@ export const DECOR = [
     tags: ['clothes', 'hall'], difficulty: 1,
     params: [num('w', 'Spread', 30, 70), num('h', 'Height', 150, 200)],
     defaults: { w: 45, h: 175 },
-    size: ['w', 'w * 0.6', 'h'],
-    let: { p: 'max(4, mf, w * 0.1)', b: 'max(w * 0.6, p + 2 * mf + 0.4)', c: 'w / 2', q: 'p / 2', h1: 'h * 0.78', rise: 'w * 0.2', bh: 'max(2 * t, 3, h * 0.03)' },
+    // the base is never smaller than the knife can slot (10.4 mm square): the
+    // plan size allows for it, and the stand is centred over it
+    size: ['max(w, 10.4)', 'max(w * 0.6, 10.4)', 'h'],
+    let: { p: 'max(4, mf, w * 0.1)', b: 'max(w * 0.6, p + 2 * mf + 0.4)', WW: 'max(w, b)', c: 'w / 2', q: 'p / 2', h1: 'h * 0.78', rise: 'w * 0.2', bh: 'max(2 * t, 3, h * 0.03)' },
     components: [
-      { kind: 'box', name: 'Base', size: ['b', 'b', 'bh'], faces: 'all', at: ['(w - b) / 2', 0, 0], holes: { top: [{ rect: ['b / 2 - q - 0.2', '(b - t) / 2 - 0.15', 'p + 0.4', 't + 0.3'] }] } },
+      { kind: 'box', name: 'Base', size: ['b', 'b', 'bh'], faces: 'all', at: ['(WW - b) / 2', 0, 0], holes: { top: [{ rect: ['b / 2 - q - 0.2', '(b - t) / 2 - 0.15', 'p + 0.4', 't + 0.3'] }] } },
       {
-        kind: 'flat', name: 'Stand', plane: { upright: { y: '(b - t) / 2', z: 't' } },
+        kind: 'flat', name: 'Stand', plane: { upright: { x: '(WW - w) / 2', y: '(b - t) / 2', z: 't' } },
         polys: [{ poly: [
           ['c - q', 0], ['c + q', 0], ['c + q', 'h1'], ['w', 'h1 + rise'], ['w', 'h1 + rise + p'], ['c + q', 'h1 + p'],
           ['c + q', 'h - t'], ['c - q', 'h - t'], ['c - q', 'h1 + p'], [0, 'h1 + rise + p'], [0, 'h1 + rise'], ['c - q', 'h1'],

@@ -17,6 +17,7 @@ import { buildBase } from './lighting/base.js';
 import { HARDWARE_COLORS, hardwareName } from './hardware.js';
 import { fanRotor, turntableDisc, MOTION } from './lighting/motion.js';
 import { SHADE, shadeKind, shadeNet, shadeFaces } from './lighting/shade.js';
+import { MIN_SHELF_OPENING } from './pieces/shapes.js';
 
 /** Material left under a door so the wall panel stays in one piece (mm). */
 const DOOR_SILL = 0.8;
@@ -34,18 +35,37 @@ const v3 = {
 };
 const onPlane = (pl) => ([u, v]) => v3.add(pl.o, v3.add(v3.mul(pl.U, u), v3.mul(pl.V, v)));
 
+/**
+ * Where a floor piece's flat lies: on its plane, its thickness behind it —
+ * except a flat cut from a material of its own (a paper cloth, a felt
+ * cushion), which lies on the plane with its thickness in front, so it sits
+ * on the part under it rather than sinking into it.
+ */
+function flatPlane(c, fmat) {
+  if (!c.material || c.surface || c.wall || !c.plane) return c.plane;
+  return { ...c.plane, o: v3.add(c.plane.o, v3.mul(c.plane.n, fmat.thickness)) };
+}
+
 /** A piece component's solid as [lo, hi] in the piece's frame (null for rods and wall-hung flats). */
 function componentBounds(c, mat) {
   const at = c.at || [0, 0, 0];
   if (c.kind === 'box') return [at, v3.add(at, c.size)];
   if (c.kind === 'rod' || c.wall || !c.plane || !c.polys?.length) return null;
   const th = c.surface ? 0 : mat.thickness;
-  const pts = c.polys[0].map(onPlane(c.plane)).flatMap((q) => [q, v3.add(q, v3.mul(c.plane.n, -th))]).map((q) => v3.add(q, at));
+  const pl = flatPlane(c, mat);
+  const pts = c.polys[0].map(onPlane(pl)).flatMap((q) => [q, v3.add(q, v3.mul(pl.n, -th))]).map((q) => v3.add(q, at));
   return [[0, 1, 2].map((i) => Math.min(...pts.map((q) => q[i]))), [0, 1, 2].map((i) => Math.max(...pts.map((q) => q[i])))];
 }
 
 /** Narrowest strip (mm) of each part shape seen, keyed by its outline: recompiles reuse it. */
 const STRIP_CACHE = new Map();
+
+/**
+ * A strip this little (mm) under the cutter's smallest feature is still
+ * cut cleanly: curves drawn as short chords come out a hair under the width
+ * they were made at (a 1.5 mm arched frame measures 1.4992 mm).
+ */
+export const STRIP_TOL = 0.01;
 
 /** A laminated stack this much (mm) thicker than its space is taken up by glue and squeeze. */
 const STACK_TOL = 0.35;
@@ -373,7 +393,18 @@ export function compileKit(kit) {
       polys: polys2d.map((poly) => poly.map((p) => xf.p(map(p)))), n: xf.n(plane.n),
       ...(opts.led != null ? { led: opts.led } : {}), // a light's glow: its index in kit.lighting.leds (click to select)
       ...(opts.part != null ? { part: opts.part } : {}), // the cut part this face shows, where the compiler knows it
+      ...scores3d(map, xf, plane, opts),
     });
+  };
+  // Score lines (drawer and door gaps, keys, cushion splits) as 3D polylines
+  // on the face: `scores` lie in its plane (the side n points to),
+  // `backScores` on the far side of its board, `thickness` behind it.
+  const scores3d = (map, xf, plane, opts) => {
+    const out = {};
+    const behind = (q, d) => [q[0] - plane.n[0] * d, q[1] - plane.n[1] * d, q[2] - plane.n[2] * d];
+    if (opts.scores?.length) out.scores = opts.scores.map((line) => line.map((p) => xf.p(map(p))));
+    if (opts.backScores?.length) out.backScores = opts.backScores.map((line) => line.map((p) => xf.p(behind(map(p), opts.thickness || 0))));
+    return out;
   };
   // Joint tabs never go narrower than the machine cuts cleanly in that material.
   const cutterName = (mat) => (machine.family === 'laser' ? 'the laser' : `the ${TOOL_NAMES[mat.tool] || 'blade'}`);
@@ -712,7 +743,7 @@ export function compileKit(kit) {
     // what a laminated block must not grow into: the piece's other parts,
     // and the floor under a floor piece or the wall behind a wall piece
     const BIG = 1e6;
-    const solids = comps.map((c) => componentBounds(c, mat));
+    const solids = comps.map((c) => componentBounds(c, c.material && mats.has(c.material) ? mats.get(c.material) : mat));
     const ground = def.placement === 'wall' ? [[-BIG, id, -BIG], [BIG, BIG, BIG]] : [[-BIG, -BIG, -BIG], [BIG, BIG, 0]];
     comps.forEach((c, ci) => {
       const at = c.at || [0, 0, 0];
@@ -723,12 +754,12 @@ export function compileKit(kit) {
       const known = solids.filter(Boolean);
       others.piece = known.length ? [[0, 1, 2].map((i) => Math.min(...known.map((b) => b[0][i])) - at[i]), [0, 1, 2].map((i) => Math.max(...known.map((b) => b[1][i])) - at[i])] : null;
       if (c.kind === 'rod') addRod(c, mat, group, cxf, title);
-      else if (c.kind === 'box') compileBox(c, mat, group, cxf, title, others);
+      else if (c.kind === 'box') compileBox(c, mat, group, cxf, title, others, { wall: def.placement === 'wall' });
       else {
-        const plane = c.wall ? wallPlane : c.plane;
         const fmat = c.material ? getMat(c.material, title) : mat;
+        const plane = c.wall ? wallPlane : flatPlane(c, fmat);
         const pid = addPart(group, c.name, fmat, c.polys, c.scores || []);
-        add3d(c.surface ? 1.5 : 2, c.polys, plane, c.wall ? worldXf : cxf, fmat.color, { cull: false, thickness: c.surface ? undefined : fmat.thickness, material: fmat.id, part: pid });
+        add3d(c.surface ? 1.5 : 2, c.polys, plane, c.wall ? worldXf : cxf, fmat.color, { cull: false, thickness: c.surface ? undefined : fmat.thickness, material: fmat.id, part: pid, scores: c.scores });
         group.steps.push(`Glue the ${c.name.toLowerCase()} (#${pid}) in place.`);
       }
     });
@@ -786,7 +817,7 @@ export function compileKit(kit) {
     group.steps.push(h.text);
   }
 
-  function compileBox(c, mat, group, xf, title, others = null) {
+  function compileBox(c, mat, group, xf, title, others = null, opts = {}) {
     let [bw, bd, bh] = c.size;
     const mt = mat.thickness;
     // an open board box (a shelf, a cabinet) too thin to joint keeps its
@@ -796,8 +827,16 @@ export function compileKit(kit) {
       const grown = [bw, bd, bh].map((v) => Math.max(v, least));
       if (grown.some((v, i) => v > c.size[i] + 1e-9)) {
         warn(`${title}: ${c.name} is made ${grown.map((v) => v.toFixed(1)).join(' × ')} mm, the least ${mat.name} can joint — make it bigger or use thinner board.`, 'info');
+        // a wall piece keeps its back on the wall: the extra depth goes out into the room
+        if (opts.wall && grown[1] > bd) {
+          const dy = grown[1] - bd, inner = xf;
+          xf = { p: (q) => inner.p(v3.add(q, [0, -dy, 0])), n: inner.n };
+        }
         [bw, bd, bh] = grown;
       }
+    }
+    if (c.shelvesAsked > (c.shelves || []).length) {
+      warn(`${title}: only ${(c.shelves || []).length} of the ${c.shelvesAsked} shelves fit in the ${c.name.toLowerCase()} with at least ${MIN_SHELF_OPENING} mm between them — make it taller for more.`, 'info');
     }
     if (mat.kind === 'fabric') {
       warn(`${title}: ${mat.name} can't make boxes — choose board or cardstock.`);
@@ -845,7 +884,7 @@ export function compileKit(kit) {
           if (farClear && nearClear) shift = outward();
           else if (farClear) shift = 0;
           else if (nearClear) shift = -over;
-          else if (over > STACK_TOL) warn(`${title}: ${c.name} is ${(k * mt).toFixed(1)} mm thick in ${k} layers of ${mat.name}, ${over.toFixed(1)} mm more than its ${dims[ax].toFixed(1)} mm space — the parts either side of it sit that much further apart.`);
+          else if (over > STACK_TOL) warn(`${title}: ${c.name} is ${(k * mt).toFixed(1)} mm thick in ${k} layers of ${mat.name}, ${over.toFixed(1)} mm more than its ${dims[ax].toFixed(1)} mm space, so it runs into the parts beside it by that much — make its space a whole number of layers or use another board.`);
         } else {
           // thinner than its space: the stack sits against whatever is
           // beside it (an arm against the seat, on either side of a chair),
@@ -871,7 +910,9 @@ export function compileKit(kit) {
         const sc = [...(i === 0 ? scores[nearFace] || [] : []), ...(i === k - 1 ? scores[farFace] || [] : [])];
         const pid = addPart(group, `${c.name} layer ${i + 1}`, mat, polys, sc);
         parts.at(-1).build = { unit: `${group.title}/${c.name}`, role: 'layer' }; // T4: one block, glued up in a stack
-        add3d(2, polys, plane, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid });
+        // a stack's layers face the near side across x and y, the far (top) side across z
+        const [front, back] = ax === 2 ? [i === k - 1 ? scores[farFace] : null, i === 0 ? scores[nearFace] : null] : [i === 0 ? scores[nearFace] : null, i === k - 1 ? scores[farFace] : null];
+        add3d(2, polys, plane, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid, scores: front, backScores: back });
         ids.push(pid);
       }
       group.steps.push(`${c.name}: glue layers ${fmtIds(ids)} into a stack, edges flush, and press it flat under a book while it sets.`);
@@ -884,7 +925,7 @@ export function compileKit(kit) {
       checkFingers(res.minFinger, mat, title);
       const ids = res.panels.map((pn) => {
         const pid = addPart(group, `${c.name} ${pn.face}`, mat, [pn.outline, ...pn.holes], pn.scores);
-        add3d(2, [pn.outline, ...pn.holes], faceFrame(pn.face, bw, bd, bh), xf, mat.color, { cull: closed, thickness: mt, material: mat.id, part: pid });
+        add3d(2, [pn.outline, ...pn.holes], faceFrame(pn.face, bw, bd, bh), xf, mat.color, { cull: closed, thickness: mt, material: mat.id, part: pid, scores: pn.scores });
         return pid;
       });
       const shelfIds = res.shelves.map((sp, k) => {
@@ -906,12 +947,16 @@ export function compileKit(kit) {
     for (const f of c.faces) {
       const [a, b] = f === 'bottom' || f === 'top' ? [bw, bd] : f === 'front' || f === 'back' ? [bw, bh] : [bd, bh];
       const k = net.pieces.findIndex((pc) => pc.faces.includes(f));
-      add3d(2, [rectPoly(0, 0, a, b), ...((c.holes || {})[f] || [])], faceFrame(f, bw, bd, bh), xf, mat.color, { cull: c.faces.length === 6, thickness: mt, material: mat.id, part: ids[k >= 0 ? k : 0] });
+      add3d(2, [rectPoly(0, 0, a, b), ...((c.holes || {})[f] || [])], faceFrame(f, bw, bd, bh), xf, mat.color, { cull: c.faces.length === 6, thickness: mt, material: mat.id, part: ids[k >= 0 ? k : 0], scores: (c.scores || {})[f] });
     }
     const shelfIds = (c.shelves || []).map((z, k) => {
-      const sw = bw - 2 * mt, sd = bd - (c.faces.includes('back') ? mt : 0);
+      const y0 = c.faces.includes('front') ? mt : 0;
+      const sw = bw - 2 * mt, sd = bd - y0 - (c.faces.includes('back') ? mt : 0);
       const pc = tabbedRect(sw, sd, [false, true, c.faces.includes('back'), true], Math.min(tabWidth, z - mt));
-      return addPart(group, `${c.name} shelf ${k + 1}`, mat, pc.polys, pc.scores);
+      const pid = addPart(group, `${c.name} shelf ${k + 1}`, mat, pc.polys, pc.scores);
+      // drawn as the flat shelf between the sides (its tabs fold down out of sight)
+      add3d(2, [rectPoly(0, 0, sw, sd)], { o: [mt, y0, z + mt], U: [1, 0, 0], V: [0, 1, 0], n: [0, 0, 1] }, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid });
+      return pid;
     });
     group.steps.push(`${c.name}: crease every score line on ${fmtIds(ids)} (a ruler and bone folder help), fold it up and glue the tabs on the inside.`);
     if (shelfIds.length) group.steps.push(`Fold the tabs of shelves ${fmtIds(shelfIds)} down and glue them inside at even heights.`);
@@ -977,7 +1022,7 @@ export function compileKit(kit) {
       w = narrowestStrip(part.polys);
       STRIP_CACHE.set(shape, w);
     }
-    if (w < min - 1e-6) {
+    if (w < min - STRIP_TOL) {
       const cutter = machine.family === 'laser' ? 'laser' : TOOL_NAMES[m.tool] || 'cutter';
       warn(`${part.group}: ${part.name} (#${part.id}) has a ${w.toFixed(1)} mm strip of ${m.name}, narrower than the ${min} mm the ${cutter} cuts cleanly — make it bigger or cut it from another material.`);
     }
