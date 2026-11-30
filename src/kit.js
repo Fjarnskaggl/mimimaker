@@ -23,6 +23,26 @@ const DOOR_SILL = 0.8;
 /** Gap between overlays (wallpaper, flooring) and the walls (mm). */
 const OVERLAY_MARGIN = 0.5;
 
+// ------------------------------------------------------------- trim colour
+// What a window or door shows behind it in the 3D view (the light stage),
+// and how strongly a frame should stand out against it (contrast ratio).
+const OPENING_LIGHT = '#e9d6b2', TRIM_CONTRAST = 1.8, TRIM_PAINT = '#6b4f36';
+const hexLum = (hex) => {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+};
+const hexContrast = (a, b) => { const [x, y] = [hexLum(a), hexLum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const mixHex = (a, b, k) => `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('')}`;
+/** The trim's colour, or a darker shade of it when it would vanish against the light through its opening. */
+export function trimShade(color) {
+  if (!/^#[0-9a-f]{6}$/i.test(color || '')) return color;
+  for (let k = 0; k <= 1.0001; k += 0.05) {
+    const c = k ? mixHex(color, TRIM_PAINT, k) : color;
+    if (hexContrast(c, OPENING_LIGHT) >= TRIM_CONTRAST) return c;
+  }
+  return TRIM_PAINT;
+}
+
 const ROOM_FACE_NAMES = { bottom: 'Floor', top: 'Ceiling', back: 'Back wall', left: 'Left wall', right: 'Right wall', front: 'Front' };
 const WALLS = ['back', 'left', 'right'];
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
@@ -206,6 +226,27 @@ function cleanKitInput(kit) {
   // -------------------------------------------------------------------- shell
   if (isObj(out.shell) && Object.hasOwn(SHELLS, out.shell.type)) {
     const sh = out.shell = { ...out.shell };
+    // what the room held before the shell went on, kept to give it back
+    // exactly when the shell goes off: cleaned like the kit's own pieces,
+    // openings and lights, since a link or file can carry anything here
+    if ('contentsBefore' in sh) {
+      const cb = sh.contentsBefore;
+      if (!isObj(cb)) { bad('shell.contentsBefore', 'must be an object'); delete sh.contentsBefore; delete sh.contentsFitted; } else {
+        const inner = {};
+        if ('items' in cb) inner.items = cb.items;
+        if ('openings' in cb) inner.openings = cb.openings;
+        if ('leds' in cb || 'power' in cb) inner.lighting = { ...('leds' in cb ? { leds: cb.leds } : {}), ...('power' in cb ? { power: cb.power } : {}) };
+        const r = cleanKitInput(inner);
+        for (const msg of r.problems) problems.push(`shell.contentsBefore.${msg}`);
+        sh.contentsBefore = {
+          ...('items' in cb ? { items: r.kit.items } : {}),
+          ...('openings' in cb ? { openings: r.kit.openings } : {}),
+          ...('leds' in cb ? { leds: r.kit.lighting?.leds } : {}),
+          ...('power' in cb ? { power: r.kit.lighting?.power } : {}),
+        };
+      }
+    }
+    if ('contentsFitted' in sh && typeof sh.contentsFitted !== 'string') { bad('shell.contentsFitted', 'must be text'); delete sh.contentsFitted; }
     if (!isObj(sh.gap)) { bad('shell.gap', 'must be { w, h, d }'); sh.gap = { ...DEFAULT_GAP }; } else {
       sh.gap = { ...sh.gap };
       for (const k of ['w', 'h', 'd']) ranged(sh.gap, k, SHELL_GAP_RANGE, DEFAULT_GAP[k], `shell.gap.${k}`, 'a number of mm');
@@ -392,6 +433,7 @@ export function compileKit(kit) {
       polys: polys2d.map((poly) => poly.map((p) => xf.p(map(p)))), n: xf.n(plane.n),
       ...(opts.led != null ? { led: opts.led } : {}), // a light's glow: its index in kit.lighting.leds (click to select)
       ...(opts.part != null ? { part: opts.part } : {}), // the cut part this face shows, where the compiler knows it
+      ...(opts.paint ? { paint: true } : {}), // painted after cutting: shows its own colour, not the material's
       ...scores3d(map, xf, plane, opts),
     });
   };
@@ -499,7 +541,7 @@ export function compileKit(kit) {
     if (rm.thickness < 0.7) warn(`The room box is cut from ${rm.name}; laminate two layers or back it with foam board so it stands up.`, 'info');
   }
   // >>> T2 roofs: kit.room.roof = { type: 'gable', pitch } puts a bevel-free gable roof on the box
-  if (!shellPrep) compileRoof(room, { W, D, H, t, fingerWidth: jointWidth(rm), rm, newGroup, addPart, add3d, warn, xf: worldXf });
+  const roof = shellPrep ? null : compileRoof(room, { W, D, H, t, fingerWidth: jointWidth(rm), rm, newGroup, addPart, add3d, warn, xf: worldXf });
   // <<< T2 roofs
 
   // ------------------------------------------------------------ trim pieces
@@ -507,6 +549,7 @@ export function compileKit(kit) {
   if (trimOpenings.length) {
     const tm = getMat(room.trimMaterial, 'Trim');
     const g = newGroup('Window & door trim', tm);
+    const shade = trimShade(tm.color); // a frame as pale as the light through its opening disappears: it's painted darker
     for (const o of trimOpenings) {
       const b = Math.max(1.5, Math.min(o.w, o.h) * 0.08);
       let polys;
@@ -530,10 +573,11 @@ export function compileKit(kit) {
       }
       const id = addPart(g, `${cap(o.wall)} ${o.door ? 'door frame' : 'window frame'}`, tm, polys);
       const fr = faceFrame(o.wall, W, D, H, t + 0.3, 'inner');
-      add3d(1.5, polys, fr, worldXf, tm.color, { material: tm.id });
+      add3d(1.5, polys, fr, worldXf, shade, { material: tm.id, part: id, ...(shade !== tm.color ? { paint: true } : {}) });
       g.steps.push(`Glue ${o.door ? 'door' : 'window'} frame #${id} around the ${o.wall} wall opening on the inside face.`);
     }
     if (trimOpenings.some((o) => !o.door)) g.steps.push('Optional: glue clear acetate behind window frames for glass.');
+    if (shade !== tm.color) g.steps.splice(0, 0, `Before gluing, colour the frames a few shades darker than ${tm.name} (paint, wood stain or a marker, ${shade} in the 3D view) so they stand out round the light of the openings.`);
   }
 
   // ------------------------------------------------- wallpaper and flooring
@@ -562,6 +606,27 @@ export function compileKit(kit) {
       parts.at(-1).print = true; // T3 prints the wallpaper pattern on it
       const fr = faceFrame(wall, W, D, H, t + 0.15, 'inner');
       add3d(1, polys, { ...fr, o: v3.add(fr.o, v3.add(v3.mul(fr.U, u0), v3.mul(fr.V, v0))) }, worldXf, wm.color, { material: wm.id, print: true });
+    }
+    // the gable under a roof (seen from the room unless a ceiling hides it), papered on from the back wall's top
+    if (roof && !room.ceiling) {
+      const cosP = Math.cos((roof.pitch * Math.PI) / 180);
+      const rise = (x) => roof.under(x) - m / cosP - m; // above the wallpaper's top edge, a margin under the roof
+      const x0 = t + m, x1 = W - t - m, mid = W / 2;
+      // up each side wall as far as the roof leaves room, else from where the slope meets the paper's edge
+      const side = (x, toward) => {
+        if (rise(x) > 0.5) return [[x, rise(x)]];
+        const k = (rise(mid) - rise(x)) / Math.abs(mid - x); // rise per mm toward the middle
+        return [[x + toward * (-rise(x) / k), 0]];
+      };
+      const left = side(x0, 1), right = side(x1, -1);
+      const poly = [[left.at(-1)[1] > 0 ? x0 : left[0][0], 0], [right[0][1] > 0 ? x1 : right[0][0], 0], ...(right[0][1] > 0 ? right : []), [mid, rise(mid)], ...(left[0][1] > 0 ? left : [])]
+        .map(([x, z]) => [x - x0, z]);
+      if (rise(mid) > 2) {
+        const id = addPart(g, 'Gable wallpaper', wm, [poly]);
+        parts.at(-1).print = true;
+        const fr = faceFrame('back', W, D, H, t + 0.15, 'inner');
+        add3d(1, [poly], { ...fr, o: v3.add(fr.o, v3.add(v3.mul(fr.U, x0), v3.mul(fr.V, vTop))) }, worldXf, wm.color, { material: wm.id, print: true, part: id });
+      }
     }
     g.steps.push(`Glue wallpaper ${fmtIds(g.parts)} to the inside of each wall with a glue stick or spray adhesive before adding furniture. Line the cut-outs up with the window and door openings.`);
   }

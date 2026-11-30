@@ -9,13 +9,64 @@ import { SHELLS } from '../shells/index.js';
 import { shellRoom, shellPower } from '../shells/kit.js';
 
 import { DEFAULT_GAP, SHELL_GAP_RANGE } from '../kit.js';
+import { refitContents, listNames } from '../shells/refit.js';
+
+const SIZE = ['width', 'depth', 'height'];
+const sizeOf = (room) => Object.fromEntries(SIZE.map((k) => [k, room[k]]));
+
+// what the last refit moved and took out, until the app picks it up (takeShellRefit)
+let refit = { moved: 0, removed: [] };
+function noteRefit(res, why) {
+  refit = { moved: refit.moved + res.moved, removed: [...refit.removed, ...res.removed], why: res.removed.length ? why : refit.why };
+}
+
+/**
+ * What switching a shell on, resizing it or switching it off just did to the
+ * room's contents, once: { moved, removed: [names], message } (message only
+ * when something was taken out, for a toast that offers to undo it).
+ */
+export function takeShellRefit() {
+  const out = refit;
+  refit = { moved: 0, removed: [] };
+  if (out.removed.length) {
+    const list = listNames(out.removed);
+    out.message = `${list[0].toUpperCase()}${list.slice(1)} ${out.removed.length > 1 ? "don't" : "doesn't"} fit ${out.why}, so ${out.removed.length > 1 ? 'they were' : 'it was'} taken out.`;
+  }
+  return out;
+}
+
+/**
+ * Bring the room's furniture, openings and lights into the room they now
+ * stand in (`to`), from the one they were laid out for (kit.shell.contentRoom,
+ * else `from`), and remember it.
+ */
+function fitContents(kit, from, to, why) {
+  const was = kit.shell?.contentRoom || from;
+  noteRefit(refitContents(kit, was, to), why);
+  kit.shell.contentsFitted = contentsSig(kit);
+}
+
+// The room's contents as the shell found them, so switching it off again
+// without having changed them inside puts them back exactly (a refit there
+// and back can't: it rounds, and takes out what didn't fit).
+const contentsOf = (kit) => structuredClone({ items: kit.items, openings: kit.openings, leds: kit.lighting?.leds, power: kit.lighting?.power });
+const contentsSig = (kit) => JSON.stringify({ items: kit.items, openings: kit.openings, leds: kit.lighting?.leds });
 
 /** Copy the shell's effective room size into kit.room (no-op without a shell). */
 export function syncShellRoom(kit) {
   let prep = null;
   try { prep = shellRoom(kit); } catch { return; } // the compiler reports bad sizes
   if (!prep) return;
+  const before = sizeOf(kit.room);
   for (const k of ['width', 'depth', 'height', 'ceiling']) kit.room[k] = prep.room[k];
+  // a furnishable shell's inside is the room: its contents move in with it
+  // (a whole-scene shell sets them aside untouched, for when it goes off)
+  if (prep.def.furnishable) {
+    const to = sizeOf(kit.room);
+    const from = kit.shell.contentRoom || before;
+    if (SIZE.some((k) => Math.abs(from[k] - to[k]) > 1e-9)) fitContents(kit, before, to, `in the ${prep.def.label.toLowerCase().replace(/ \(.*\)$/, '')}`);
+    kit.shell.contentRoom = to;
+  }
   // a shell that wires its own LEDs keeps the power box on its back wall, so the Power fields show where it is
   if (prep.def.wiredLights && kit.lighting) {
     const before = kit.lighting.power || {};
@@ -35,12 +86,25 @@ export const shellWiresLights = (kit) => !!(kit?.shell && SHELLS[kit.shell.type]
 export function setShellType(kit, type) {
   if (!type) {
     const before = kit.shell?.roomBefore;
+    const laidOut = kit.shell?.contentRoom;
     if (before) Object.assign(kit.room, before);
     const power = kit.shell?.powerBefore;
     if (power && kit.lighting?.power) {
       for (const k of PLACE) delete kit.lighting.power[k];
       Object.assign(kit.lighting.power, power);
     }
+    const saved = kit.shell?.contentsBefore;
+    if (saved && kit.shell.contentsFitted === contentsSig(kit)) {
+      if (saved.items) kit.items = saved.items;
+      if (saved.openings) kit.openings = saved.openings;
+      if (kit.lighting) {
+        if (saved.leds) kit.lighting.leds = saved.leds;
+        if (saved.power && kit.lighting.power) {
+          for (const k of Object.keys(kit.lighting.power)) delete kit.lighting.power[k];
+          Object.assign(kit.lighting.power, saved.power);
+        }
+      }
+    } else if (laidOut) noteRefit(refitContents(kit, laidOut, sizeOf(kit.room)), 'back in the room');
     kit.shell = null;
     return;
   }
@@ -55,7 +119,8 @@ export function setShellType(kit, type) {
     if (Object.keys(saved).some((k) => Object.keys(saved[k]).length)) kit.shell.paramsBy = saved;
   } else {
     const { width, depth, height, ceiling } = kit.room;
-    kit.shell = { type, gap: { ...DEFAULT_GAP }, clearance: 2, params: {}, roomBefore: { width, depth, height, ceiling } };
+    kit.shell = { type, gap: { ...DEFAULT_GAP }, clearance: 2, params: {}, roomBefore: { width, depth, height, ceiling }, contentRoom: { width, depth, height },
+      contentsBefore: contentsOf(kit), contentsFitted: contentsSig(kit) };
   }
   syncShellRoom(kit);
 }

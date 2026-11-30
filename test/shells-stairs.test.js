@@ -117,7 +117,9 @@ test('the stair climbs evenly from the floor to the landing top at a comfortable
     assert.ok(Math.abs(landTop - (inner.z0 + steps * rise)) < 1e-9, 'last rise lands on the landing');
     const treads = sh.parts.filter((p) => p.role === 'tread').map((p) => partBox(p, t)[2][1]).sort((a, b) => a - b);
     treads.forEach((z, j) => assert.ok(Math.abs(z - (inner.z0 + (j + 1) * rise)) < 1e-9));
-    if (!params.steps) assert.ok(rise / going >= 0.5 && rise / going <= 0.9, `pitch ${(rise / going).toFixed(2)}`);
+    // a landing depth set by hand fixes the run: the steps keep a real rise and get steeper instead of knee-high
+    const steepest = params.landingDepth ? 1.2 : 0.9;
+    if (!params.steps) assert.ok(rise / going >= 0.5 && rise / going <= steepest, `pitch ${(rise / going).toFixed(2)}`);
     // headroom above the landing and under it
     assert.ok(inner.z0 + inner.H - landTop >= 25, 'room to stand on the landing');
     assert.ok(landTop - t - inner.z0 >= 25, 'room under the landing');

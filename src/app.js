@@ -23,7 +23,7 @@ import { pieceLibrary } from './ui/t1.js';
 // T3 wiring: per-machine cut files
 import { nestInBackground } from './ui/t3.js';
 // T2 shells
-import { syncShellRoom, shellWiresLights } from './ui/t2.js';
+import { syncShellRoom, shellWiresLights, takeShellRefit } from './ui/t2.js';
 import { openSubmitDialog, openBundleDialog } from './ui/t7.js';
 import { creatorBundle } from './share/bundle.js';
 import { h } from './ui/dom.js';
@@ -80,6 +80,9 @@ function update({ sidebar = false } = {}) {
   else renderView();
   nestInBackground(compiled, (c) => { if (c !== compiled) return; renderSummary(); if (view.tab === 'sheets' || view.tab === 'guide') renderView(); }); // T3
   if (!hist.restoring) (sidebar ? hist.commitNow() : hist.scheduleCommit());
+  // T2 shells: pieces a shell had no room for were taken out; say which, with an Undo
+  const refit = takeShellRefit();
+  if (refit.message && !hist.restoring) hist.undoToast(refit.message);
 }
 
 // ---------------------------------------------------------------- history
