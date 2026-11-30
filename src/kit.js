@@ -827,7 +827,7 @@ export function compileKit(kit) {
       others.piece = known.length ? [[0, 1, 2].map((i) => Math.min(...known.map((b) => b[0][i])) - at[i]), [0, 1, 2].map((i) => Math.max(...known.map((b) => b[1][i])) - at[i])] : null;
       const paintFrom = faces3d.length, partsFrom = parts.length;
       if (c.kind === 'rod') addRod(c, mat, group, cxf, title);
-      else if (c.kind === 'box') compileBox(c, mat, group, cxf, title, others, { wall: def.placement === 'wall' });
+      else if (c.kind === 'box') compileBox(c, c.material ? getMat(c.material, title) : mat, group, cxf, title, others, { wall: def.placement === 'wall' });
       else if (c.kind === 'prism') compilePrism(c, c.material ? getMat(c.material, title) : mat, group, cxf, title);
       else {
         const fmat = c.material ? getMat(c.material, title) : mat;

@@ -8,6 +8,7 @@
 // (the alley) set the room contents aside with a note.
 
 import { SHELLS, shellSize, buildShell } from './index.js';
+import { PAINTS } from '../pieces/paints.js';
 import { buildGableRoof } from './roof.js';
 import { ellipsePoly } from '../geometry.js';
 import { LED_COLORS } from '../lighting.js';
@@ -161,8 +162,11 @@ export function compileShell(prep, { t, fingerWidth, minFeature, cutter, holes, 
     if (!groups.has(p.group)) { groups.set(p.group, newGroup(p.group, mat)); groupMat.set(p.group, mat); }
     const id = addPart(groups.get(p.group), p.name, mat, p.polys, p.scores);
     ids.set(p.key, id);
+    // a painted part (the alley's skyline) shows its paint, and its group says to paint it
+    const paint = p.paint && Object.hasOwn(PAINTS, p.paint) ? PAINTS[p.paint] : null;
+    if (paint) groups.get(p.group).steps.push(`Before gluing, paint the ${p.name.toLowerCase()} (#${id}) ${paint.name}.`);
     // solid: material runs along −n; panes are see-through
-    add3d(0, p.polys, p.plane, xf, mat.color, { thickness: mat.thickness, material: mat.id, part: id, ...(p.role === 'glazing' ? { opacity: GLAZING_OPACITY } : {}) });
+    add3d(0, p.polys, p.plane, xf, paint ? paint.hex : mat.color, { thickness: mat.thickness, material: mat.id, part: id, ...(paint ? { paint: true } : {}), ...(p.role === 'glazing' ? { opacity: GLAZING_OPACITY } : {}) });
   }
   // bought round stock (the spiral stair's dowel post): drawn and billed, never cut
   for (const r of sh.rods || []) {

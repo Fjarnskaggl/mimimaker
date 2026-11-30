@@ -25,6 +25,8 @@ export const PAINTS = {
   plum: { hex: '#6b4160', name: 'plum' },
   teal: { hex: '#2f6869', name: 'teal' },
   tan: { hex: '#b98d62', name: 'tan' },
+  slate: { hex: '#55607a', name: 'slate blue' },
+  print: { hex: '#7f9c93', name: 'a printed picture' },
 };
 
 /** Book cloth colours, picked from by hash() so a row of books varies. */

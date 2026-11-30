@@ -1,4 +1,5 @@
 import { num, cnt } from './params.js';
+import { handleParts } from './fronts.js';
 
 // Seating keeps its parts in order whatever the sliders say: the arms stand
 // at least a fifth above the seat, and the back at least 15% above the arms,
@@ -72,9 +73,10 @@ export const LIVING = [
     components: [
       { kind: 'box', name: 'Base', size: ['base', 'base', 'bh'], faces: 'all', at: ['(w - base) / 2', '(w - base) / 2', 0], holes: { top: [{ circle: ['base / 2', 'base / 2', 'hole', 24] }] } },
       { kind: 'rod', name: 'Stem', stock: 'tube', d: 'd', from: ['w / 2', 'w / 2', 't'], to: ['w / 2', 'w / 2', 'h'] },
-      { kind: 'box', name: 'Shade', size: ['w', 'w', 'shade'], faces: ['front', 'back', 'left', 'right'], at: [0, 0, 'h - t - shade'] },
+      // the shade is paper whatever the lamp is cut from, so it reads as a shade and glows
+      { kind: 'box', name: 'Shade', material: 'paper', size: ['w', 'w', 'shade'], faces: ['front', 'back', 'left', 'right'], at: [0, 0, 'h - shade'] },
       {
-        kind: 'flat', name: 'Shade spider', plane: { floor: { z: 'h' } },
+        kind: 'flat', name: 'Shade spider', material: 'paper', plane: { floor: { z: 'h' } },
         polys: [
           { rect: [0, 0, 'w', 'w'] },
           { when: 'q >= mf', rect: ['rim', 'rim', 'q', 'q'] }, { when: 'q >= mf', rect: ['w - rim - q', 'rim', 'q', 'q'] },
@@ -97,6 +99,7 @@ export const LIVING = [
         scores: { front: [{ fronts: { style: "'doors'", count: 'round(count)', w: 'w - 2 * ov', h: 'h - top' } }] },
       },
       { kind: 'box', name: 'Top', size: ['w', 'd', 'top'], faces: 'all', at: [0, 0, 'h - top'] },
+      ...handleParts({ style: "'doors'", count: 'round(count)', W: 'w - 2 * ov', H: 'h - top', x0: 'ov', y0: 'ov' }),
     ],
     note: 'Build the body, then glue the top on so it overhangs the front and both ends evenly. A strip of washi tape along the top edge looks like veneer.',
   },
@@ -106,7 +109,7 @@ export const LIVING = [
     params: [num('w', 'Width', 100, 170), num('d', 'Depth', 40, 70), num('h', 'Height', 100, 140), cnt('octaves', 'Octaves', 3, 7)],
     defaults: { w: 145, d: 55, h: 120, octaves: 5 },
     let: {
-      kd: 'd * 0.35', kh: 'h * 0.55', kt: 'max(3, 2 * t, h * 0.06)', lw: 'max(4, 2 * t + 1, w * 0.04)',
+      kd: 'd * 0.35', kh: 'h * 0.6', kt: 'max(3, 2 * t, h * 0.06)', lw: 'max(4, 2 * t + 1, w * 0.04)',
       kw: 'w * 0.86', m: '(w - kw) / 2', n: '7 * round(octaves)',
     },
     components: [

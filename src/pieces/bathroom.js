@@ -1,4 +1,5 @@
 import { num } from './params.js';
+import { handleParts } from './fronts.js';
 
 export const BATHROOM = [
   {
@@ -22,11 +23,15 @@ export const BATHROOM = [
     tags: ['water', 'storage'], difficulty: 2,
     params: [num('w', 'Width', 40, 160), num('d', 'Depth', 30, 60), num('h', 'Height', 60, 100)],
     defaults: { w: 80, d: 45, h: 85 },
+    let: { rx: 'min(w * 0.25, w / 2 - t - mf)', ry: 'min(d * 0.22, d / 2 - t - mf)', e: 'min(1, mf / 2)', bdp: 'max(h * 0.18, 2 * t + mf)' },
     components: [{
       kind: 'box', name: 'Vanity', size: ['w', 'd', 'h'], faces: 'all', at: [0, 0, 0],
       scores: { front: [{ fronts: { style: "'doors'", count: 2, w: 'w', h: 'h' } }] },
-      holes: { top: [{ ellipse: ['w / 2', 'd * 0.5', 'min(w * 0.25, w / 2 - t - mf)', 'min(d * 0.22, d / 2 - t - mf)', 32] }] },
-    }],
+      holes: { top: [{ ellipse: ['w / 2', 'd * 0.5', 'rx', 'ry', 32] }] },
+    },
+    { kind: 'box', name: 'Basin', paint: "'white'", when: 'min(rx, ry) * 2 + 2 * e >= 2 * t + mf', size: ['2 * rx + 2 * e', '2 * ry + 2 * e', 'bdp'], faces: ['bottom', 'front', 'back', 'left', 'right'], at: ['w / 2 - rx - e', 'd / 2 - ry - e', 'h - t - bdp'] },
+    ...handleParts({ style: "'doors'", count: 2 })],
+    note: 'Glue the basin box up under the oval hole before closing the vanity.',
   },
   {
     id: 'toilet', label: 'Toilet', theme: 'Bathroom', placement: 'floor', mat: 'card',
