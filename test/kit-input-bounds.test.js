@@ -42,7 +42,7 @@ test('lighting: LED and power box positions are bounded', () => {
   const L = normalizeLighting({ enabled: true, power: { wall: 'back', pos: 1e308, elev: -1e308 },
     leds: [{ mount: 'wall', wall: 'back', pos: 1e308, elev: 1e5 }, { mount: 'ceiling', x: 1e308, y: -1e308 }] });
   for (const v of [L.power.pos, L.power.elev, L.leds[0].pos, L.leds[0].elev, L.leds[1].x, L.leds[1].y]) {
-    assert.ok(Number.isFinite(v) && Math.abs(v) <= 10000, String(v));
+    assert.ok(Number.isFinite(v) && Math.abs(v) <= 20000, String(v));
   }
   const p = lightingProblems({ power: { pos: 1e308 }, leds: [{ pos: 1e308, elev: 1e5, x: 1e308, y: -1e308 }] }).join('\n');
   for (const f of ['power.pos', 'leds[0].pos', 'leds[0].elev', 'leds[0].x', 'leds[0].y']) assert.match(p, new RegExp(f.replace(/[[\].]/g, '\\$&')), f);
@@ -113,7 +113,7 @@ test('materials: thickness is held to 0.05…20 mm', () => {
 test('pieces: x, y, pos and elev are bounded, so the plan never says Infinity', () => {
   const it = { ...defaultKit().items[0] };
   const kit = normalizeKit({ items: [{ ...it, x: 1e308, y: -1e308, pos: 1e308, elev: -1e308 }] });
-  for (const k of ['x', 'y', 'pos', 'elev']) assert.ok(Math.abs(kit.items[0][k]) <= 10000, k);
+  for (const k of ['x', 'y', 'pos', 'elev']) assert.ok(Math.abs(kit.items[0][k]) <= 20000, k);
   assert.doesNotMatch(planSVG(kit), /NaN|Infinity/);
   assert.match(problemsOf({ ...defaultKit(), items: [{ ...it, x: 1e308 }] }), /items\[0\]\.x/);
 });

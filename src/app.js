@@ -5,7 +5,7 @@
 // shows only the selected thing; a Checks pill instead of warning banners;
 // the piece library in a drawer; room types in a Start dialog.
 
-import { compileKit, MAX_OPENINGS } from './kit.js';
+import { compileKit, kitFull } from './kit.js';
 import { CATALOG, defaultKit, defaultMaterialFor } from './catalog.js';
 import { applyRoomType } from './templates.js';
 import { rotateItem, snap, findFreeSpot } from './plan.js';
@@ -154,7 +154,7 @@ function select(sel) {
 const { selectedEntity, drawPlan, planAction, buildPlan, onKey } = createPlanEditor({
   getKit: () => kit, view, select,
   renderInspector: (opts) => renderInspector(opts), markPlanPoint: () => markPlanPoint(),
-  changed, restructured, undoToast: (msg) => hist.undoToast(msg), undo, redo, closePops: () => closePops({ refocus: true }), closeDrawer,
+  changed, restructured, undoToast: (msg) => hist.undoToast(msg), toast, undo, redo, closePops: () => closePops({ refocus: true }), closeDrawer,
 });
 
 const { renderInspector, refreshCircuit, markPlanPoint, turnLightsOn } = createInspector({
@@ -188,6 +188,8 @@ function roomThumb(id) {
 }
 
 function addPiece(type) {
+  const full = kitFull(kit, 'piece'); // undo, redo and a reload keep at most this many
+  if (full) { toast(full); return; }
   const def = CATALOG[type];
   const item = { type, params: { ...def.defaults }, material: defaultMaterialFor(def, kit.materials) };
   if (def.placement === 'wall') Object.assign(item, { wall: 'back', pos: Math.round(kit.room.width / 2), elev: 150 });
@@ -198,7 +200,8 @@ function addPiece(type) {
   toast(`Added ${def.label.toLowerCase()}. Drag it on the floor plan to place it.`);
 }
 function addOpening(kind) {
-  if (kit.openings.length >= MAX_OPENINGS) { toast(`A kit holds up to ${MAX_OPENINGS} openings.`, 'error'); return; }
+  const full = kitFull(kit, 'opening');
+  if (full) { toast(full); return; }
   const o = kind === 'door'
     ? { wall: 'right', kind: 'door', pos: Math.round(kit.room.depth / 2), sill: 0, width: 80, height: 200, trim: true }
     : { wall: 'back', kind: 'window', pos: Math.round(kit.room.width / 2), sill: 90, width: 60, height: 90, trim: true };

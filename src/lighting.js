@@ -110,7 +110,7 @@ const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const oneOf = (list) => list.join(', ');
 /** Where a light or the power box may sit (cm): wider than any room, but never Infinity. */
-const PLACE_RANGE = [-10000, 10000];
+const PLACE_RANGE = [-20000, 20000];
 /** A number of cm held to PLACE_RANGE: 'what's wrong' text, or '' when it's fine. */
 const placeProblem = (v) => (!isNum(v) ? 'must be a number of cm' : v < PLACE_RANGE[0] || v > PLACE_RANGE[1] ? `must be a number of cm from ${PLACE_RANGE[0]} to ${PLACE_RANGE[1]}` : '');
 const clampPlace = (v) => Math.min(PLACE_RANGE[1], Math.max(PLACE_RANGE[0], v));
