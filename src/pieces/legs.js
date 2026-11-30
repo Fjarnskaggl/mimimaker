@@ -4,11 +4,13 @@
 // stack is exactly its size), never narrower than the cutter's smallest strip.
 
 /** `let` names: lw (leg width), li (inset from the corners). W and D are the area the legs stand under. */
-export const legLets = (W = 'w', D = 'd', inset = 0.02) => ({
+export const legLets = (W = 'w', D = 'd', inset = 0.02, top = null) => ({
   lw: `ceil(max(mf, min(${W}, ${D}) * 0.06) / t - 0.01) * t`,
   li: `min(${W}, ${D}) * ${inset}`,
-  // room for four legs with a cuttable gap between each pair; tiny pieces keep solid ends instead
-  fits: `min(${W}, ${D}) - 2 * min(${W}, ${D}) * ${inset} - 2 * ceil(max(mf, min(${W}, ${D}) * 0.06) / t - 0.01) * t >= mf`,
+  // room for four legs with a cuttable gap between each pair, and legs at
+  // least as tall as they are wide (a shorter post would laminate
+  // across its height); otherwise the piece keeps solid ends instead
+  fits: `min(${W}, ${D}) - 2 * li - 2 * lw >= mf${top ? ` && (${top}) > lw * 1.05` : ''}`,
 });
 
 /** Four legs from the floor up to z = top, in the W × D area from (x0, y0). */

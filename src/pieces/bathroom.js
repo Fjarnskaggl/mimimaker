@@ -42,7 +42,7 @@ export const BATHROOM = [
     // an oval bowl in front of the tank, a seat ring on it and the lid standing up against the tank
     let: {
       tank: 'd * 0.28', seat: 'h * 0.52', bw: 'w * 0.9', bd: 'd - tank', bx: '(w - bw) / 2',
-      bh: 'board ? max(1, round((seat - t) / t)) * t : seat - t', sr: 'max(mf * 1.1, bw * 0.16)',
+      bh: 'board ? max(1, round((seat - t) / t)) * t : seat - t', sr: 'max(mf * 1.6, bw * 0.16)',
       lw: 'bw * 0.8', lh: 'min(h - bh - t, bd * 0.75)',
     },
     components: [

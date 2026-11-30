@@ -3,7 +3,7 @@ import { legLets, legParts, apronParts } from './legs.js';
 import { handleParts } from './fronts.js';
 
 // a top on four legs with aprons between them, the top a whole number of layers
-const tableLets = { tt: 'max(1, round(max(mf * 0.5, h * 0.04) / t)) * t', ah: 'max(mf, h * 0.08)', ...legLets() };
+const tableLets = { tt: 'max(1, round(max(mf * 0.5, h * 0.04) / t)) * t', ah: 'max(mf, h * 0.08)', ...legLets('w', 'd', 0.02, 'h - tt') };
 const tableParts = (name) => [
   { kind: 'box', name, when: 'fits', size: ['w', 'd', 'tt'], faces: 'all', solid: true, at: [0, 0, 'h - tt'] },
   // too small for four legs: a top on two solid ends
@@ -42,7 +42,7 @@ export const BASICS = [
     defaults: { w: 120, d: 70, h: 75 },
     let: tableLets,
     components: tableParts('Table top'),
-    note: 'Glue each leg’s layers into a post, then glue the legs into the corners under the top and the aprons between them.',
+    note: 'Glue each leg’s layers into a post, then glue the legs into the corners under the top and the aprons between them. A very small table has two solid ends instead.',
   },
   {
     id: 'chair', label: 'Chair', theme: 'Basics', placement: 'floor', mat: 'board',
@@ -51,13 +51,15 @@ export const BASICS = [
     defaults: { w: 45, d: 45, seat: 45, back: 90 },
     // the backrest always rises well clear of the seat (at least 1.4 × its height)
     size: ['w', 'd', 'max(back, seat * 1.4)'],
-    let: { bk: 'max(back, seat * 1.4)', st: 'max(1, round(max(mf * 0.5, seat * 0.06) / t)) * t', ...legLets('w', 'd - t') },
+    let: { bk: 'max(back, seat * 1.4)', st: 'max(1, round(max(mf * 0.5, seat * 0.06) / t)) * t', ...legLets('w', 'd - t', 0.02, 'seat - st') },
     components: [
-      { kind: 'box', name: 'Seat', size: ['w', 'd - t', 'st'], faces: 'all', solid: true, at: [0, 0, 'seat - st'] },
+      { kind: 'box', name: 'Seat', when: 'fits', size: ['w', 'd - t', 'st'], faces: 'all', solid: true, at: [0, 0, 'seat - st'] },
+      // too small for legs: a seat on two solid sides
+      { kind: 'box', name: 'Seat', when: '!fits', size: ['w', 'd - t', 'seat'], faces: ['top', 'left', 'right'], at: [0, 0, 0] },
       ...legParts('seat - st', 'w', 'd - t'),
       { kind: 'flat', name: 'Backrest', polys: [{ arch: [0, 0, 'w', 'bk - seat + st', 'min(w * 0.25, (bk - seat) * 0.5)'] }], plane: { upright: { y: 'd - t', z: 'seat - st' } } },
     ],
-    note: 'Glue the legs under the seat’s corners, then the backrest against the back edge of the seat.',
+    note: 'Glue the legs under the seat’s corners (a very small chair has solid sides instead), then the backrest against the back edge of the seat.',
   },
   {
     id: 'bench', label: 'Bench / coffee table', theme: 'Basics', placement: 'floor', mat: 'board',
@@ -66,7 +68,7 @@ export const BASICS = [
     defaults: { w: 100, d: 40, h: 45 },
     let: tableLets,
     components: tableParts('Bench top'),
-    note: 'Glue the legs into the corners under the top and the aprons between them.',
+    note: 'Glue the legs into the corners under the top and the aprons between them. A very small bench has two solid ends instead.',
   },
   {
     id: 'desk', label: 'Desk', theme: 'Basics', placement: 'floor', mat: 'board',

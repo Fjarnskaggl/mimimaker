@@ -18,13 +18,13 @@ export const BEDROOM = [
     // legs, a frame on them and a mattress on the frame, its top at the base
     // height (frame and mattress whole layers in board, so they stack flush); one pillow on a narrow bed, two on a wide one
     let: {
-      hb: 'max(head, h * 1.5)', ...legLets('w', 'd - t', 0),
-      lg: 'h * 0.3', fh: 'board ? max(1, round(h * 0.3 / t)) * t : h * 0.3', mi: 'min(w, d) * 0.015', mz: 'lg + fh', mh: 'board ? max(1, floor((h - lg - fh) / t + 0.01)) * t : h - lg - fh',
+      hb: 'max(head, h * 1.5)', ...legLets('w', 'd - t', 0, 'h * 0.3'),
+      lg: 'fits ? h * 0.3 : 0', fh: 'board ? max(1, round((fits ? h * 0.3 : h * 0.6) / t)) * t : fits ? h * 0.3 : h * 0.6', mi: 'min(w, d) * 0.015', mz: 'lg + fh', mh: 'board ? max(1, floor((h - lg - fh) / t + 0.01)) * t : h - lg - fh',
       np: 'w > d * 0.6 ? 2 : 1', pd: 'd * 0.14', ph: 'ceil(max(mf, h * 0.18) / t - 0.01) * t', pw: '(w - 2 * mi) / (w > d * 0.6 ? 2 : 1)',
     },
     components: [
-      ...legParts('lg', 'w', 'd - t'),
       { kind: 'box', name: 'Bed frame', size: ['w', 'd - t', 'fh'], faces: 'all', at: [0, 0, 'lg'] },
+      ...legParts('lg', 'w', 'd - t'),
       { kind: 'box', name: 'Mattress', paint: "'linen'", size: ['w - 2 * mi', 'd - t - mi', 'mh'], faces: 'all', at: ['mi', 'mi', 'mz'] },
       {
         repeat: 'np', as: 'k', each: {

@@ -101,3 +101,49 @@ test('the reworked pieces build at every size, in board and card', () => {
     }
   }
 });
+
+/** The lowest point of a piece's parts, above the room floor (mm). */
+function lift(c) {
+  const ids = new Set(mine(c).map((p) => p.id));
+  const zs = c.faces3d.filter((f) => ids.has(f.part)).flatMap((f) => f.polys[0].flatMap((q) => [q[2], q[2] - f.n[2] * (f.thickness || 0)]));
+  const floor = Math.min(...c.faces3d.filter((f) => f.layer === 0 && Math.abs(f.n[2]) > 0.99).flatMap((f) => f.polys[0].map((q) => q[2])));
+  return Math.min(...zs) - floor;
+}
+
+test('without room for legs, seats and beds still stand on the floor', () => {
+  for (const [type, params, scale] of [['chair', { w: 30, d: 30 }, 24], ['chair', {}, 48], ['bed', { w: 60, d: 120, h: 15 }, 87], ['table', { w: 20, d: 20, h: 20 }, 24]]) {
+    const kit = soloKit(base, type, params, 'chip2');
+    kit.scale = scale;
+    const c = compileKit(kit);
+    assert.ok(lift(c) < 3, `${type} 1:${scale} ${JSON.stringify(params)} starts ${lift(c).toFixed(1)} mm up`);
+  }
+});
+
+test('short legs are dropped rather than laminated across their height', () => {
+  for (const [type, params, m] of [['bed', { h: 30 }, 'chip15'], ['bed', { w: 220, d: 240, h: 48, head: 40 }, 'bass16'], ['bench', { h: 10 }, 'bass16']]) {
+    const kit = soloKit(base, type, params, m);
+    const c = compileKit(kit);
+    const [r] = attachmentReport(kit, c);
+    assert.deepEqual(r.crossings, [], `${type} ${JSON.stringify(params)}`);
+    assert.deepEqual(c.warnings.filter((w) => /Leg \d/.test(w.msg)).map((w) => w.msg), []);
+  }
+});
+
+test('the toilet seat ring is never narrower than the cutter manages', async () => {
+  const { narrowestStrip } = await import('../src/geometry.js');
+  for (const params of [{}, { w: 30, d: 80 }, { w: 50, d: 50 }]) {
+    for (const m of ['chip2', 'card110']) {
+      const kit = soloKit(base, 'toilet', params, m);
+      const c = compileKit(kit);
+      const seat = mine(c).find((p) => p.name === 'Seat');
+      assert.ok(narrowestStrip(seat.polys) >= (m === 'chip2' ? 3 : 1.5) - 0.01, `${m} ${JSON.stringify(params)}: ${narrowestStrip(seat.polys).toFixed(2)}`);
+    }
+  }
+});
+
+test('the desk guide attaches the legs and drawers to the top, not the left legs to the drawers', async () => {
+  const { buildSteps } = await import('../src/build/steps.js');
+  const { kit, c } = compileSolo('desk');
+  const text = buildSteps(kit, c).map((s) => s.text.join(' ')).join('\n');
+  assert.doesNotMatch(text, /leg 1 to the drawers/i);
+});
