@@ -4,6 +4,7 @@
 // hash(k, seed) so a row of books varies but repeats for the same seed.
 
 import { num, cnt, sel } from './params.js';
+import { pickBook } from './paints.js';
 
 export const ACCESSORIES = [
   {
@@ -13,10 +14,13 @@ export const ACCESSORIES = [
     defaults: { count: 8, h: 24, th: 3, d: 17, seed: 7 },
     size: ['th * round(count)', 'd', 'h'],
     components: [{
-      repeat: 'round(count)', as: 'k', let: { bh: 'max(mf, h * (0.68 + 0.32 * hash(k, seed)))', bt: 'max(1, floor(th / t + 0.01)) * t' },
-      each: { kind: 'box', name: 'Book {k + 1}', size: ['bt', 'd', 'bh'], faces: 'all', solid: true, at: ['k * bt', 0, 0] },
+      // each book its own height, depth and cloth colour; the spines stand
+      // flush along the front, so the depth shows at the back and the top
+      repeat: 'round(count)', as: 'k',
+      let: { bh: 'max(mf, h * (0.68 + 0.32 * hash(k, seed)))', bt: 'max(1, floor(th / t + 0.01)) * t', bd: 'max(mf, d * (0.8 + 0.2 * hash(k + 31, seed)))' },
+      each: { kind: 'box', name: 'Book {k + 1}', size: ['bt', 'bd', 'bh'], faces: 'all', solid: true, at: ['k * bt', 0, 0], paint: pickBook('hash(k + 17, seed)') },
     }],
-    note: 'Each book is a few card layers glued into a little block: use a coloured layer on each side for the covers and ink a title on the spine. Glue the books side by side on a shelf. Change "Variation" for a different row.',
+    note: 'Each book is a few card layers glued into a little block: use a coloured layer on each side for the covers and ink a title on the spine; the 3D view shows a mix of cloth colours to choose from. Glue the books side by side on a shelf. Change "Variation" for a different row.',
   },
   {
     id: 'bakery', label: 'Bakery treats', theme: 'Accessories', placement: 'floor', mat: 'card',
@@ -91,7 +95,7 @@ export const ACCESSORIES = [
     },
     components: [
       { kind: 'box', name: 'Pot', size: ['P', 'P', 'ph'], faces: 'all', at: ['(W - P) / 2', 0, 0], holes: { top: [{ rect: ['(P - sw) / 2 - 0.2', '(P - slot) / 2', 'sw + 0.4', 'slot'] }] } },
-      { kind: 'flat', name: 'Leaves', plane: { upright: { y: '(P - t) / 2', z: 't' } }, polys: [{ plant: ['W', 'lh', 'lobes', 'sw', 'ph - t + gap'] }] },
+      { kind: 'flat', name: 'Leaves', paint: "kind == 'fern' ? 'fern' : 'leaf'", plane: { upright: { y: '(P - t) / 2', z: 't' } }, polys: [{ plant: ['W', 'lh', 'lobes', 'sw', 'ph - t + gap'] }] },
     ],
     note: 'Fold the pot (its top is the soil), cut the leaves from green card and push the stem down through the slot to the pot floor; dot the top with glue and "soil". Line several up on a window sill.',
   },

@@ -8,6 +8,7 @@
 // an empty list means the piece is valid.
 
 import { compileExpr, templateExprs, FUNCTIONS, CONSTANTS } from './expr.js';
+import { PAINTS } from './paints.js';
 
 export const FACES = ['bottom', 'top', 'front', 'back', 'left', 'right'];
 export const PLACEMENTS = ['floor', 'wall'];
@@ -28,8 +29,8 @@ export const SCORES = [...Object.keys(SCORE_ARGS), 'line', 'loop', 'fronts'];
 export const PLANES = ['upright', 'floor', 'custom'];
 
 const HEADER = ['id', 'label', 'theme', 'placement', 'mat', 'params', 'defaults', 'size', 'let', 'components', 'note', 'tags', 'difficulty'];
-const BOX_FIELDS = ['kind', 'name', 'size', 'at', 'faces', 'shelves', 'scores', 'holes', 'when', 'material', 'solid'];
-const FLAT_FIELDS = ['kind', 'name', 'polys', 'scores', 'plane', 'wall', 'surface', 'at', 'when', 'material'];
+const BOX_FIELDS = ['kind', 'name', 'size', 'at', 'faces', 'shelves', 'scores', 'holes', 'when', 'material', 'solid', 'paint'];
+const FLAT_FIELDS = ['kind', 'name', 'polys', 'scores', 'plane', 'wall', 'surface', 'at', 'when', 'material', 'paint'];
 const ROD_FIELDS = ['kind', 'name', 'stock', 'd', 'from', 'to', 'at', 'when'];
 const REPEAT_FIELDS = ['repeat', 'as', 'let', 'each', 'when'];
 const IDENT_RE = /^[A-Za-z_]\w*$/;
@@ -242,12 +243,24 @@ export function validatePiece(piece) {
     }
   };
 
+  // A paint is an expression giving a PAINTS key. Every word in quotes must
+  // be a paint, or an option of a select parameter it is compared with.
+  const options = new Set(params.flatMap((q) => (q?.type === 'select' && Array.isArray(q.options) ? q.options : [])));
+  const paint = (path, v, scope) => {
+    expr(path, v, scope);
+    if (typeof v !== 'string') return;
+    for (const [, word] of v.matchAll(/'([^']*)'/g)) {
+      if (!Object.hasOwn(PAINTS, word) && !options.has(word)) err(path, `unknown paint "${word}" (use ${Object.keys(PAINTS).join(', ')})`);
+    }
+  };
+
   const component = (path, c, scope) => {
     if (!isObj(c)) { err(path, 'must be an object'); return; }
     if (!KINDS.includes(c.kind)) { err(`${path}.kind`, `must be one of ${KINDS.join(', ')}`); return; }
     template(`${path}.name`, c.name, scope);
     if (c.at !== undefined) exprList(`${path}.at`, c.at, scope, 3);
     if (c.material !== undefined && !str(c.material)) err(`${path}.material`, 'must be a material id');
+    if (c.paint !== undefined) paint(`${path}.paint`, c.paint, scope);
     if (c.kind === 'rod') {
       for (const k of Object.keys(c)) if (!ROD_FIELDS.includes(k)) err(`${path}.${k}`, 'unknown field');
       oneOf(`${path}.stock`, c.stock, STOCKS);

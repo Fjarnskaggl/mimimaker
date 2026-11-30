@@ -95,6 +95,7 @@ function component(c, env) {
   }
   if (c.at) out.at = vec(c.at, env);
   if (c.material) out.material = c.material;
+  if (c.paint !== undefined) out.paint = ev(c.paint, env);
   return out;
 }
 

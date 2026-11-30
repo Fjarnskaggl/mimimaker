@@ -636,12 +636,12 @@
    "flat:Menu board"
   ],
   "cases": {
-   "defaults@board": "21002a94d6f8246f",
-   "defaults@card": "21002a94d6f8246f",
-   "min@board": "62aeaff88bf13ce9",
-   "min@card": "62aeaff88bf13ce9",
-   "max@board": "4569b9e746b143a9",
-   "max@card": "4569b9e746b143a9"
+   "defaults@board": "dc88d737898c5dd7",
+   "defaults@card": "dc88d737898c5dd7",
+   "min@board": "902bbc09fa2edb70",
+   "min@card": "902bbc09fa2edb70",
+   "max@board": "1ab8ea5abe26a4bb",
+   "max@card": "1ab8ea5abe26a4bb"
   }
  },
  "shopshelving": {
@@ -701,12 +701,12 @@
    "box:Book 3"
   ],
   "cases": {
-   "defaults@board": "fa6a93c5fd2dd46f",
-   "defaults@card": "e629c4ec8a23a6e2",
-   "min@board": "c3fa2b79ebcc59b2",
-   "min@card": "c448b31fce6481f6",
-   "max@board": "9ddf1fdd8a5ad8bd",
-   "max@card": "83bc6857217f438d"
+   "defaults@board": "cac04cecb2bb1983",
+   "defaults@card": "bef12e43dd9731f8",
+   "min@board": "8d752e283fa93bbd",
+   "min@card": "ec84f616079389a2",
+   "max@board": "7ce0601ccc586408",
+   "max@card": "57076112e9c3c0a5"
   }
  },
  "windowseat": {
@@ -787,12 +787,12 @@
    "flat:Leaves"
   ],
   "cases": {
-   "defaults@board": "68f1576ddf0131dc",
-   "defaults@card": "1ba1bfc30b2e9b7f",
-   "min@board": "4119685d186a4198",
-   "min@card": "448be78351d1c147",
-   "max@board": "778472a665c5bc82",
-   "max@card": "7ca71d445564ecef"
+   "defaults@board": "eae6b649a1275071",
+   "defaults@card": "479576061c9d604d",
+   "min@board": "7267c914971a7081",
+   "min@card": "383796e2822d9bd4",
+   "max@board": "ec423db48a559fff",
+   "max@card": "e2578575298feb2a"
   }
  },
  "frame": {
@@ -832,12 +832,12 @@
    "flat:TV"
   ],
   "cases": {
-   "defaults@board": "eb210d7920830140",
-   "defaults@card": "eb210d7920830140",
-   "min@board": "d3ba56c28e2ce0a7",
-   "min@card": "d3ba56c28e2ce0a7",
-   "max@board": "f79961953b35f7e3",
-   "max@card": "f79961953b35f7e3"
+   "defaults@board": "06b78d110eeebf5c",
+   "defaults@card": "06b78d110eeebf5c",
+   "min@board": "331a8a9d562b1493",
+   "min@card": "331a8a9d562b1493",
+   "max@board": "c0bfd1811a9800ce",
+   "max@card": "c0bfd1811a9800ce"
   }
  },
  "curtains": {
@@ -896,12 +896,12 @@
    "flat:Crown B"
   ],
   "cases": {
-   "defaults@board": "a5d10a089cfb989f",
-   "defaults@card": "d300b9d3f929ae1a",
-   "min@board": "e260a27a5bfe3d4e",
-   "min@card": "6fc86c573fd6f1f0",
-   "max@board": "b06a148e56e19206",
-   "max@card": "1172beab66cb5eb5"
+   "defaults@board": "6bc98b251a881775",
+   "defaults@card": "a766f319e0e3cdc0",
+   "min@board": "f4af6280ffc2e83c",
+   "min@card": "844daf8545b3ac56",
+   "max@board": "b721120c0eef6b79",
+   "max@card": "8bf0f6132bca7bea"
   }
  },
  "planter": {
@@ -912,17 +912,17 @@
    "flat:Greenery"
   ],
   "cases": {
-   "defaults@board": "0dcc89a7a7d0036e",
-   "defaults@card": "73a7bb2a61e371d3",
-   "min@board": "b04472f951be39c4",
-   "min@card": "bba322eed3ad9ec1",
-   "max@board": "3059be599bc174c2",
-   "max@card": "61f0f138cce74267"
+   "defaults@board": "cb1cf01e27fd7ec2",
+   "defaults@card": "66c64da9d07d8cc3",
+   "min@board": "c78360cbf13395dc",
+   "min@card": "154fe204fb4cbcb1",
+   "max@board": "047a89d15d860b31",
+   "max@card": "72c8f1991cf350c3"
   }
  },
  "bookrow": {
   "label": "Row of books",
-  "meta": "d250151305023595",
+  "meta": "88bc0f09f5a33016",
   "components": [
    "box:Book 1",
    "box:Book 2",
@@ -934,12 +934,12 @@
    "box:Book 8"
   ],
   "cases": {
-   "defaults@board": "24c8adee4d2f47f0",
-   "defaults@card": "0ad566bcd7f40095",
-   "min@board": "88d721b3fb518d5a",
-   "min@card": "e301e84bafaa08e9",
-   "max@board": "c778ebb9137ac7cd",
-   "max@card": "771b047bb7bc46d2"
+   "defaults@board": "cd58e547772a8683",
+   "defaults@card": "00c6404f52ed20ce",
+   "min@board": "28d3dd7ea47226cc",
+   "min@card": "6b652d897ce798b1",
+   "max@board": "0018ae31ad1c07a7",
+   "max@card": "535e7eebd3da6bf3"
   }
  },
  "bakery": {
@@ -1013,18 +1013,18 @@
    "flat:Leaves"
   ],
   "cases": {
-   "defaults@board": "fddf0655039776da",
-   "defaults@card": "7d8d9cbf398d811f",
-   "min@board": "f1bf7d13f4e7ed5b",
-   "min@card": "e1fdf2dccb86e8ba",
-   "max@board": "74ffffed88f4cbe7",
-   "max@card": "4436ce6f8f30fdfa",
-   "kind=succulent@board": "fddf0655039776da",
-   "kind=succulent@card": "7d8d9cbf398d811f",
-   "kind=fern@board": "98be24f477a6f57a",
-   "kind=fern@card": "fdce13583212af08",
-   "kind=grass@board": "e5d8697525368fdb",
-   "kind=grass@card": "3e3a2ff63ecbc83e"
+   "defaults@board": "27ed2d25d6a2e491",
+   "defaults@card": "aa5ce7533446c345",
+   "min@board": "44b5f053cfc14aa3",
+   "min@card": "03ca6541ad39f02c",
+   "max@board": "2ee5f6cb7b121c99",
+   "max@card": "3f8b3bb5d4c60169",
+   "kind=succulent@board": "27ed2d25d6a2e491",
+   "kind=succulent@card": "aa5ce7533446c345",
+   "kind=fern@board": "ceef18c81191ba6a",
+   "kind=fern@card": "93dabc667fbd4927",
+   "kind=grass@board": "1c8614a1c4865eda",
+   "kind=grass@card": "036d186c5f7a7404"
   }
  }
 }

@@ -1,4 +1,5 @@
 import { num, cnt } from './params.js';
+import { pickBook } from './paints.js';
 
 export const LIBRARY = [
   {
@@ -37,7 +38,7 @@ export const LIBRARY = [
       repeat: 'round(count)', as: 'k', let: { shrink: '1 - 0.08 * (k % 3)', bh: 'board ? max(1, round(h / t)) * t : h' },
       each: {
         kind: 'box', name: 'Book {k + 1}', size: ['w * shrink', 'd * shrink', 'bh'], faces: 'all',
-        at: ['(w * (1 - shrink)) / 2', '(d * (1 - shrink)) / 2', 'k * bh'],
+        at: ['(w * (1 - shrink)) / 2', '(d * (1 - shrink)) / 2', 'k * bh'], paint: pickBook('hash(k + 17, 5)'),
       },
     }],
   },

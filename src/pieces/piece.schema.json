@@ -84,6 +84,7 @@
         "scores": { "type": "object", "propertyNames": { "$ref": "#/$defs/face" }, "additionalProperties": { "type": "array", "items": { "$ref": "#/$defs/scoreEntry" } } },
         "holes": { "type": "object", "propertyNames": { "$ref": "#/$defs/face" }, "additionalProperties": { "type": "array", "items": { "$ref": "#/$defs/shapeEntry" } } },
         "when": { "$ref": "#/$defs/expr" }, "material": { "type": "string" },
+        "paint": { "$ref": "#/$defs/expr", "description": "A colour the part is finished in after cutting: an expression giving a paint name from paints.js ('leaf', 'black', …). The 3D views show it and the steps say to colour it." },
         "solid": { "type": "boolean", "description": "Laminate it: layers stacked across its thinnest side instead of a jointed box. Board blocks too thin to joint are laminated anyway." }
       }
     },
@@ -94,7 +95,8 @@
         "polys": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/shapeEntry" }, "description": "First shape is the outline, the rest are holes." },
         "scores": { "type": "array", "items": { "$ref": "#/$defs/scoreEntry" } },
         "plane": { "$ref": "#/$defs/plane" }, "wall": { "type": "boolean" }, "surface": { "type": "boolean" },
-        "at": { "$ref": "#/$defs/vec3" }, "when": { "$ref": "#/$defs/expr" }, "material": { "type": "string" }
+        "at": { "$ref": "#/$defs/vec3" }, "when": { "$ref": "#/$defs/expr" }, "material": { "type": "string" },
+        "paint": { "$ref": "#/$defs/expr", "description": "A colour the part is finished in after cutting: an expression giving a paint name from paints.js ('leaf', 'black', …). The 3D views show it and the steps say to colour it." }
       }
     },
     "plane": {
