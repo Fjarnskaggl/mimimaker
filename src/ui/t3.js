@@ -9,6 +9,7 @@ import { makeZip } from '../zip.js';
 import { kitMaterialCost } from '../export/cost.js';
 import { DEFAULT_MATERIALS, TOOL_NAMES, withMaterialDefaults, newMaterial, duplicateMaterial, materialInUse, defaultCurrency, formatMoney, toolSettings, switchBlade, MACHINES, machineFor, BED_LIMITS, cleanOverrides } from '../materials.js';
 import { h as el } from './dom.js';
+import { keepFocus } from './focus.js';
 
 
 /** Download buttons for one sheet card (one per file the machine needs). */
@@ -196,7 +197,10 @@ export function materialLibrary({ kit, machine, onChange, onRestructure, open = 
   const cost = el('div', { class: 'mat-cost', 'aria-live': 'polite' });
   let last = null, shown = [];
 
-  const restructure = () => { render(); onRestructure(); };
+  const restructure = (focusAfter) => { render(focusAfter); onRestructure(); };
+  const nameField = (m) => m && root.querySelector(`.mat-row[data-material="${CSS.escape(m.id)}"] input[aria-label="Material name"]`);
+  // where focus goes when a rebuild takes its control away: the Materials summary, else the first name field
+  const fallback = () => root.closest('details')?.querySelector(':scope > summary') || root.querySelector('input[aria-label="Material name"]');
 
   function settingsPanel(m) {
     const d = withMaterialDefaults(m);
@@ -233,9 +237,12 @@ export function materialLibrary({ kit, machine, onChange, onRestructure, open = 
       type: 'button', class: 'mm-btn mm-btn--sm mat-delete', 'data-material': m.id, title: deleteTitle(m, inUse, only),
       onclick: () => {
         if (materialInUse(kit, m.id, last) || kit.materials.length === 1) { render(); return; } // went into use since the last render
+        // focus goes to a neighbouring material's name (the one below, else above), not the next Delete
+        const i = kit.materials.indexOf(m);
+        const had = root.contains(document.activeElement);
         kit.materials = kit.materials.filter((x) => x !== m);
         open.delete(m.id);
-        restructure();
+        restructure(had ? () => nameField(kit.materials[Math.min(i, kit.materials.length - 1)]) : null);
       },
     }, 'Delete');
     b.disabled = inUse || only;
@@ -267,11 +274,16 @@ export function materialLibrary({ kit, machine, onChange, onRestructure, open = 
 
   // Re-entrancy guard: removing a focused input fires its change event in
   // the middle of replaceChildren, which would otherwise render twice.
+  // keepFocus puts focus back on the same control in the new rows (the app's
+  // own keepFocus runs too late: by then this rebuild has dropped it on body);
+  // focusAfter(), when given, names the control to focus instead.
   let rendering = false;
-  function render() {
+  function render(focusAfter) {
     if (rendering) return;
     rendering = true;
-    try { renderNow(); } finally { rendering = false; }
+    try {
+      keepFocus(root, () => { renderNow(); focusAfter?.()?.focus({ preventScroll: true }); }, fallback);
+    } finally { rendering = false; }
   }
   function renderNow() {
     shown = [...kit.materials];

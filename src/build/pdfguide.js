@@ -15,6 +15,7 @@ import { buildSteps, stepJointKinds } from './steps.js';
 import { jointGraph } from './joints.js';
 import { billOfMaterials, costText, totalText } from './bom.js';
 import { explodedViewSVG, faceParts } from './exploded.js';
+import { materialSheetCells } from '../guide.js';
 
 const MARGIN = 15;
 const PT = 25.4 / 72; // mm per point
@@ -191,10 +192,7 @@ export function guidePDF(kit, compiled, { creator = '', licence = '', remix = ''
   const heroH = Math.min(130, H - f.y - 90);
   drawSVG(f.c, renderScene(compiled.faces3d), MARGIN, f.y, f.width, heroH);
   f.y += heroH + 6;
-  f.table([['Material', 'Thick', 'Sheets'], ...usedMats.map((m) => {
-    const n = sheets.filter((s) => s.material.id === m.id).length;
-    return [m.name, `${m.thickness} mm`, `${n} × ${m.sheet[0]}×${m.sheet[1]} mm`];
-  })], [0, 95, 125]);
+  f.table([['Material', 'Thick', 'Sheets'], ...materialSheetCells(usedMats, sheets).map(({ m, text }) => [m.name, `${m.thickness} mm`, text])], [0, 95, 125]);
 
   // ------------------------------------------------------- what you need
   if (bom) {
