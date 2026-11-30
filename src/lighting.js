@@ -111,16 +111,30 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const oneOf = (list) => list.join(', ');
 /** Where a light or the power box may sit (cm): wider than any room, but never Infinity. */
 const PLACE_RANGE = [-20000, 20000];
-/** A number of cm held to PLACE_RANGE: 'what's wrong' text, or '' when it's fine. */
-const placeProblem = (v) => (!isNum(v) ? 'must be a number of cm' : v < PLACE_RANGE[0] || v > PLACE_RANGE[1] ? `must be a number of cm from ${PLACE_RANGE[0]} to ${PLACE_RANGE[1]}` : '');
-const clampPlace = (v) => Math.min(PLACE_RANGE[1], Math.max(PLACE_RANGE[0], v));
+/** A number of cm held to `range`: 'what's wrong' text, or '' when it's fine. */
+const placeProblem = (v, [lo, hi]) => (!isNum(v) ? 'must be a number of cm' : v < lo || v > hi ? `must be a number of cm from ${lo} to ${hi}` : '');
+const clampPlace = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
+/**
+ * The range for a light's or the power box's `key`: PLACE_RANGE, or in a
+ * shelled kit `places` ({ width, depth, height } as [lo, hi] cm from the
+ * shell's own room, see shellPlaces in kit.js), since a shell sizes its roof to them.
+ */
+function placeRange(key, wall, places) {
+  if (!places) return PLACE_RANGE;
+  if (key === 'elev') return places.height;
+  if (key === 'x') return places.width;
+  if (key === 'y') return places.depth;
+  if (wall === 'back') return places.width;
+  if (LIGHT_WALLS.includes(wall)) return places.depth;
+  return places.width[1] > places.depth[1] ? places.width : places.depth;
+}
 
 /**
  * The one cleaning pass for kit.lighting: values that are present and wrong
  * are replaced (or removed, so their default applies), missing ones are left
  * alone. Returns the cleaned copy and a `field: what's wrong` list.
  */
-export function cleanLighting(L, at = '') {
+export function cleanLighting(L, at = '', places = null) {
   const problems = [];
   const bad = (path, msg) => problems.push(`${[at, path].filter(Boolean).join('.')} ${msg}`);
   if (!isObj(L)) {
@@ -148,8 +162,9 @@ export function cleanLighting(L, at = '') {
       pick('switch', Object.keys(SWITCHES));
       pick('switchAt', SWITCH_FACES);
       for (const key of ['pos', 'elev']) {
-        const why = key in p && placeProblem(p[key]);
-        if (why) { bad(`power.${key}`, why); p[key] = isNum(p[key]) ? clampPlace(p[key]) : 20; }
+        const range = placeRange(key, p.wall, places);
+        const why = key in p && placeProblem(p[key], range);
+        if (why) { bad(`power.${key}`, why); p[key] = isNum(p[key]) ? clampPlace(p[key], range) : 20; }
       }
     }
   }
@@ -157,7 +172,7 @@ export function cleanLighting(L, at = '') {
     if (!Array.isArray(out.leds)) { bad('leds', 'must be a list'); out.leds = []; } else {
       if (out.leds.length > MAX_LEDS) bad('leds', `has ${out.leds.length} lights; only the first ${MAX_LEDS} are kept`);
       out.leds = out.leds.slice(0, MAX_LEDS).map((l, i) => {
-        if (isObj(l)) return cleanLed(l, (path, msg) => bad(`leds[${i}].${path}`, msg));
+        if (isObj(l)) return cleanLed(l, (path, msg) => bad(`leds[${i}].${path}`, msg), places);
         bad(`leds[${i}]`, 'must be an object');
         return null;
       }).filter(Boolean);
@@ -175,7 +190,7 @@ export function cleanLighting(L, at = '') {
   return { lighting: out, problems };
 }
 
-function cleanLed(led, bad) {
+function cleanLed(led, bad, places) {
   const out = { ...led };
   const pick = (key, list, fallback) => {
     if (!(key in out) || list.includes(out[key])) return;
@@ -188,10 +203,11 @@ function cleanLed(led, bad) {
   pick('effect', Object.keys(EFFECTS));
   if ('name' in out && typeof out.name !== 'string') { bad('name', 'must be text'); out.name = ''; }
   for (const key of ['pos', 'elev', 'x', 'y']) {
-    const why = key in out && placeProblem(out[key]);
+    const range = placeRange(key, out.wall, places);
+    const why = key in out && placeProblem(out[key], range);
     if (!why) continue;
     bad(key, why);
-    if (isNum(out[key])) out[key] = clampPlace(out[key]); else delete out[key];
+    if (isNum(out[key])) out[key] = clampPlace(out[key], range); else delete out[key];
   }
   // numbers from a link or a file skip the inspector: hold them to its ranges
   return cleanEffectFields(out);
@@ -208,8 +224,8 @@ export function lightingProblems(L) {
  * whatever is added later) instead of rebuilding it from a fixed list.
  * Values that aren't one the app could have stored are cleaned (cleanLighting).
  */
-export function normalizeLighting(L = {}) {
-  const { lighting: c } = cleanLighting(L ?? {});
+export function normalizeLighting(L = {}, places = null) {
+  const { lighting: c } = cleanLighting(L ?? {}, '', places);
   return {
     ...c,
     enabled: !!c.enabled, holeDiameter: c.holeDiameter || 3,

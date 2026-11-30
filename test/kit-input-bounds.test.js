@@ -147,9 +147,9 @@ test('shells: a hostile opening or light leaves no part bigger than the shell at
     opening: { openings: [{ kind: 'window', wall: 'back', pos: 1e9, sill: 1e9, width: 40, height: 40 }, { kind: 'window', wall: 'left', pos: 1e9, sill: 1e9, width: 40, height: 40 }] },
     light: { lighting: { enabled: true, power: { wall: 'back', pos: 1e9, elev: -1e9 }, leds: [{ mount: 'ceiling', x: 1e9, y: -1e9 }, { mount: 'wall', wall: 'back', pos: -1e9, elev: 1e9 }, { mount: 'floor', x: -1e9, y: 1e9 }] } },
   };
-  for (const type of Object.keys(SHELLS)) {
+  for (const type of Object.keys(SHELLS)) for (const scale of [6, 24]) {
     for (const [what, extra] of Object.entries(hostile)) {
-      const raw = { ...defaultKit(), shell: { type, gap: { w: 200, h: 250, d: 180 }, params: {} }, ...extra };
+      const raw = { ...defaultKit(), scale, shell: { type, gap: { w: 200, h: 250, d: 180 }, params: {} }, ...extra };
       const kit = normalizeKit(raw);
       const [c, ms] = timed(() => compileKit(kit));
       const big = c.parts.filter((p) => p.w > most || p.h > most).map((p) => `${p.group}/${p.name} ${Math.round(p.w)}x${Math.round(p.h)}`);

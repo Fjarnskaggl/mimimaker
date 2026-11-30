@@ -4,14 +4,14 @@
 import { buildBox, faceFrame, autoFingerWidth, minJointFeature, FACE_NAMES } from './box.js';
 import { foldNet, tabbedRect } from './fold.js';
 import { CATALOG, itemSize, defaultKit } from './catalog.js';
-import { TOOL_NAMES, effectiveSheet, machineFor, materialProblems, SCALES, DEFAULT_MATERIALS, MACHINES, cleanOverrides } from './materials.js';
+import { TOOL_NAMES, effectiveSheet, machineFor, materialProblems, SCALES, DEFAULT_MATERIALS, MACHINES, cleanOverrides, withMaterialDefaults } from './materials.js';
 import { packBestCached, SHEET_MARGIN } from './nest.js';
 import { partLabel } from './labels.js';
 import { planLighting, cleanLighting, LED_COLORS, POWER_KINDS, MAX_LEDS } from './lighting.js';
 import { checkTextureSpec } from './textures/look.js';
 import { archPoly, ellipsePoly, rectPoly, bbox, translatePolys, narrowestStrip } from './geometry.js';
 // T2 shells
-import { prepareShell, compileShell, compileRoof, shellLighting } from './shells/kit.js';
+import { prepareShell, compileShell, compileRoof, shellLighting, shellRoom } from './shells/kit.js';
 import { SHELLS } from './shells/index.js';
 import { buildBase } from './lighting/base.js';
 import { HARDWARE_COLORS, hardwareName } from './hardware.js';
@@ -113,6 +113,32 @@ const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const clampTo = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
 const inRange = (v, [lo, hi]) => isNum(v) && v >= lo && v <= hi;
 
+/**
+ * In a shelled kit, where openings and lights may sit (cm): { width, depth,
+ * height } as [lo, hi]. That is the room the shell computes from its gap and
+ * scale (shellRoom, as syncShellRoom does) with a margin, so one that runs a
+ * little off keeps its place and its "doesn't fit" warning. null without a
+ * shell. The shell cuts the openings into its walls and sizes its roof to the lights.
+ */
+export function shellPlaces(kit) {
+  const spec = kit?.shell;
+  if (!isObj(spec) || !Object.hasOwn(SHELLS, spec.type) || !isObj(spec.gap)) return null;
+  const scale = SCALES.includes(kit.scale) ? kit.scale : 24;
+  const mats = (Array.isArray(kit.materials) ? kit.materials : []).filter((m) => isObj(m) && typeof m.id === 'string').map(withMaterialDefaults);
+  const gap = Object.fromEntries(['w', 'h', 'd'].map((k) => [k, inRange(spec.gap[k], SHELL_GAP_RANGE) ? spec.gap[k] : DEFAULT_GAP[k]]));
+  let room = null;
+  try {
+    room = shellRoom({ ...kit, scale, shell: { ...spec, gap }, materials: mats.length ? mats : DEFAULT_MATERIALS, room: { ...defaultKit().room, ...(isObj(kit.room) ? kit.room : {}) } })?.room;
+  } catch { /* no board to cut it from: the gap bounds it */ }
+  // never past the gap itself, whatever the shell's params say
+  const side = (k, g) => { const most = (gap[g] * scale) / 10, v = room?.[k]; return isNum(v) && v > 0 ? Math.min(v, most) : most; };
+  // a room's own bound (ROOM_RANGE) still holds, so turning a shell on never moves what the room had,
+  // but never more than the widest gap in model mm (1000 cm at 1:6 is 1.7 m)
+  const floor = Math.min(ROOM_RANGE[1], (SHELL_GAP_RANGE[1] * scale) / 10);
+  const span = (v) => { const m = Math.round(v * 0.1 + 2); return [-m, Math.max(floor, Math.round(v) + m)]; };
+  return { width: span(side('width', 'w')), depth: span(side('depth', 'd')), height: span(side('height', 'h')) };
+}
+
 function cleanKitInput(kit) {
   const problems = [];
   const bad = (path, msg) => problems.push(`${path} ${msg}`);
@@ -188,7 +214,7 @@ function cleanKitInput(kit) {
     }
   }
   const room = isObj(out.room) ? out.room : base.room;
-  const shelledKit = isObj(out.shell) && Object.hasOwn(SHELLS, out.shell.type);
+  const places = shellPlaces(out);
   const wallLength = (wall) => (isNum(room.width) && isNum(room.depth) ? (wall === 'back' ? room.width : room.depth) : 100);
 
   // ----------------------------------------------------------------- openings
@@ -207,10 +233,10 @@ function cleanKitInput(kit) {
       // (a hand-made or hostile kit) gets the same defaults instead of NaN
       for (const k of ['pos', 'sill', 'width', 'height']) if (!(k in c)) c[k] = fallback[k];
       // along the wall and up it: no further than the longest wall a room has
-      // (the inspector lets one sit past a smaller wall, and the compile warns).
-      // A shell sets a kit's openings aside and sizes its own room: only finite there.
-      const most = shelledKit ? PLACE_RANGE[1] : ROOM_RANGE[1];
-      for (const k of ['pos', 'sill']) ranged(c, k, [0, most], fallback[k], at(k), 'a number of cm');
+      // (the inspector lets one sit past a smaller wall, and the compile warns),
+      // or in a shelled kit a little past the shell's own walls
+      const most = (k) => (!places ? ROOM_RANGE[1] : k === 'sill' ? places.height[1] : places[c.wall === 'back' ? 'width' : 'depth'][1]);
+      for (const k of ['pos', 'sill']) ranged(c, k, [0, most(k)], Math.min(fallback[k], most(k)), at(k), 'a number of cm');
       for (const k of ['width', 'height']) ranged(c, k, OPENING_RANGE, fallback[k], at(k), 'a number of cm');
       bool(c, 'trim', at('trim'));
       return c;
@@ -242,7 +268,7 @@ function cleanKitInput(kit) {
 
   // ----------------------------------------------------------------- lighting
   if ('lighting' in out) {
-    const res = cleanLighting(out.lighting, 'lighting');
+    const res = cleanLighting(out.lighting, 'lighting', places);
     out.lighting = res.lighting;
     problems.push(...res.problems);
   }
