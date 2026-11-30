@@ -196,7 +196,23 @@ export function viewBasis(yaw = -32, pitch = 26) {
 }
 
 /**
- * @param {Array} faces  {layer, polys: [[x,y,z]…][], n, color, opacity, cull}
+ * A drawn face's score lines as one thin dark path: those on its front when
+ * the front faces the camera, on the back of its board when the back does.
+ * Ghosted walls, halos and glows get none.
+ */
+function scorePath(d, { cam, proj, sw }) {
+  const face = d.face;
+  if ((!face.scores && !face.backScores) || d.ghost || face.halo || face.glow || !(d.opacity > 0)) return '';
+  const facing = dot(face.n, cam);
+  const lines = facing > 1e-6 ? face.scores : facing < -1e-6 ? face.backScores : null;
+  if (!lines?.length) return '';
+  const dStr = lines.map((line) => 'M' + line.map((p) => proj(p).map((v) => v.toFixed(2)).join(' ')).join('L')).join('');
+  return `<path class="scores" pointer-events="none" d="${dStr}" fill="none" stroke="rgb(52,38,26)" stroke-opacity="${+(0.7 * Math.min(1, d.opacity)).toFixed(2)}" stroke-width="${sw(0.3)}" stroke-linecap="round"/>`;
+}
+
+/**
+ * @param {Array} faces  {layer, polys: [[x,y,z]…][], n, color, opacity, cull,
+ *                       scores?, backScores? (3D polylines on its front / back)}
  * @param {object} view  {yaw, pitch} in degrees; night; selected = item index to outline;
  *                       selectedLed = LED index to ring; zoom
  */
@@ -269,5 +285,8 @@ export function renderScene(faces, { yaw = -32, pitch = 26, night = false, selec
     const ghost = d.ghost ? ' pointer-events="none"' : '';
     return `<path${item}${ghost} d="${dStr}" fill="${d.fill}" fill-opacity="${d.opacity}" fill-rule="evenodd" stroke="rgba(40,30,20,${d.ghost ? 0.25 : 0.55})" stroke-width="${sw(0.25)}" stroke-linejoin="round"/>`;
   });
+  // score lines (drawer and door gaps, keys) go on just after their face, so
+  // whatever is drawn in front of the face later covers them too
+  drawn.forEach((d, i) => { paths[i] += scorePath(d, { cam, proj, sw }); });
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" class="scene-svg" style="--scene-zoom:${z}" role="img" aria-label="3D preview of the assembled kit">${paths.join('')}</svg>`;
 }

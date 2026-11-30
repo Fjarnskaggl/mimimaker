@@ -372,7 +372,18 @@ export function compileKit(kit) {
       polys: polys2d.map((poly) => poly.map((p) => xf.p(map(p)))), n: xf.n(plane.n),
       ...(opts.led != null ? { led: opts.led } : {}), // a light's glow: its index in kit.lighting.leds (click to select)
       ...(opts.part != null ? { part: opts.part } : {}), // the cut part this face shows, where the compiler knows it
+      ...scores3d(map, xf, plane, opts),
     });
+  };
+  // Score lines (drawer and door gaps, keys, cushion splits) as 3D polylines
+  // on the face: `scores` lie in its plane (the side n points to),
+  // `backScores` on the far side of its board, `thickness` behind it.
+  const scores3d = (map, xf, plane, opts) => {
+    const out = {};
+    const behind = (q, d) => [q[0] - plane.n[0] * d, q[1] - plane.n[1] * d, q[2] - plane.n[2] * d];
+    if (opts.scores?.length) out.scores = opts.scores.map((line) => line.map((p) => xf.p(map(p))));
+    if (opts.backScores?.length) out.backScores = opts.backScores.map((line) => line.map((p) => xf.p(behind(map(p), opts.thickness || 0))));
+    return out;
   };
   // Joint tabs never go narrower than the machine cuts cleanly in that material.
   const cutterName = (mat) => (machine.family === 'laser' ? 'the laser' : `the ${TOOL_NAMES[mat.tool] || 'blade'}`);
@@ -707,7 +718,7 @@ export function compileKit(kit) {
         const plane = c.wall ? wallPlane : c.plane;
         const fmat = c.material ? getMat(c.material, title) : mat;
         const pid = addPart(group, c.name, fmat, c.polys, c.scores || []);
-        add3d(c.surface ? 1.5 : 2, c.polys, plane, c.wall ? worldXf : cxf, fmat.color, { cull: false, thickness: c.surface ? undefined : fmat.thickness, material: fmat.id, part: pid });
+        add3d(c.surface ? 1.5 : 2, c.polys, plane, c.wall ? worldXf : cxf, fmat.color, { cull: false, thickness: c.surface ? undefined : fmat.thickness, material: fmat.id, part: pid, scores: c.scores });
         group.steps.push(`Glue the ${c.name.toLowerCase()} (#${pid}) in place.`);
       }
     });
@@ -850,7 +861,9 @@ export function compileKit(kit) {
         const sc = [...(i === 0 ? scores[nearFace] || [] : []), ...(i === k - 1 ? scores[farFace] || [] : [])];
         const pid = addPart(group, `${c.name} layer ${i + 1}`, mat, polys, sc);
         parts.at(-1).build = { unit: `${group.title}/${c.name}`, role: 'layer' }; // T4: one block, glued up in a stack
-        add3d(2, polys, plane, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid });
+        // a stack's layers face the near side across x and y, the far (top) side across z
+        const [front, back] = ax === 2 ? [i === k - 1 ? scores[farFace] : null, i === 0 ? scores[nearFace] : null] : [i === 0 ? scores[nearFace] : null, i === k - 1 ? scores[farFace] : null];
+        add3d(2, polys, plane, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid, scores: front, backScores: back });
         ids.push(pid);
       }
       group.steps.push(`${c.name}: glue layers ${fmtIds(ids)} into a stack, edges flush, and press it flat under a book while it sets.`);
@@ -863,7 +876,7 @@ export function compileKit(kit) {
       checkFingers(res.minFinger, mat, title);
       const ids = res.panels.map((pn) => {
         const pid = addPart(group, `${c.name} ${pn.face}`, mat, [pn.outline, ...pn.holes], pn.scores);
-        add3d(2, [pn.outline, ...pn.holes], faceFrame(pn.face, bw, bd, bh), xf, mat.color, { cull: closed, thickness: mt, material: mat.id, part: pid });
+        add3d(2, [pn.outline, ...pn.holes], faceFrame(pn.face, bw, bd, bh), xf, mat.color, { cull: closed, thickness: mt, material: mat.id, part: pid, scores: pn.scores });
         return pid;
       });
       const shelfIds = res.shelves.map((sp, k) => {
@@ -885,7 +898,7 @@ export function compileKit(kit) {
     for (const f of c.faces) {
       const [a, b] = f === 'bottom' || f === 'top' ? [bw, bd] : f === 'front' || f === 'back' ? [bw, bh] : [bd, bh];
       const k = net.pieces.findIndex((pc) => pc.faces.includes(f));
-      add3d(2, [rectPoly(0, 0, a, b), ...((c.holes || {})[f] || [])], faceFrame(f, bw, bd, bh), xf, mat.color, { cull: c.faces.length === 6, thickness: mt, material: mat.id, part: ids[k >= 0 ? k : 0] });
+      add3d(2, [rectPoly(0, 0, a, b), ...((c.holes || {})[f] || [])], faceFrame(f, bw, bd, bh), xf, mat.color, { cull: c.faces.length === 6, thickness: mt, material: mat.id, part: ids[k >= 0 ? k : 0], scores: (c.scores || {})[f] });
     }
     const shelfIds = (c.shelves || []).map((z, k) => {
       const sw = bw - 2 * mt, sd = bd - (c.faces.includes('back') ? mt : 0);
