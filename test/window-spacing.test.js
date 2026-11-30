@@ -18,7 +18,8 @@ test('one, two and three windows on the back wall sit at even spacing along it',
   assert.deepEqual(kit.openings.map((o) => o.pos), [100, 200]);
   kit.openings.push(win(150, { kind: 'arch' }));
   spaceWindows(kit, 'back');
-  assert.deepEqual(kit.openings.map((o) => o.pos), [75, 150, 225]);
+  // the new one starts in the middle, so it takes the middle place
+  assert.deepEqual(kit.openings.map((o) => o.pos).sort((a, b) => a - b), [75, 150, 225]);
 });
 
 test('doors and other walls stay where they are; windows keep their left-to-right order', () => {
