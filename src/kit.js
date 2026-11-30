@@ -4,14 +4,14 @@
 import { buildBox, faceFrame, autoFingerWidth, minJointFeature, FACE_NAMES } from './box.js';
 import { foldNet, tabbedRect } from './fold.js';
 import { CATALOG, itemSize, defaultKit } from './catalog.js';
-import { TOOL_NAMES, effectiveSheet, machineFor, materialProblems, SCALES, DEFAULT_MATERIALS } from './materials.js';
+import { TOOL_NAMES, effectiveSheet, machineFor, materialProblems, SCALES, DEFAULT_MATERIALS, MACHINES, cleanOverrides, withMaterialDefaults } from './materials.js';
 import { packBestCached, SHEET_MARGIN } from './nest.js';
 import { partLabel } from './labels.js';
 import { planLighting, cleanLighting, LED_COLORS, POWER_KINDS, MAX_LEDS } from './lighting.js';
 import { checkTextureSpec } from './textures/look.js';
 import { archPoly, ellipsePoly, rectPoly, bbox, translatePolys, narrowestStrip } from './geometry.js';
 // T2 shells
-import { prepareShell, compileShell, compileRoof, shellLighting } from './shells/kit.js';
+import { prepareShell, compileShell, compileRoof, shellLighting, shellRoom } from './shells/kit.js';
 import { SHELLS } from './shells/index.js';
 import { buildBase } from './lighting/base.js';
 import { HARDWARE_COLORS, hardwareName } from './hardware.js';
@@ -77,13 +77,17 @@ const badWall = (w) => !KIT_WALLS.includes(w);
 const inheritedType = (t) => typeof t !== 'string' || (t in CATALOG && !Object.hasOwn(CATALOG, t));
 /** Most pieces a kit keeps: more is no room anyone builds, and each one is compiled. */
 export const MAX_ITEMS = 500;
+/** Most openings a kit keeps: each one is cut through a wall and every route avoids it. */
+export const MAX_OPENINGS = 200;
 /**
- * Why the kit can't take another piece or light (`what`: 'piece' | 'light'),
+ * Why the kit can't take another piece or light (`what`: 'piece' | 'light' | 'opening'),
  * or null. The app asks before it adds or duplicates one, so it never makes a
  * kit the cleaner would cut when undo, redo or a reload passes through it.
  */
 export function kitFull(kit, what) {
-  const [n, max, noun] = what === 'light' ? [kit.lighting?.leds?.length ?? 0, MAX_LEDS, 'lights'] : [kit.items?.length ?? 0, MAX_ITEMS, 'pieces'];
+  const [n, max, noun] = what === 'light' ? [kit.lighting?.leds?.length ?? 0, MAX_LEDS, 'lights']
+    : what === 'opening' ? [kit.openings?.length ?? 0, MAX_OPENINGS, 'openings']
+    : [kit.items?.length ?? 0, MAX_ITEMS, 'pieces'];
   return n >= max ? `A kit holds up to ${max} ${noun}. Remove one to add another.` : null;
 }
 export const OPENING_KINDS = ['window', 'arch', 'round', 'door', 'archdoor'];
@@ -100,11 +104,40 @@ const CLEARANCE_RANGE = [0, 10]; // mm
 const OPENING_RANGE = [5, 1000]; // cm
 const FINGER_RANGE = [0, 30]; // mm, 0 = automatic
 const TAB_RANGE = [1, 15]; // mm
+/** A piece's x, y, pos and elev (cm): wider than any room (a 2 m shelf gap at 1:87 is 174 m), but never Infinity in the plan. */
+const PLACE_RANGE = [-20000, 20000];
+const MAX_CURRENCY = 4; // characters, as the Make step's currency field
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const clampTo = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
 const inRange = (v, [lo, hi]) => isNum(v) && v >= lo && v <= hi;
+
+/**
+ * In a shelled kit, where openings and lights may sit (cm): { width, depth,
+ * height } as [lo, hi]. That is the room the shell computes from its gap and
+ * scale (shellRoom, as syncShellRoom does) with a margin, so one that runs a
+ * little off keeps its place and its "doesn't fit" warning. null without a
+ * shell. The shell cuts the openings into its walls and sizes its roof to the lights.
+ */
+export function shellPlaces(kit) {
+  const spec = kit?.shell;
+  if (!isObj(spec) || !Object.hasOwn(SHELLS, spec.type) || !isObj(spec.gap)) return null;
+  const scale = SCALES.includes(kit.scale) ? kit.scale : 24;
+  const mats = (Array.isArray(kit.materials) ? kit.materials : []).filter((m) => isObj(m) && typeof m.id === 'string').map(withMaterialDefaults);
+  const gap = Object.fromEntries(['w', 'h', 'd'].map((k) => [k, inRange(spec.gap[k], SHELL_GAP_RANGE) ? spec.gap[k] : DEFAULT_GAP[k]]));
+  let room = null;
+  try {
+    room = shellRoom({ ...kit, scale, shell: { ...spec, gap }, materials: mats.length ? mats : DEFAULT_MATERIALS, room: { ...defaultKit().room, ...(isObj(kit.room) ? kit.room : {}) } })?.room;
+  } catch { /* no board to cut it from: the gap bounds it */ }
+  // never past the gap itself, whatever the shell's params say
+  const side = (k, g) => { const most = (gap[g] * scale) / 10, v = room?.[k]; return isNum(v) && v > 0 ? Math.min(v, most) : most; };
+  // a room's own bound (ROOM_RANGE) still holds, so turning a shell on never moves what the room had,
+  // but never more than the widest gap in model mm (1000 cm at 1:6 is 1.7 m)
+  const floor = Math.min(ROOM_RANGE[1], (SHELL_GAP_RANGE[1] * scale) / 10);
+  const span = (v) => { const m = Math.round(v * 0.1 + 2); return [-m, Math.max(floor, Math.round(v) + m)]; };
+  return { width: span(side('width', 'w')), depth: span(side('depth', 'd')), height: span(side('height', 'h')) };
+}
 
 function cleanKitInput(kit) {
   const problems = [];
@@ -126,6 +159,15 @@ function cleanKitInput(kit) {
   if ('scale' in out && !SCALES.includes(out.scale)) { bad('scale', `must be one of ${SCALES.join(', ')}`); out.scale = 24; }
   ranged(out, 'fingerWidth', FINGER_RANGE, 0, 'fingerWidth', 'a number of mm');
   ranged(out, 'tabWidth', TAB_RANGE, 5, 'tabWidth', 'a number of mm');
+  // own machine names only: 'constructor' and '__proto__' are on every object
+  if ('machine' in out && !(typeof out.machine === 'string' && Object.hasOwn(MACHINES, out.machine))) { bad('machine', `must be one of ${Object.keys(MACHINES).join(', ')}`); out.machine = base.machine; }
+  if ('machineOverrides' in out) {
+    const kept = cleanOverrides(out.machineOverrides);
+    if (!isObj(out.machineOverrides)) bad('machineOverrides', 'must be an object');
+    else for (const k of Object.keys(out.machineOverrides)) if (!Object.hasOwn(kept, k)) bad(`machineOverrides.${k}`, 'must be a known machine with its edits');
+    out.machineOverrides = kept;
+  }
+  if ('currency' in out && !(typeof out.currency === 'string' && out.currency.length <= MAX_CURRENCY)) { bad('currency', `must be text up to ${MAX_CURRENCY} characters`); delete out.currency; }
 
   // ---------------------------------------------------------------- materials
   if (Array.isArray(out.materials)) {
@@ -172,12 +214,14 @@ function cleanKitInput(kit) {
     }
   }
   const room = isObj(out.room) ? out.room : base.room;
+  const places = shellPlaces(out);
   const wallLength = (wall) => (isNum(room.width) && isNum(room.depth) ? (wall === 'back' ? room.width : room.depth) : 100);
 
   // ----------------------------------------------------------------- openings
   if ('openings' in out && !Array.isArray(out.openings)) { bad('openings', 'must be a list'); out.openings = []; }
   if (Array.isArray(out.openings)) {
-    out.openings = out.openings.map((o, i) => {
+    if (out.openings.length > MAX_OPENINGS) bad('openings', `has ${out.openings.length} openings; only the first ${MAX_OPENINGS} are kept`);
+    out.openings = out.openings.slice(0, MAX_OPENINGS).map((o, i) => {
       if (!isObj(o) || badWall(o.wall)) { bad(`openings[${i}].wall`, `must be one of ${KIT_WALLS.join(', ')}`); return null; }
       const c = { ...o };
       const at = (k) => `openings[${i}].${k}`;
@@ -188,11 +232,11 @@ function cleanKitInput(kit) {
       // the app always writes all four when it adds an opening; one without them
       // (a hand-made or hostile kit) gets the same defaults instead of NaN
       for (const k of ['pos', 'sill', 'width', 'height']) if (!(k in c)) c[k] = fallback[k];
-      for (const k of ['pos', 'sill']) {
-        if (isNum(c[k]) && c[k] >= 0) continue;
-        bad(at(k), 'must be a number of cm, 0 or more');
-        c[k] = isNum(c[k]) ? 0 : fallback[k];
-      }
+      // along the wall and up it: no further than the longest wall a room has
+      // (the inspector lets one sit past a smaller wall, and the compile warns),
+      // or in a shelled kit a little past the shell's own walls
+      const most = (k) => (!places ? ROOM_RANGE[1] : k === 'sill' ? places.height[1] : places[c.wall === 'back' ? 'width' : 'depth'][1]);
+      for (const k of ['pos', 'sill']) ranged(c, k, [0, most(k)], Math.min(fallback[k], most(k)), at(k), 'a number of cm');
       for (const k of ['width', 'height']) ranged(c, k, OPENING_RANGE, fallback[k], at(k), 'a number of cm');
       bool(c, 'trim', at('trim'));
       return c;
@@ -210,7 +254,7 @@ function cleanKitInput(kit) {
       const c = { ...it };
       if ('material' in c && typeof c.material !== 'string') { bad(at('material'), 'must be a material id'); delete c.material; }
       if ('name' in c && typeof c.name !== 'string') { bad(at('name'), 'must be text'); delete c.name; }
-      for (const k of ['x', 'y', 'pos', 'elev']) if (k in c && !isNum(c[k])) { bad(at(k), 'must be a number of cm'); delete c[k]; }
+      for (const k of ['x', 'y', 'pos', 'elev']) if (k in c && !isNum(c[k])) { bad(at(k), 'must be a number of cm'); delete c[k]; } else ranged(c, k, PLACE_RANGE, 0, at(k), 'a number of cm');
       if ('rot' in c && !ROTATIONS.includes(c.rot)) { bad(at('rot'), `must be one of ${ROTATIONS.join(', ')}`); c.rot = 0; }
       if ('params' in c) {
         if (!isObj(c.params)) { bad(at('params'), 'must be an object'); delete c.params; } else {
@@ -224,7 +268,7 @@ function cleanKitInput(kit) {
 
   // ----------------------------------------------------------------- lighting
   if ('lighting' in out) {
-    const res = cleanLighting(out.lighting, 'lighting');
+    const res = cleanLighting(out.lighting, 'lighting', places);
     out.lighting = res.lighting;
     problems.push(...res.problems);
   }

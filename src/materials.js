@@ -51,6 +51,9 @@ const positive = (v) => num(v) && v > 0;
 // its colour and sizes end up in SVG and HTML, so they must be plain values.
 export const isHexColor = (v) => typeof v === 'string' && /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v);
 const isSheet = (v) => Array.isArray(v) && v.length === 2 && v.every(positive);
+/** Thinnest and thickest sheet (mm) a material may be: past them the drawings turn to NaN. */
+export const THICKNESS_RANGE = [0.05, 20];
+const okThickness = (v) => num(v) && v >= THICKNESS_RANGE[0] && v <= THICKNESS_RANGE[1];
 const FALLBACK = { color: '#d9cfc1', thickness: 0.3, sheet: [305, 305] }; // as newMaterial()
 
 // Cut settings, held to the inspector's ranges: anything that isn't a positive
@@ -80,7 +83,7 @@ function cleanSilhouette(s, preset) {
 export function materialProblems(m) {
   const out = [];
   if (!isHexColor(m?.color)) out.push('color must be a hex colour like "#b8956a"');
-  if (!positive(m?.thickness)) out.push('thickness must be a positive number of mm');
+  if (!okThickness(m?.thickness)) out.push(`thickness must be a number of mm from ${THICKNESS_RANGE[0]} to ${THICKNESS_RANGE[1]}`);
   if (!isSheet(m?.sheet)) out.push('sheet must be [width, height] in mm');
   return out;
 }
@@ -93,7 +96,7 @@ export function withMaterialDefaults(m) {
   return {
     ...m,
     color: isHexColor(m.color) ? m.color : preset.color || FALLBACK.color,
-    thickness: positive(m.thickness) ? m.thickness : preset.thickness || FALLBACK.thickness,
+    thickness: positive(m.thickness) ? Math.min(THICKNESS_RANGE[1], Math.max(THICKNESS_RANGE[0], m.thickness)) : preset.thickness || FALLBACK.thickness,
     sheet: isSheet(m.sheet) ? m.sheet : [...(preset.sheet || FALLBACK.sheet)],
     cricut: (typeof m.cricut === 'string' && m.cricut) || preset.cricut || tool.cricut,
     passes: setting(m.passes, preset.passes || tool.passes, 50, { whole: true }),
@@ -229,6 +232,9 @@ export const MACHINES = {
   laser: { name: 'Laser cutter (generic)', family: 'laser', cut: [400, 400], tools: ['fine', 'knife', 'rotary'], kerf: 0.1 },
 };
 
+/** Is `id` one of MACHINES' own names (not 'constructor', '__proto__')? */
+export const isMachine = (id) => typeof id === 'string' && Object.hasOwn(MACHINES, id);
+
 const MIN_BED = 50, MAX_BED = 3000, MAX_KERF = 1;
 const okSide = (v) => typeof v === 'number' && Number.isFinite(v) && v >= MIN_BED && v <= MAX_BED;
 
@@ -238,7 +244,7 @@ const okSide = (v) => typeof v === 'number' && Number.isFinite(v) && v >= MIN_BE
  * out of range fall back to the preset, side by side.
  */
 export function machineFor(kit, id = kit?.machine) {
-  const key = MACHINES[id] ? id : 'maker';
+  const key = isMachine(id) ? id : 'maker';
   const base = MACHINES[key];
   const o = kit?.machineOverrides?.[key];
   if (!o || typeof o !== 'object') return base;
@@ -254,7 +260,7 @@ export function machineFor(kit, id = kit?.machine) {
 /** kit.machineOverrides with only known machines and plain-object entries kept. */
 export function cleanOverrides(v) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
-  return Object.fromEntries(Object.entries(v).filter(([k, o]) => MACHINES[k] && o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).length));
+  return Object.fromEntries(Object.entries(v).filter(([k, o]) => isMachine(k) && o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).length));
 }
 
 export const BED_LIMITS = { min: MIN_BED, max: MAX_BED, maxKerf: MAX_KERF };

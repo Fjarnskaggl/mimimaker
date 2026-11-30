@@ -26,14 +26,14 @@ import { HARDWARE } from '../hardware.js';
 const TIME_NOTE = 'Times are for a first build; cutting runs on the machine while you start gluing.';
 export const BOM_NOTE = `Sheet prices come from your material library (edit them on the Make step). Glue and light prices are rough estimates in US dollars from typical craft and online shops — check your local shop. ${TIME_NOTE}`;
 const bomNote = (currency) => (currency === '$' ? BOM_NOTE
-  : `Sheet prices come from your material library, in ${currency.trim()} (edit them on the Make step). Glue and light prices are rough estimates in US dollars from typical craft and online shops — check your local shop. ${TIME_NOTE}`);
+  : `Sheet prices come from your material library, in ${String(currency).trim()} (edit them on the Make step). Glue and light prices are rough estimates in US dollars from typical craft and online shops — check your local shop. ${TIME_NOTE}`);
 
 /** The kit's currency symbol: its own, else guessed from the browser's language. */
 // Same guess as the Make step's kitCurrency (src/ui/t3.js), but only in a
 // browser: Node also has navigator.language, and the bill must not change
 // with the machine's locale.
 const browserLang = () => (typeof window !== 'undefined' && typeof navigator !== 'undefined' ? navigator.language || '' : '');
-export const bomCurrency = (kit) => kit.currency || defaultCurrency(browserLang());
+export const bomCurrency = (kit) => (typeof kit.currency === 'string' && kit.currency.trim()) || defaultCurrency(browserLang());
 /** '$' means US dollars unless the browser says another dollar (CA, AU, NZ, MX). */
 const isUSD = (currency) => currency === '$' && !/[-_](CA|AU|NZ|MX)\b/i.test(browserLang());
 
