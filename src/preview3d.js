@@ -547,11 +547,12 @@ function stripDash(q, [start, end]) {
 /**
  * A drawn face's score lines as one thin dark path: those on its front when
  * the front faces the camera, on the back of its board when the back does.
- * Ghosted walls, halos and glows get none.
+ * Ghosted walls, halos and glows get none, nor a board's edge strips and the
+ * inner faces of a laminated block (d.part): only the face itself has them.
  */
 function scorePath(d, { cam, proj, sw }) {
   const face = d.face;
-  if ((!face.scores && !face.backScores) || d.ghost || face.halo || face.glow || !(d.opacity > 0)) return '';
+  if ((!face.scores && !face.backScores) || d.part || d.ghost || face.halo || face.glow || !(d.opacity > 0)) return '';
   const facing = dot(face.n, cam);
   const lines = facing > 1e-6 ? face.scores : facing < -1e-6 ? face.backScores : null;
   if (!lines?.length) return '';
