@@ -89,7 +89,10 @@ test('every solid face of an armchair gets edge strips a shade darker than its f
 test('the lamp table\'s round top is drawn on top of its square top', () => {
   const { c, faces } = piece('lamptable');
   const round = faces.find((f) => f.part === c.parts.find((p) => p.name === 'Round top').id);
-  const square = faces.find((f) => f !== round && f.n[2] > 0.99 && Math.abs(f.polys[0][0][2] - round.polys[0][0][2]) < 1e-6);
+  // the round top lies on the square top (touching it, or resting a sheet's thickness above it)
+  const z = (f) => f.polys[0][0][2];
+  const square = faces.filter((f) => f !== round && f.part !== round.part && f.n[2] > 0.99 && z(f) <= z(round) + 1e-6 && z(round) - z(f) < 2)
+    .sort((a, b) => z(b) - z(a))[0];
   assert.ok(round && square, 'both tops');
   for (const view of [{ yaw: -32, pitch: 26 }, { yaw: 30, pitch: 50 }, { yaw: -80, pitch: 10 }]) {
     const P = proj(view);
