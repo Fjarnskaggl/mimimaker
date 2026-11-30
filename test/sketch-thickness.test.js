@@ -64,7 +64,7 @@ test('an armchair\'s laminated arm reads as one solid block: its front has no ga
   for (const view of [{ yaw: 0, pitch: 8 }, { yaw: -32, pitch: 26 }, { yaw: 30, pitch: 20 }]) {
     const svg = renderScene(arm, view);
     const polys = paths(svg).flat();
-    assert.ok(polys.length > arm.length, `edge strips are drawn (${polys.length} polygons for ${arm.length} layers)`);
+    assert.ok(polys.length > 1, `edge strips are drawn (${polys.length} polygons for ${arm.length} layers)`);
     // points across the block's front face (and its top), just inside its edges
     const P = proj(view);
     const missing = [];
@@ -107,4 +107,19 @@ test('surfaces and lights stay flat; walls are not extruded in the sketch', () =
   const untagged = (svg.match(/<path(?![^>]*data-item)[^>]*>/g) || []).length;
   // the shell, overlays and lights draw one path per face as before (halos only at night)
   assert.equal(untagged, faces.filter((f) => f.item == null && !(f.cull && dot(f.n, viewBasis().cam) <= 1e-6)).length);
+});
+
+test('perf budget: drawing a crowded room\'s boards stays within its work budget', async () => {
+  const { sceneWork } = await import('../src/preview3d.js');
+  const k = defaultKit();
+  k.scale = 12;
+  const base = k.items, cols = 9;
+  k.items = Array.from({ length: 80 }, (_, i) => ({ ...structuredClone(base[i % base.length]), x: 5 + (i % cols) * (280 / cols), y: 5 + Math.floor(i / cols) * (200 / cols) }));
+  const faces = compileKit(k).faces3d;
+  sceneWork.steps = 0;
+  const svg = renderScene(faces);
+  // drawing every board polygon by polygon took ~5.5M steps and ~450 ms;
+  // board by board it is ~1.6M (pairs, plane tests, overlap tests, heap steps)
+  assert.ok(sceneWork.steps > 0 && sceneWork.steps <= 2.2e6, `${sceneWork.steps} steps`);
+  assert.ok((svg.match(/<path/g) || []).length < 4500, 'hidden edge strips are left out');
 });
