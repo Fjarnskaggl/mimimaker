@@ -135,3 +135,39 @@ test('every gallery kit and room type is unchanged by the new bounds', () => {
     assert.ok(kit.openings.length <= 200, rt.id);
   }
 });
+
+// ---------------------------------------- shelled kits: the shell's own room
+// A shell cuts the kit's openings into its walls and sizes its roof to the
+// lights, so in a shelled kit they are held to the room the shell computes.
+test('shells: a hostile opening or light leaves no part bigger than the shell at its widest gap', async () => {
+  const { SHELLS } = await import('../src/shells/index.js');
+  const { kitPrintCutFiles } = await import('../src/export/printcut.js');
+  const most = KIT.SHELL_GAP_RANGE[1];
+  const hostile = {
+    opening: { openings: [{ kind: 'window', wall: 'back', pos: 1e9, sill: 1e9, width: 40, height: 40 }, { kind: 'window', wall: 'left', pos: 1e9, sill: 1e9, width: 40, height: 40 }] },
+    light: { lighting: { enabled: true, power: { wall: 'back', pos: 1e9, elev: -1e9 }, leds: [{ mount: 'ceiling', x: 1e9, y: -1e9 }, { mount: 'wall', wall: 'back', pos: -1e9, elev: 1e9 }, { mount: 'floor', x: -1e9, y: 1e9 }] } },
+  };
+  for (const type of Object.keys(SHELLS)) {
+    for (const [what, extra] of Object.entries(hostile)) {
+      const raw = { ...defaultKit(), shell: { type, gap: { w: 200, h: 250, d: 180 }, params: {} }, ...extra };
+      const kit = normalizeKit(raw);
+      const [c, ms] = timed(() => compileKit(kit));
+      const big = c.parts.filter((p) => p.w > most || p.h > most).map((p) => `${p.group}/${p.name} ${Math.round(p.w)}x${Math.round(p.h)}`);
+      assert.deepEqual(big, [], `${type} ${what}`);
+      assert.ok(ms < 3000, `${type} ${what}: compile ${ms} ms`);
+      const [, ms2] = timed(() => kitPrintCutFiles(c, kit));
+      assert.ok(ms2 < 3000, `${type} ${what}: print-then-cut ${ms2} ms`);
+      assert.notDeepEqual(kitInputProblems(raw), [], `${type} ${what}`);
+    }
+  }
+});
+
+test('shells: an opening a little past the shell wall keeps its place and its warning', async () => {
+  const { shellRoom } = await import('../src/shells/kit.js');
+  const shell = { type: 'nook', gap: { w: 200, h: 250, d: 180 }, params: {} };
+  const wall = shellRoom(normalizeKit({ ...defaultKit(), shell })).room.width; // cm, as the compiler sizes it
+  const pos = Math.round(wall + 20);
+  const kit = normalizeKit({ ...defaultKit(), shell, openings: [{ kind: 'window', wall: 'back', pos, sill: 10, width: 10, height: 10 }] });
+  assert.equal(kit.openings[0].pos, pos);
+  assert.ok(compileKit(kit).warnings.some((w) => /doesn't fit inside the wall/.test(w.msg)));
+});
