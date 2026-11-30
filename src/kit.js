@@ -697,6 +697,10 @@ export function compileKit(kit) {
       const at = c.at || [0, 0, 0];
       const cxf = { p: (q) => xf.p(v3.add(q, at)), n: xf.n };
       const others = () => [ground, ...solids.filter((b, k) => b && k !== ci)].map(([lo, hi]) => [v3.sub(lo, at), v3.sub(hi, at)]);
+      // the whole piece's box, for a block free on both sides: it keeps the
+      // face on the piece's outside (a piano's legs stay flush with its case)
+      const known = solids.filter(Boolean);
+      others.piece = known.length ? [[0, 1, 2].map((i) => Math.min(...known.map((b) => b[0][i])) - at[i]), [0, 1, 2].map((i) => Math.max(...known.map((b) => b[1][i])) - at[i])] : null;
       if (c.kind === 'rod') addRod(c, mat, group, cxf, title);
       else if (c.kind === 'box') compileBox(c, mat, group, cxf, title, others);
       else {
@@ -807,9 +811,19 @@ export function compileKit(kit) {
         const beyond = (a, b) => { const l = [...lo], h = [...hi]; l[ax] = a; h[ax] = b; return [l, h]; };
         const around = others();
         const clear = (region) => !around.some((o) => boxesMeet(region, o));
+        // free on both sides: keep the face that is on the outside of the
+        // piece fixed (both, so half each way, when the block is centred in it)
+        const outward = () => {
+          const pc = others.piece;
+          if (!pc) return 0;
+          const dl = -pc[0][ax], dr = pc[1][ax] - dims[ax];
+          return Math.abs(dl - dr) < 0.01 ? -over / 2 : dl < dr ? 0 : -over;
+        };
         if (over > 0) {
-          if (clear(beyond(dims[ax], dims[ax] + over))) shift = 0;
-          else if (clear(beyond(-over, 0))) shift = -over;
+          const farClear = clear(beyond(dims[ax], dims[ax] + over)), nearClear = clear(beyond(-over, 0));
+          if (farClear && nearClear) shift = outward();
+          else if (farClear) shift = 0;
+          else if (nearClear) shift = -over;
           else if (over > STACK_TOL) warn(`${title}: ${c.name} is ${(k * mt).toFixed(1)} mm thick in ${k} layers of ${mat.name}, ${over.toFixed(1)} mm more than its ${dims[ax].toFixed(1)} mm space — the parts either side of it sit that much further apart.`);
         } else {
           // thinner than its space: the stack sits against whatever is
@@ -818,6 +832,8 @@ export function compileKit(kit) {
           const EPS = 0.01;
           const nearBusy = !clear(beyond(-EPS, 0)), farBusy = !clear(beyond(dims[ax], dims[ax] + EPS));
           if (farBusy && !nearBusy) shift = -over;
+          else if (farBusy && nearBusy) shift = -over / 2; // between two parts: the gap shared, not all on one side
+          else if (!nearBusy) shift = outward();
         }
       }
       if (Math.abs(k * mt - dims[ax]) > 0.5 * mt + 1e-6) warn(`${title}: ${c.name} is ${(k * mt).toFixed(1)} mm thick in ${k} layers of ${mat.name}, not ${dims[ax].toFixed(1)} mm.`);
