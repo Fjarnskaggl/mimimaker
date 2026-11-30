@@ -69,6 +69,11 @@ Scores: `line [[x, y], [x, y]]`, `loop [[x, y], …]`, `rect`, `circle`
 (20 segments by default), `ellipse`, and
 `fronts { style, count, w, h, from?, to? }` for drawer/door gaps.
 
+Boxes and flats may carry `paint`: an expression giving a paint name from
+`paints.js` (`'leaf'`, `'black'`, `'navy'` …). The part is drawn in that
+colour in 3D and its steps say to colour it, whatever sheet it is cut from;
+`pickBook(u)` builds an expression that picks a book-cloth colour from `u`.
+
 Any component, shape or score may carry `"when": "<expr>"` (left out when
 false) or be wrapped in a repeat:
 

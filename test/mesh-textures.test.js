@@ -167,7 +167,8 @@ test('furniture cut from the floor or wallpaper material shows its raw material,
   const faces = compileKit(kit).faces3d.filter((f) => f.item === 0);
   assert.ok(faces.length);
   const card = kit.materials.find((m) => m.id === kit.room.floor.material);
-  for (const f of faces) assert.deepEqual(faceTexture(f, kit), materialFinish(card));
+  // painted parts (the leaves) wear their paint in the card's finish instead
+  for (const f of faces) assert.deepEqual(faceTexture(f, kit), materialFinish(f.paint ? { ...card, color: f.color } : card));
 });
 
 test('raw finishes repeat without seams: anything crossing a tile edge reappears on the opposite edge', () => {

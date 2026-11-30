@@ -18,6 +18,7 @@ import { HARDWARE_COLORS, hardwareName } from './hardware.js';
 import { fanRotor, turntableDisc, MOTION } from './lighting/motion.js';
 import { SHADE, shadeKind, shadeNet, shadeFaces } from './lighting/shade.js';
 import { MIN_SHELF_OPENING } from './pieces/shapes.js';
+import { PAINTS } from './pieces/paints.js';
 
 /** Material left under a door so the wall panel stays in one piece (mm). */
 const DOOR_SILL = 0.8;
@@ -804,6 +805,7 @@ export function compileKit(kit) {
     }
 
     const firstFace = faces3d.length;
+    const paintSteps = [];
     const comps = def.build(p, { t: mat.thickness, mf: minJointFeature(machine, mat), board: mat.kind === 'board' });
     // what a laminated block must not grow into: the piece's other parts,
     // and the floor under a floor piece or the wall behind a wall piece
@@ -818,6 +820,7 @@ export function compileKit(kit) {
       // face on the piece's outside (a piano's legs stay flush with its case)
       const known = solids.filter(Boolean);
       others.piece = known.length ? [[0, 1, 2].map((i) => Math.min(...known.map((b) => b[0][i])) - at[i]), [0, 1, 2].map((i) => Math.max(...known.map((b) => b[1][i])) - at[i])] : null;
+      const paintFrom = faces3d.length, partsFrom = parts.length;
       if (c.kind === 'rod') addRod(c, mat, group, cxf, title);
       else if (c.kind === 'box') compileBox(c, mat, group, cxf, title, others, { wall: def.placement === 'wall' });
       else {
@@ -827,7 +830,29 @@ export function compileKit(kit) {
         add3d(c.surface ? 1.5 : 2, c.polys, plane, c.wall ? worldXf : cxf, fmat.color, { cull: false, thickness: c.surface ? undefined : fmat.thickness, material: fmat.id, part: pid, scores: c.scores });
         group.steps.push(`Glue the ${c.name.toLowerCase()} (#${pid}) in place.`);
       }
+      // a painted part shows its paint in 3D, and the steps say to colour it
+      if (c.paint !== undefined && c.kind !== 'rod') {
+        const paint = Object.hasOwn(PAINTS, c.paint) ? PAINTS[c.paint] : null;
+        if (!paint) warn(`${title}: ${c.name} asks for an unknown paint "${c.paint}".`);
+        else {
+          for (const f of faces3d.slice(paintFrom)) Object.assign(f, { color: paint.hex, paint: true });
+          // a laminated block shows only its outside layers
+          const made = parts.slice(partsFrom);
+          const layers = made.length > 2 && made.every((pt) => pt.build?.role === 'layer');
+          const ids = (layers ? [made[0], made.at(-1)] : made).map((pt) => pt.id);
+          const pmat = c.material && mats.has(c.material) ? mats.get(c.material) : mat;
+          if (ids.length) paintSteps.push([paint.name, layers ? `the outside layers of ${c.name.toLowerCase()}` : c.name.toLowerCase(), ids, pmat.kind]);
+        }
+      }
     });
+    if (paintSteps.length) {
+      // one line per colour: "Colour book 1 (#3) navy blue, …"
+      const byPaint = new Map();
+      for (const [name, part, ids] of paintSteps) byPaint.set(name, [...(byPaint.get(name) || []), `${part} (${fmtIds(ids)})`]);
+      const list = [...byPaint].map(([name, what]) => `${what.join(', ')} ${name}`);
+      const how = paintSteps.every((s) => s[3] === 'card') ? 'cut them from card in that colour, or use paint or a marker' : 'use paint, stain or a marker (or card in that colour for card parts)';
+      group.steps.unshift(`Before gluing, colour ${list.join('; ')}: ${how}.`);
+    }
     if (def.note) group.steps.push(def.note);
     // thick board can need more room than the plan's size (parts no thinner
     // than the cutter makes): say so, so the plan leaves space round it
