@@ -117,7 +117,7 @@ export const ROOM_TYPES = [
         { type: 'mirror', params: { w: 50 }, material: 'card110', wall: 'right', pos: 60, elev: 150 },
         { type: 'toilet', material: 'card110', x: 0, y: 110, rot: 90 },
         { type: 'rug', params: { w: 80, d: 50, shape: 'rect' }, material: 'felt', x: 90, y: 110, rot: 0 },
-        { type: 'plant', params: { w: 20, h: 22, leaf: 50 }, material: 'card110', x: 175, y: 75, rot: 0 },
+        { type: 'plant', params: { w: 20, h: 22, leaf: 50 }, material: 'card110', x: 166, y: 77, rot: 0 },
       ],
       lighting: lights({ wall: 'right', pos: 20, elev: 30, kind: 'battery' }, [
         { name: 'Mirror light', mount: 'wall', wall: 'right', pos: 60, elev: 190, color: 'cool' },
@@ -146,7 +146,7 @@ export const ROOM_TYPES = [
         { type: 'chair', material: 'bass16', x: 5, y: 157, rot: 90 },
         { type: 'cafetable', material: 'bass16', x: 185, y: 150, rot: 0 },
         { type: 'chair', material: 'bass16', x: 247, y: 157, rot: 270 },
-        { type: 'plant', params: { leaf: 80 }, material: 'card65', x: 295, y: 95, rot: 0 },
+        { type: 'plant', params: { leaf: 80 }, material: 'card65', x: 284, y: 95, rot: 0 },
       ],
       lighting: lights({ wall: 'back', pos: 320, elev: 240, kind: 'usb' }, [
         { name: 'Pendant over left table', mount: 'ceiling', x: 85, y: 180, color: 'warm' },
