@@ -122,10 +122,12 @@ test('the colour step fits the part: outer layers of a laminated book, paint for
   const { c } = compileSolo('bookrow', {}, 'bass16');
   const step = c.groups.at(-1).steps.find((s) => /^Before gluing, colour/.test(s));
   assert.ok(step, 'a colour step');
-  assert.doesNotMatch(step, /use card/, 'board is painted, not swapped for card');
-  const book1 = c.parts.filter((p) => /^Book 1 layer/.test(p.name)).map((p) => p.id);
+  assert.doesNotMatch(step, /^[^(]*cut them from card/, 'board is painted, not swapped for card');
+  const card = compileSolo('bookrow', {}, 'card110').c;
+  const cardStep = card.groups.at(-1).steps.find((s) => /^Before gluing, colour/.test(s));
+  const book1 = card.parts.filter((p) => /^Book 1 layer/.test(p.name)).map((p) => p.id);
   assert.ok(book1.length > 2, 'book 1 is several layers');
-  for (const id of book1.slice(1, -1)) assert.doesNotMatch(step, new RegExp(`#${id}\\b`), `inner layer #${id} isn't coloured`);
+  for (const id of book1.slice(1, -1)) assert.doesNotMatch(cardStep, new RegExp(`#${id}\\b`), `inner layer #${id} isn't coloured`);
 });
 
 test('notes no longer repeat the colour the step already gives', () => {

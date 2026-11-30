@@ -28,7 +28,7 @@ export const DECOR = [
       { kind: 'box', name: 'Pot', size: ['w', 'w', 'h'], faces: 'all', at: ['px', 0, 0], holes: { top: [{ rect: ['(w - sw) / 2 - 0.2', '(w + t - slot) / 2', 'sw + 0.4', 'slot'] }] } },
       { kind: 'flat', name: 'Leaves', paint: "'leaf'", polys: [{ plant: ['lw', 'leaf', 3.5, 'sw', 'h - t + gap'] }], plane: { upright: { x: 0, y: 'w / 2', z: 't' } } },
     ],
-    note: 'Cut the leaves from green card. Fold up the pot (its top is the soil), push the stem down through the slot until it stands on the pot floor, and glue it. Dab glue and coffee grounds on top for soil.',
+    note: 'Fold up the pot (its top is the soil), push the stem down through the slot until it stands on the pot floor, and glue it. Dab glue and coffee grounds on top for soil.',
   },
   {
     id: 'frame', label: 'Picture frame', theme: 'Decor', placement: 'wall', mat: 'card',
@@ -58,7 +58,7 @@ export const DECOR = [
     size: ['w', 0, 'h'],
     let: { b: 'max(1, min(w, h) * 0.05)' },
     components: [{ kind: 'flat', name: 'TV', paint: "'screen'", polys: [{ rect: [0, 0, 'w', 'h'] }], scores: [{ rect: ['b', 'b', 'w - 2 * b', 'h - 2 * b'] }], wall: true, surface: true }],
-    note: 'Black card works best; glue a printed screen inside the score line.',
+    note: 'Glue a printed screen inside the score line, or leave it plain black.',
   },
   {
     id: 'curtains', label: 'Curtains', theme: 'Decor', placement: 'wall', mat: 'card',
@@ -144,6 +144,6 @@ export const DECOR = [
       },
       { kind: 'flat', name: 'Greenery', paint: "'leaf'", plane: { upright: { y: '(d - t) / 2', z: 't' } }, polys: [{ plant: ['w', 'leaf', 3.5, 'sw', 'h - t + gap'] }] },
     ],
-    note: 'The score lines read as planks and the top is the soil. Paint the greenery green (or glue green card on it), push its stem through the slot until it stands on the trough floor and glue it; crumbled cork on top looks like soil.',
+    note: 'The score lines read as planks and the top is the soil. Push the greenery’s stem through the slot until it stands on the trough floor and glue it; crumbled cork on top looks like soil.',
   },
 ];

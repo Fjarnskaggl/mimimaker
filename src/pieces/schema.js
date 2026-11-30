@@ -249,9 +249,18 @@ export function validatePiece(piece) {
   const paint = (path, v, scope) => {
     expr(path, v, scope);
     if (typeof v !== 'string') return;
-    for (const [, word] of v.matchAll(/'([^']*)'/g)) {
-      if (!Object.hasOwn(PAINTS, word) && !options.has(word)) err(path, `unknown paint "${word}" (use ${Object.keys(PAINTS).join(', ')})`);
+    // a word compared with == or != is a select option; every other one is a result, so must be a paint
+    const compared = (m) => /(==|!=)\s*$/.test(v.slice(0, m.index)) || /^\s*(==|!=)/.test(v.slice(m.index + m[0].length));
+    let results = 0;
+    for (const m of v.matchAll(/'([^']*)'/g)) {
+      if (compared(m)) {
+        if (!options.has(m[1])) err(path, `"${m[1]}" is not an option of any select parameter`);
+      } else {
+        results++;
+        if (!Object.hasOwn(PAINTS, m[1])) err(path, `unknown paint "${m[1]}" (use ${Object.keys(PAINTS).join(', ')})`);
+      }
     }
+    if (!results) err(path, 'must give a paint name in quotes, such as \'leaf\'');
   };
 
   const component = (path, c, scope) => {

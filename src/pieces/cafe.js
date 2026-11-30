@@ -41,7 +41,7 @@ export const CAFE = [
     size: ['w', 0, 'h'],
     let: { b: 'min(border, w / 3, h / 3)' },
     components: [{ kind: 'flat', name: 'Menu board', paint: "'black'", polys: [{ rect: [0, 0, 'w', 'h'] }], scores: [{ rect: ['b', 'b', 'w - 2 * b', 'h - 2 * b'] }], wall: true, surface: true }],
-    note: 'Cut it from black card and write the menu with a white gel pen.',
+    note: 'Write the menu inside the scored border with a white gel pen.',
   },
   {
     id: 'shopshelving', label: 'Shop shelving', theme: 'Café', placement: 'floor', mat: 'board',

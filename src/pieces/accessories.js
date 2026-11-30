@@ -97,6 +97,6 @@ export const ACCESSORIES = [
       { kind: 'box', name: 'Pot', size: ['P', 'P', 'ph'], faces: 'all', at: ['(W - P) / 2', 0, 0], holes: { top: [{ rect: ['(P - sw) / 2 - 0.2', '(P - slot) / 2', 'sw + 0.4', 'slot'] }] } },
       { kind: 'flat', name: 'Leaves', paint: "kind == 'fern' ? 'fern' : 'leaf'", plane: { upright: { y: '(P - t) / 2', z: 't' } }, polys: [{ plant: ['W', 'lh', 'lobes', 'sw', 'ph - t + gap'] }] },
     ],
-    note: 'Fold the pot (its top is the soil), cut the leaves from green card and push the stem down through the slot to the pot floor; dot the top with glue and "soil". Line several up on a window sill.',
+    note: 'Fold the pot (its top is the soil), push the leaves’ stem down through the slot to the pot floor; dot the top with glue and "soil". Line several up on a window sill.',
   },
 ];

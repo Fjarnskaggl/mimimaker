@@ -631,7 +631,7 @@
  },
  "chalkboard": {
   "label": "Menu board",
-  "meta": "6f2e54d7c7a2c266",
+  "meta": "6e6fa0b83d95886a",
   "components": [
    "flat:Menu board"
   ],
@@ -781,7 +781,7 @@
  },
  "plant": {
   "label": "Potted plant",
-  "meta": "bb7fc70894d4405c",
+  "meta": "abdb489acbedf2ae",
   "components": [
    "box:Pot",
    "flat:Leaves"
@@ -827,7 +827,7 @@
  },
  "tv": {
   "label": "Wall TV",
-  "meta": "988faf04433c7f0c",
+  "meta": "10687a5c8d77cb06",
   "components": [
    "flat:TV"
   ],
@@ -906,7 +906,7 @@
  },
  "planter": {
   "label": "Garden planter",
-  "meta": "166ae254a3cd47e4",
+  "meta": "5c79c22382a3b0c8",
   "components": [
    "box:Planter",
    "flat:Greenery"
@@ -1007,7 +1007,7 @@
  },
  "littleplant": {
   "label": "Little plant",
-  "meta": "33beeb761f85c3e3",
+  "meta": "ed5e7139140e0361",
   "components": [
    "box:Pot",
    "flat:Leaves"

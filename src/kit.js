@@ -836,17 +836,22 @@ export function compileKit(kit) {
         if (!paint) warn(`${title}: ${c.name} asks for an unknown paint "${c.paint}".`);
         else {
           for (const f of faces3d.slice(paintFrom)) Object.assign(f, { color: paint.hex, paint: true });
-          const ids = parts.slice(partsFrom).map((pt) => pt.id);
-          if (ids.length) paintSteps.push([paint.name, c.name, ids]);
+          // a laminated block shows only its outside layers
+          const made = parts.slice(partsFrom);
+          const layers = made.length > 2 && made.every((pt) => pt.build?.role === 'layer');
+          const ids = (layers ? [made[0], made.at(-1)] : made).map((pt) => pt.id);
+          const pmat = c.material && mats.has(c.material) ? mats.get(c.material) : mat;
+          if (ids.length) paintSteps.push([paint.name, layers ? `the outside layers of ${c.name.toLowerCase()}` : c.name.toLowerCase(), ids, pmat.kind]);
         }
       }
     });
     if (paintSteps.length) {
       // one line per colour: "Colour book 1 (#3) navy blue, …"
       const byPaint = new Map();
-      for (const [name, part, ids] of paintSteps) byPaint.set(name, [...(byPaint.get(name) || []), `${part.toLowerCase()} (${fmtIds(ids)})`]);
+      for (const [name, part, ids] of paintSteps) byPaint.set(name, [...(byPaint.get(name) || []), `${part} (${fmtIds(ids)})`]);
       const list = [...byPaint].map(([name, what]) => `${what.join(', ')} ${name}`);
-      group.steps.unshift(`Before gluing, colour ${list.join('; ')}: use card in that colour, paint or a marker.`);
+      const how = paintSteps.every((s) => s[3] === 'card') ? 'cut them from card in that colour, or use paint or a marker' : 'use paint, stain or a marker (or card in that colour for card parts)';
+      group.steps.unshift(`Before gluing, colour ${list.join('; ')}: ${how}.`);
     }
     if (def.note) group.steps.push(def.note);
     // thick board can need more room than the plan's size (parts no thinner
