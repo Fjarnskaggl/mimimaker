@@ -37,63 +37,92 @@
  },
  "table": {
   "label": "Table",
-  "meta": "7918e50c94ef77e3",
+  "meta": "791f84c87258b3ca",
   "components": [
-   "box:Table"
+   "box:Table top",
+   "box:Leg 1",
+   "box:Leg 2",
+   "box:Leg 3",
+   "box:Leg 4",
+   "flat:Front apron",
+   "flat:Back apron",
+   "flat:Left apron",
+   "flat:Right apron"
   ],
   "cases": {
-   "defaults@board": "9e7a2a87eb79299c",
-   "defaults@card": "9e7a2a87eb79299c",
-   "min@board": "a6ce891033730237",
-   "min@card": "a6ce891033730237",
-   "max@board": "b383cb1c27bda62f",
-   "max@card": "b383cb1c27bda62f"
+   "defaults@board": "c6fcf9e12b68bbfe",
+   "defaults@card": "a862680db858eeaf",
+   "min@board": "6487e6221c60edc7",
+   "min@card": "6cc815b79d6932f3",
+   "max@board": "0fa14ff021fada07",
+   "max@card": "76d45adc083654db"
   }
  },
  "chair": {
   "label": "Chair",
-  "meta": "0c3993cfe8181fb3",
+  "meta": "c3b9e84799088612",
   "components": [
    "box:Seat",
+   "box:Leg 1",
+   "box:Leg 2",
+   "box:Leg 3",
+   "box:Leg 4",
    "flat:Backrest"
   ],
   "cases": {
-   "defaults@board": "090465ddf3e899d5",
-   "defaults@card": "1170b86b2a3c2139",
-   "min@board": "713086114659be60",
-   "min@card": "9040b12c3d0392d7",
-   "max@board": "7631a77b1dcce55b",
-   "max@card": "4ef7c2cda98dff3b"
+   "defaults@board": "86de54e389132fb6",
+   "defaults@card": "f16a05f7d1672545",
+   "min@board": "6295a201ecbab983",
+   "min@card": "31a5b9eb89bb7245",
+   "max@board": "1bd8c642c6a35995",
+   "max@card": "87accfc67c06b94b"
   }
  },
  "bench": {
   "label": "Bench / coffee table",
-  "meta": "5c67405a815759c2",
+  "meta": "c5d878d5de00f79a",
   "components": [
-   "box:Bench"
+   "box:Bench top",
+   "box:Leg 1",
+   "box:Leg 2",
+   "box:Leg 3",
+   "box:Leg 4",
+   "flat:Front apron",
+   "flat:Back apron",
+   "flat:Left apron",
+   "flat:Right apron"
   ],
   "cases": {
-   "defaults@board": "ba2112f49edacaaa",
-   "defaults@card": "ba2112f49edacaaa",
-   "min@board": "a79f3f9564617f45",
-   "min@card": "a79f3f9564617f45",
-   "max@board": "10f64c2bf7f96088",
-   "max@card": "10f64c2bf7f96088"
+   "defaults@board": "166acb31e14f6710",
+   "defaults@card": "b37346a705cbe611",
+   "min@board": "8a83bef513f8a45e",
+   "min@card": "91b464c24677d767",
+   "max@board": "e94501d2c1242a9d",
+   "max@card": "2aea5628acaa8a07"
   }
  },
  "desk": {
   "label": "Desk",
-  "meta": "e4fbeb59f37460d9",
+  "meta": "062a15c2b5c2b95b",
   "components": [
-   "box:Desk"
+   "box:Desk top",
+   "box:Leg 1",
+   "box:Leg 2",
+   "box:Leg 3",
+   "box:Leg 4",
+   "flat:Front apron",
+   "flat:Back apron",
+   "flat:Left apron",
+   "flat:Right apron",
+   "box:Drawers"
   ],
   "cases": {
-   "defaults@board": "c5064743beea1e7b",
-   "defaults@card": "c5064743beea1e7b",
-   "min@board": "285b5efa77072489",
-   "min@card": "285b5efa77072489",
-   "max@board": "123e1d512c6236b6",
-   "max@card": "123e1d512c6236b6"
+   "defaults@board": "f97543a4e1af5ad3",
+   "defaults@card": "6855aeb143c5fd57",
+   "min@board": "51f0dd1ace644312",
+   "min@card": "97f3f5dbcb7ca4d6",
+   "max@board": "c38a0ef21e372d5a",
+   "max@card": "8209568f31c21fab"
   }
  },
  "sofa": {
@@ -288,18 +317,25 @@
  },
  "bed": {
   "label": "Bed",
-  "meta": "69a026d740d518b5",
+  "meta": "026b08b059fe77e9",
   "components": [
-   "box:Bed base",
+   "box:Bed frame",
+   "box:Leg 1",
+   "box:Leg 2",
+   "box:Leg 3",
+   "box:Leg 4",
+   "box:Mattress",
+   "box:Pillow 1",
+   "box:Pillow 2",
    "flat:Headboard"
   ],
   "cases": {
-   "defaults@board": "66b39efdb225d503",
-   "defaults@card": "8ed807a6dfd3ba6e",
-   "min@board": "4cc84bf0718fee18",
-   "min@card": "1052725b8f629e64",
-   "max@board": "74f1d48cb7e15f4a",
-   "max@card": "c7432ce97e61bbf8"
+   "defaults@board": "561e656e261a4dc8",
+   "defaults@card": "ea1c4e6be38b17f1",
+   "min@board": "96a30bc9db589839",
+   "min@card": "3e058dd577433942",
+   "max@board": "8a66d155a7a6ec95",
+   "max@card": "866f3ff49d944352"
   }
  },
  "nightstand": {
@@ -510,17 +546,18 @@
  },
  "bathtub": {
   "label": "Bathtub",
-  "meta": "33753272749693b9",
+  "meta": "de004ec74246b9fd",
   "components": [
-   "box:Bathtub"
+   "box:Bathtub",
+   "flat:Rim"
   ],
   "cases": {
-   "defaults@board": "7217d02432cd02ce",
-   "defaults@card": "7217d02432cd02ce",
-   "min@board": "905185c6e7e02a21",
-   "min@card": "905185c6e7e02a21",
-   "max@board": "0ca8a196846587c2",
-   "max@card": "0ca8a196846587c2"
+   "defaults@board": "c2476603ab36997f",
+   "defaults@card": "3822391547957ade",
+   "min@board": "fb9a1d738f10cab0",
+   "min@card": "c70e78e309375a8d",
+   "max@board": "a3e772a9e9af05bc",
+   "max@card": "655bebf3bd83ed02"
   }
  },
  "vanity": {
@@ -540,18 +577,20 @@
  },
  "toilet": {
   "label": "Toilet",
-  "meta": "85c510153972868b",
+  "meta": "050baceaf3c7674d",
   "components": [
-   "box:Bowl",
+   "prism:Bowl",
+   "flat:Seat",
+   "flat:Lid",
    "box:Tank"
   ],
   "cases": {
-   "defaults@board": "d8e04b224bbc97bf",
-   "defaults@card": "d8e04b224bbc97bf",
-   "min@board": "dace964556959c71",
-   "min@card": "dace964556959c71",
-   "max@board": "9ac4b3e4cd7bcb9b",
-   "max@card": "9ac4b3e4cd7bcb9b"
+   "defaults@board": "b4007dc5d8b619be",
+   "defaults@card": "c4ecf8f419c7b2a0",
+   "min@board": "cdb9b777d328b8a5",
+   "min@card": "0e7ecae2d6281a39",
+   "max@board": "53135111cc157edb",
+   "max@card": "24b1c0122ab502a8"
   }
  },
  "bathcabinet": {

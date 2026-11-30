@@ -6,8 +6,16 @@ export const BATHROOM = [
     tags: ['water'], difficulty: 1,
     params: [num('w', 'Length', 100, 200), num('d', 'Width', 55, 100), num('h', 'Height', 40, 70)],
     defaults: { w: 170, d: 75, h: 55 },
-    components: [{ kind: 'box', name: 'Bathtub', size: ['w', 'd', 'h'], faces: ['bottom', 'front', 'back', 'left', 'right'], at: [0, 0, 0] }],
-    note: 'Paint the inside white, or line it with white card. A layer of clear glue makes convincing water.',
+    // the rim lies on top of the walls, its oval opening leaving wide corners
+    let: { rw: 'max(mf + t, min(w, d) * 0.1)' },
+    components: [
+      { kind: 'box', name: 'Bathtub', paint: "'white'", size: ['w', 'd', 'h - t'], faces: ['bottom', 'front', 'back', 'left', 'right'], at: [0, 0, 0] },
+      {
+        kind: 'flat', name: 'Rim', paint: "'white'", plane: { floor: { z: 'h' } },
+        polys: [{ rect: [0, 0, 'w', 'd'] }, { ellipse: ['w / 2', 'd / 2', 'w / 2 - rw', 'd / 2 - rw', 48] }],
+      },
+    ],
+    note: 'Glue the rim on top of the walls. A layer of clear glue in the bottom makes convincing water.',
   },
   {
     id: 'vanity', label: 'Vanity', theme: 'Bathroom', placement: 'floor', mat: 'board',
@@ -26,11 +34,22 @@ export const BATHROOM = [
     params: [num('w', 'Width', 30, 50), num('d', 'Depth', 50, 80), num('h', 'Height', 60, 90)],
     defaults: { w: 40, d: 68, h: 78 },
     size: ['w', 'd', 'h'],
-    let: { tank: 'd * 0.28', seat: 'h * 0.52', bw: 'w * 0.9', bd: 'd - tank' },
+    // an oval bowl in front of the tank, a seat ring on it and the lid standing up against the tank
+    let: {
+      tank: 'd * 0.28', seat: 'h * 0.52', bw: 'w * 0.9', bd: 'd - tank', bx: '(w - bw) / 2',
+      bh: 'board ? max(1, round((seat - t) / t)) * t : seat - t', sr: 'max(mf * 1.6, bw * 0.16)',
+      lw: 'bw * 0.8', lh: 'min(h - bh - t, bd * 0.75)',
+    },
     components: [
-      { kind: 'box', name: 'Bowl', size: ['bw', 'bd', 'seat'], faces: 'all', at: ['(w - bw) / 2', 0, 0], scores: { top: [{ ellipse: ['bw / 2', 'bd / 2', 'bw * 0.38', 'bd * 0.4', 24] }] } },
-      { kind: 'box', name: 'Tank', size: ['w', 'tank', 'h'], faces: 'all', at: [0, 'bd', 0] },
+      { kind: 'prism', name: 'Bowl', paint: "'white'", outline: { ellipse: ['bw / 2', 'bd / 2', 'bw / 2', 'bd / 2', 40] }, h: 'bh', at: ['bx', 0, 0] },
+      {
+        kind: 'flat', name: 'Seat', paint: "'white'", plane: { floor: { z: 'bh + t' } }, at: ['bx', 0, 0],
+        polys: [{ ellipse: ['bw / 2', 'bd / 2', 'bw / 2', 'bd / 2', 40] }, { ellipse: ['bw / 2', 'bd / 2', 'bw / 2 - sr', 'bd / 2 - sr', 40] }],
+      },
+      { kind: 'flat', name: 'Lid', paint: "'white'", plane: { upright: { x: '(w - lw) / 2', y: 'bd - t', z: 'bh + t' } }, polys: [{ arch: [0, 0, 'lw', 'lh'] }] },
+      { kind: 'box', name: 'Tank', paint: "'white'", size: ['w', 'tank', 'h'], faces: 'all', at: [0, 'bd', 0] },
     ],
+    note: 'Fold the tank and stand it against the wall, glue the bowl in front of it, the seat ring on the bowl and the lid standing up against the tank.',
   },
   {
     id: 'bathcabinet', label: 'Mirror cabinet', theme: 'Bathroom', placement: 'wall', mat: 'board',

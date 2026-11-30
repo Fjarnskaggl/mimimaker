@@ -1,4 +1,5 @@
 import { num, cnt } from './params.js';
+import { legLets, legParts } from './legs.js';
 
 const drawerBox = (name, style) => [{
   kind: 'box', name, size: ['w', 'd', 'h'], faces: 'all', at: [0, 0, 0],
@@ -13,12 +14,26 @@ export const BEDROOM = [
     defaults: { w: 140, d: 200, h: 45, head: 100 },
     // the headboard always stands clear above the base (at least 1.5 × its height)
     size: ['w', 'd', 'max(head, h * 1.5)'],
-    let: { hb: 'max(head, h * 1.5)' },
+    // legs, a frame on them and a mattress on the frame, its top at the base
+    // height (frame and mattress whole layers in board, so they stack flush); one pillow on a narrow bed, two on a wide one
+    let: {
+      hb: 'max(head, h * 1.5)', ...legLets('w', 'd - t', 0, 'h * 0.3'),
+      lg: 'fits ? h * 0.3 : 0', fh: 'board ? max(1, round((fits ? h * 0.3 : h * 0.6) / t)) * t : fits ? h * 0.3 : h * 0.6', mi: 'min(w, d) * 0.015', mz: 'lg + fh', mh: 'board ? max(1, floor((h - lg - fh) / t + 0.01)) * t : h - lg - fh',
+      np: 'w > d * 0.6 ? 2 : 1', pd: 'd * 0.14', ph: 'ceil(max(mf, h * 0.18) / t - 0.01) * t', pw: '(w - 2 * mi) / (w > d * 0.6 ? 2 : 1)',
+    },
     components: [
-      { kind: 'box', name: 'Bed base', size: ['w', 'd - t', 'h'], faces: 'all', at: [0, 0, 0] },
+      { kind: 'box', name: 'Bed frame', size: ['w', 'd - t', 'fh'], faces: 'all', at: [0, 0, 'lg'] },
+      ...legParts('lg', 'w', 'd - t'),
+      { kind: 'box', name: 'Mattress', paint: "'linen'", size: ['w - 2 * mi', 'd - t - mi', 'mh'], faces: 'all', at: ['mi', 'mi', 'mz'] },
+      {
+        repeat: 'np', as: 'k', each: {
+          kind: 'box', name: 'Pillow {k + 1}', paint: "'white'", size: ['pw * 0.84', 'pd', 'ph'], faces: 'all', solid: true,
+          at: ['mi + k * pw + pw * 0.08', 'd - t - pd - mi * 2', 'mz + mh'],
+        },
+      },
       { kind: 'flat', name: 'Headboard', polys: [{ arch: [0, 0, 'w', 'hb', 'min(w * 0.12, hb * 0.3)'] }], plane: { upright: { y: 'd - t' } } },
     ],
-    note: 'Glue the headboard flat against the back of the base, bottom edges flush. A felt rectangle makes a quick blanket.',
+    note: 'Glue the legs under the frame’s corners, the mattress on the frame and the headboard flat against the back of both, bottom edges flush. Glue the pillows at the head. A felt rectangle makes a quick blanket.',
   },
   {
     id: 'nightstand', label: 'Nightstand', theme: 'Bedroom', placement: 'floor', mat: 'board',
