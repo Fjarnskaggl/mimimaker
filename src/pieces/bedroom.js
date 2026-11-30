@@ -11,10 +11,12 @@ export const BEDROOM = [
     tags: ['sleep'], difficulty: 1,
     params: [num('w', 'Width', 60, 220), num('d', 'Length', 120, 240), num('h', 'Base height', 15, 80), num('head', 'Headboard height', 40, 160)],
     defaults: { w: 140, d: 200, h: 45, head: 100 },
-    size: ['w', 'd', 'max(h, head)'],
+    // the headboard always stands clear above the base (at least 1.5 × its height)
+    size: ['w', 'd', 'max(head, h * 1.5)'],
+    let: { hb: 'max(head, h * 1.5)' },
     components: [
       { kind: 'box', name: 'Bed base', size: ['w', 'd - t', 'h'], faces: 'all', at: [0, 0, 0] },
-      { kind: 'flat', name: 'Headboard', polys: [{ arch: [0, 0, 'w', 'head', 'min(w * 0.12, head * 0.3)'] }], plane: { upright: { y: 'd - t' } } },
+      { kind: 'flat', name: 'Headboard', polys: [{ arch: [0, 0, 'w', 'hb', 'min(w * 0.12, hb * 0.3)'] }], plane: { upright: { y: 'd - t' } } },
     ],
     note: 'Glue the headboard flat against the back of the base, bottom edges flush. A felt rectangle makes a quick blanket.',
   },
@@ -44,8 +46,15 @@ export const BEDROOM = [
     tags: ['sleep', 'kids'], difficulty: 3,
     params: [num('w', 'Width', 70, 140), num('d', 'Length', 160, 220), num('h', 'Lower deck height', 20, 50), num('H', 'Total height', 120, 200), num('deck', 'Deck thickness', 10, 30)],
     defaults: { w: 90, d: 200, h: 35, H: 160, deck: 20 },
-    size: ['w', 'd', 'H'],
-    let: { rail: 'max(3, w * 0.08)', up: 'H * 0.55', dd: 'd - 2 * t' },
+    // Whatever the sliders say, the upper deck clears the lower by a quarter of
+    // the bed's length (room to sit up), and the ends stand 15% of the length
+    // above the top deck, so the bed grows taller than H when it must. `top`
+    // is that height; the plan size (which sees only the sliders) repeats it.
+    size: ['w', 'd', 'max(H, max(H * 0.55, h + d * 0.25) + deck + d * 0.15)'],
+    let: {
+      rail: 'max(3, w * 0.08)', up: 'max(H * 0.55, h + d * 0.25)', top: 'max(H, up + deck + d * 0.15)', dd: 'd - 2 * t',
+      gh: 'min(max(mf, d * 0.08), top - up - deck - rail)',
+    },
     components: [
       { kind: 'box', name: 'Lower deck', size: ['w', 'dd', 'h'], faces: 'all', at: [0, 't', 0] },
       { kind: 'box', name: 'Upper deck', size: ['w', 'dd', 'deck'], faces: 'all', at: [0, 't', 'up'] },
@@ -53,14 +62,22 @@ export const BEDROOM = [
         repeat: 2, as: 'k', each: {
           kind: 'flat', name: "{k == 0 ? 'Foot end' : 'Head end'}", plane: { upright: { y: 'k * (d - t)' } },
           polys: [
-            { rect: [0, 0, 'w', 'H'] },
+            { rect: [0, 0, 'w', 'top'] },
             { rect: ['rail', 'h', 'w - 2 * rail', 'up - h'] },
-            { rect: ['rail', 'up + deck', 'w - 2 * rail', 'H - up - deck - rail'] },
+            { rect: ['rail', 'up + deck', 'w - 2 * rail', 'top - up - deck - rail'] },
           ],
         },
       },
+      {
+        // guard rails along both long sides of the top bunk, on its edges between the ends
+        repeat: 2, as: 'k', each: {
+          kind: 'flat', name: "{k == 0 ? 'Left' : 'Right'} guard rail",
+          plane: { custom: { o: ['k == 0 ? 0 : w', 't', 'up + deck'], U: [0, 1, 0], V: [0, 0, 1], n: ['k == 0 ? -1 : 1', 0, 0] } },
+          polys: [{ rect: [0, 0, 'dd', 'gh'] }],
+        },
+      },
     ],
-    note: 'Glue both decks to one end panel first, check they are square, then add the other end. Lean a library ladder against the side to climb up.',
+    note: 'Glue both decks to one end panel first, check they are square, then add the other end. Glue the guard rails along the edges of the top bunk, between the ends. Lean a library ladder against the side to climb up.',
   },
   {
     id: 'dressingtable', label: 'Dressing table', theme: 'Bedroom', placement: 'floor', mat: 'board',

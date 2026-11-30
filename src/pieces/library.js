@@ -49,7 +49,7 @@ export const LIBRARY = [
     let: { ci: 'min(w, d) * 0.04' },
     components: [
       { kind: 'box', name: 'Window seat', size: ['w', 'd', 'h'], faces: 'all', at: [0, 0, 0], scores: { front: [{ fronts: { style: "'doors'", count: 'round(count)', w: 'w', h: 'h' } }] } },
-      { kind: 'flat', name: 'Cushion', material: 'felt', plane: { floor: { z: 'h' } }, surface: true, polys: [{ rect: ['ci', 'ci', 'w - 2 * ci', 'd - 2 * ci'] }] },
+      { kind: 'flat', name: 'Cushion', material: 'felt', plane: { floor: { z: 'h' } }, polys: [{ rect: ['ci', 'ci', 'w - 2 * ci', 'd - 2 * ci'] }] },
     ],
     note: 'Set it under a window; the cushion is cut from felt — glue it on top and add a couple of tiny rolled-felt pillows.',
   },
@@ -58,7 +58,9 @@ export const LIBRARY = [
     tags: ['storage', 'stairs'], difficulty: 2,
     params: [num('w', 'Width', 60, 200), num('d', 'Depth', 25, 50), num('h', 'Tallest step', 60, 200), cnt('steps', 'Steps', 3, 6)],
     defaults: { w: 120, d: 35, h: 120, steps: 4 },
-    let: { n: 'round(steps)', sw: 'w / n', b: 'min(max(t + 1, sw * 0.12), sw / 4)' },
+    // a step too narrow to joint is glued up from whole layers, so (like the
+    // book stack) each is spaced by the width its layers really make
+    let: { n: 'round(steps)', sw0: 'w / n', sw: 'board && sw0 - 2 * t < mf ? max(1, round(sw0 / t)) * t : sw0', b: 'min(max(t + 1, sw * 0.12), sw / 4)' },
     components: [{
       repeat: 'n', as: 'k', let: { sh: 'h * (k + 1) / n' },
       each: {
