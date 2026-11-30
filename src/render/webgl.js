@@ -55,6 +55,42 @@ function faceGeometry(THREE, face, texSize = 0) {
   return g;
 }
 
+const SCORE_INK = 0x34261a; // score lines: thin and dark, like a pencilled gap
+const SCORE_OPACITY = 0.75;
+const SCORE_LIFT = 0.12; // mm off the board, so the depth test doesn't flicker between them
+
+/**
+ * Score lines (drawer and door gaps, keys, cushion splits) as LineSegments,
+ * one per piece, a hair off the surface they are on: board fronts carry
+ * `scores`, the far side of a board `backScores`. A wall decoration's lines
+ * (layer < 2) get a group of their own per facing, to hide with its wall.
+ */
+export function scoreLines(THREE, faces) {
+  const groups = new Map();
+  for (const face of faces) {
+    if (face.glow || (!face.scores?.length && !face.backScores?.length)) continue;
+    const n = face.n, lift = layerOffset(face.layer);
+    const key = face.layer < 2 ? `${face.item}|${n.join(',')}` : `${face.item}`;
+    if (!groups.has(key)) groups.set(key, { item: face.item, normal: face.layer < 2 ? n : null, pos: [] });
+    const pos = groups.get(key).pos;
+    for (const [lines, side] of [[face.scores, 1], [face.backScores, -1]]) {
+      const d = (k) => n[k] * (lift + side * SCORE_LIFT);
+      for (const line of lines || []) {
+        for (let i = 1; i < line.length; i++) {
+          const a = line[i - 1], b = line[i];
+          pos.push(a[0] + d(0), a[1] + d(1), a[2] + d(2), b[0] + d(0), b[1] + d(1), b[2] + d(2));
+        }
+      }
+    }
+  }
+  return [...groups.values()].filter((g) => g.pos.length).map((g) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(g.pos, 3));
+    const mesh = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: SCORE_INK, transparent: true, opacity: SCORE_OPACITY }));
+    return { face: { item: g.item }, mesh, normal: g.normal };
+  });
+}
+
 export function createViewer(THREE) {
   const canvas = document.createElement('canvas');
   canvas.className = 't6-canvas';
@@ -95,6 +131,7 @@ export function createViewer(THREE) {
   scene.add(model, leds, windows);
 
   let faces = null, bounds = sceneBounds([]), view = {}, entries = [], ledData = [];
+  let scoreGroups = []; // { face: { item }, mesh: LineSegments, normal }: a piece's score lines, one draw call each
   let lookKey = '';
   let litNight = null; // the lighting the shadow maps were drawn for
   const litStates = new Set(); // day and/or night, once shown: programs worth keeping warm
@@ -161,15 +198,21 @@ export function createViewer(THREE) {
       // the old materials also hold programs for the other lighting (night's
       // LED and window lights); let the new ones take those over too
       const flip = () => { leds.visible = !leds.visible; windows.visible = !windows.visible; };
+      // (lines, the score lines and light rings, are unlit and draw with one
+      // program by day and night, but compile() would key them by the lights
+      // and build another that nothing uses)
+      const lines = [...scoreGroups.map((g) => g.mesh), ...entries.map((e) => e.ring).filter(Boolean)];
+      if (lines.length) model.remove(...lines);
       flip();
       renderer.compile(scene, camera);
       flip();
+      if (lines.length) model.add(...lines);
     }
     free(retired);
     retired = [];
   }
   function clear(keepTextures = false) {
-    const old = [...entries.flatMap((e) => [e.mesh, e.ring, e.edge].filter(Boolean)), ...windows.children];
+    const old = [...entries.flatMap((e) => [e.mesh, e.ring, e.edge].filter(Boolean)), ...scoreGroups.map((g) => g.mesh), ...windows.children];
     if (!keepTextures) {
       for (const t of textures.values()) t.texture.dispose();
       textures.clear();
@@ -178,6 +221,7 @@ export function createViewer(THREE) {
     leds.clear();
     windows.clear();
     entries = [];
+    scoreGroups = [];
     return old;
   }
 
@@ -219,6 +263,8 @@ export function createViewer(THREE) {
       entries.push(entry);
     }
     for (const [key, t] of textures) if (!used.has(key)) { t.texture.dispose(); textures.delete(key); }
+    scoreGroups = scoreLines(THREE, faces);
+    for (const g of scoreGroups) model.add(g.mesh);
     ledData = ledLights(faces);
     // several LEDs share the room: keep the total roughly constant so it doesn't blow out
     const strength = Math.max(0.6, Math.min(1.6, 2.2 / Math.sqrt(ledData.length || 1)));
@@ -319,6 +365,8 @@ export function createViewer(THREE) {
       m.depthWrite = opacity >= 1;
       mesh.visible = opacity > 0;
     }
+    // a wall decoration's lines hide with its ghosted wall
+    for (const g of scoreGroups) g.mesh.visible = !g.normal || g.normal[0] * cam[0] + g.normal[1] * cam[1] + g.normal[2] * cam[2] >= -1e-6;
     const w = canvas.clientWidth || canvas.parentElement?.clientWidth || 600;
     const h = canvas.clientHeight || canvas.parentElement?.clientHeight || 400;
     if (w !== size[0] || h !== size[1]) { renderer.setSize(w, h, false); size = [w, h]; }
@@ -356,7 +404,7 @@ export function createViewer(THREE) {
       if (disposed) return;
       const key = opts.lookKey || '';
       if (nextFaces !== faces || key !== lookKey) { lookKey = key; build(nextFaces, opts); }
-      else for (const e of entries) if (e.mesh.position.lengthSq() || e.mesh.rotation.z) { e.mesh.position.set(0, 0, 0); e.mesh.rotation.set(0, 0, 0); } // drop a drag preview
+      else for (const e of [...entries, ...scoreGroups]) if (e.mesh.position.lengthSq() || e.mesh.rotation.z) { e.mesh.position.set(0, 0, 0); e.mesh.rotation.set(0, 0, 0); } // drop a drag preview
       view = { ...nextView };
       selectedItem = view.sel?.kind === 'item' ? view.sel.index : null;
       selectedLed = view.sel?.kind === 'led' ? view.sel.index : null;
@@ -428,7 +476,7 @@ export function createViewer(THREE) {
      */
     previewItem(item, xf) {
       let moved = false;
-      for (const e of entries) {
+      for (const e of [...entries, ...scoreGroups]) {
         if (xf && e.face.item === item) {
           moved = true;
           const th = ((xf.turns || 0) * Math.PI) / 2, c = xf.centre || [0, 0, 0], o = xf.offset || [0, 0, 0];
@@ -471,6 +519,7 @@ export function createViewer(THREE) {
         texturesMade,
         textures: [...new Set(entries.filter((e) => e.texture).map((e) => e.texture.id))].sort(),
         texturesReady: [...textures.values()].every((t) => t.ready),
+        scoreObjects: scoreGroups.length, scoreSegments: scoreGroups.reduce((n, g) => n + g.mesh.geometry.getAttribute('position').count / 2, 0),
         meshes: entries.length, solids: entries.filter((e) => e.solid).length, flat: entries.filter((e) => !e.solid).length, pointLights: leds.visible ? leds.children.length : 0,
         shadows: renderer.shadowMap.enabled && sun.castShadow,
         selected: selectedItem,
