@@ -209,3 +209,29 @@ test('a big but real textured part still prints, in panels', () => {
   assert.deepEqual(oversize, []);
   assert.ok(res.length > 2);
 });
+
+const withPart = (w, h) => {
+  const kit = defaultKit();
+  const compiled = compileKit(kit);
+  const target = printableParts(compiled, kit)[0].part;
+  const part = { ...target, w, h, polys: [rectPoly(0, 0, w, h)] };
+  return { kit, target, compiled: { ...compiled, parts: compiled.parts.map((p) => (p === target ? part : p)) } };
+};
+
+test('a 2000 mm square wall (the biggest book-nook gap) still prints, in a few seconds', () => {
+  const { kit, target, compiled } = withPart(2000, 2000);
+  const [files, ms] = timed(() => kitPrintCutFiles(compiled, kit));
+  assert.ok(ms < 20000, `${ms.toFixed(0)} ms`);
+  const { split, oversize } = printSheets(compiled, kit);
+  assert.ok(split.includes(target.id), 'printed in panels');
+  assert.deepEqual(oversize, []);
+  assert.ok(files.length > 2);
+});
+
+test('an 8344 × 8352 mm wall stretched by a far-off opening is left out of print-then-cut quickly', () => {
+  const { kit, target, compiled } = withPart(8344, 8352);
+  const [files, ms] = timed(() => kitPrintCutFiles(compiled, kit));
+  assert.ok(ms < 5000, `${ms.toFixed(0)} ms`); // 19.6 s before
+  assert.ok(printSheets(compiled, kit).oversize.includes(target.id));
+  assert.match(files.find((f) => f.name.endsWith('README.txt')).data, new RegExp(`#${target.id}\\b[^\\n]*missing here`));
+});
