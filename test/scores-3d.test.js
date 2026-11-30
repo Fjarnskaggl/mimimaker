@@ -35,7 +35,9 @@ test('the cabinet front face carries its drawer lines in 3D, on the outside of t
   assert.ok(Array.isArray(f.scores), 'the face carries score polylines');
   assert.equal(f.scores.length, part.scores.length);
   const o = f.polys[0][0];
-  const front = extent(faces, [0, -1, 0]);
+  // the board's front, not the paper handles glued on it
+  const handles = new Set(compiled.parts.filter((p) => /^Handle/.test(p.name)).map((p) => p.id));
+  const front = extent(faces.filter((x) => !handles.has(x.part)), [0, -1, 0]);
   for (const line of f.scores) {
     assert.ok(line.length >= 2);
     for (const p of line) {

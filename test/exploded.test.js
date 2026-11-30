@@ -46,7 +46,9 @@ test('faceParts: a fold-up card net owns all the faces of its box', () => {
   const owner = faceParts(kit, compiled);
   const net = compiled.parts.find((p) => p.name === 'Nightstand net');
   const item = kit.items.findIndex((i) => i.type === 'nightstand');
-  const mine = compiled.faces3d.map((f, k) => (f.item === item ? owner[k] : null)).filter((x) => x != null);
+  // (the paper handles glued on its front are parts of their own)
+  const handles = new Set(compiled.parts.filter((p) => /^Handle/.test(p.name)).map((p) => p.id));
+  const mine = compiled.faces3d.map((f, k) => (f.item === item && !handles.has(f.part) ? owner[k] : null)).filter((x) => x != null);
   assert.ok(mine.length >= 5);
   assert.ok(mine.every((id) => id === net.id));
 });

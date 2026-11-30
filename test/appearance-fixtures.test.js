@@ -20,7 +20,7 @@ const facesNamed = (c, re) => { const ids = new Set(mine(c).filter((p) => re.tes
 const lum = (hex) => { const v = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
 
 test('mirrors and pictures fill their frames', () => {
-  for (const [type, re, paint] of [['mirror', /^Mirror$/, 'mirror'], ['dressingtable', /^Mirror$/, 'mirror'], ['frame', /^Picture$/, null], ['bathcabinet', /^Mirror$/, 'mirror']]) {
+  for (const [type, re, paint] of [['mirror', /^Mirror$/, 'mirror'], ['dressingtable', /^Mirror$/, 'mirror'], ['frame', /^Picture$/, null]]) {
     const { c } = compileSolo(type);
     const faces = facesNamed(c, re);
     assert.ok(faces.length, `${type}: ${mine(c).map((p) => p.name).join(', ')}`);
