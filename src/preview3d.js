@@ -7,6 +7,9 @@
 // pairwise answers into a drawing order (falling back to distance only to
 // break cycles). This is the classic Newell approach and stays correct for
 // interlocking panels where sorting by centre distance gets it wrong.
+// Furniture boards are drawn with their thickness and sorted board by board
+// with the same plane tests (boardSort, below); occlusionSort is the flat-face
+// version, kept as the reference its tests hold the plane tests to.
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -195,8 +198,354 @@ export function viewBasis(yaw = -32, pitch = 26) {
   return { cam, fwd, right, up: cross(right, fwd) };
 }
 
+// ------------------------------------------------------------ boards
+// A piece's solid faces carry the thickness of the board they're cut from,
+// which lies behind them (along -n), as in the Realistic 3D view. The sketch
+// draws each as the board it is: the face of it the camera sees (front, or
+// back), and the strips of its cut edges that face the camera, a shade
+// darker. The rest of a board faces away and is hidden by these.
+//
+// Layers of a laminated block are cut to one outline and stacked along their
+// normal, so they're drawn as one block: one strip per edge through the whole
+// stack, and only the outside face (inner ones show only through holes). An
+// edge strip pressed against another board of the piece (a finger joint's tab
+// sides, the bottom of a notch, a shelf's edge in its slot) is hidden by that
+// board, so it isn't drawn: what's left is what can be seen.
+
+/** Surfaces on a piece (a cloth on a table, a poster on the wall): flat, sorted with the furniture. */
+const onPiece = (f) => f.layer >= 1 && f.layer < 2 && f.item != null && !f.glow;
+// how far a surface sits in front of what it lies on, for sorting only (mm)
+const SURFACE_LIFT = 0.05;
+const EDGE_SHADE = 0.82;
+// how far outside a strip to look for a board pressed against it (mm), and the
+// tolerance of that look: the gap must be well under the probe
+const PROBE = 0.05, TOUCH = 1e-3;
+// neighbouring edge strips meeting at more than this angle (cos 25°) have a crease line between them
+const CREASE = Math.cos((25 * Math.PI) / 180);
+
+/** Furniture faces drawn with their thickness: see-through and glowing faces stay flat. */
+const isBoard = (f) => f.layer >= 2 && f.thickness > 0 && !f.glow && (f.opacity ?? 1) >= 1;
+
+/** Twice the signed area of a 3D ring, measured around n (positive: counter-clockwise). */
+function ringTurn(ring, n) {
+  let x = 0, y = 0, z = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[j], b = ring[i];
+    x += (a[1] - b[1]) * (a[2] + b[2]);
+    y += (a[2] - b[2]) * (a[0] + b[0]);
+    z += (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  return x * n[0] + y * n[1] + z * n[2];
+}
+
+const ringKey = (ring) => ring.map((p) => `${p[0].toFixed(3)},${p[1].toFixed(3)},${p[2].toFixed(3)}`).join(';');
+const shift = (p, n, k) => [p[0] + n[0] * k, p[1] + n[1] * k, p[2] + n[2] * k];
+
+/** A board's slab, for finding what touches it: its plane, in-plane outline and 3D box. */
+function slab(face) {
+  const n = face.n, t = face.thickness;
+  const U = normalize(Math.abs(n[0]) < 0.9 ? cross(n, [1, 0, 0]) : cross(n, [0, 1, 0])), V = cross(n, U);
+  const rings = face.polys.map((r) => r.map((p) => [dot(p, U), dot(p, V)]));
+  const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (const p of face.polys[0]) for (const q of [p, shift(p, n, -t)]) for (let i = 0; i < 3; i++) { box[i] = Math.min(box[i], q[i]); box[i + 3] = Math.max(box[i + 3], q[i]); }
+  return { face, n, t, d: dot(n, face.polys[0][0]), U, V, rings, box, bb2: rings.map((r) => r.reduce((b, [u, v]) => [Math.min(b[0], u), Math.min(b[1], v), Math.max(b[2], u), Math.max(b[3], v)], [Infinity, Infinity, -Infinity, -Infinity])) };
+}
+
+/** Is point q inside (or on the skin of) a board's slab? */
+function inSlab(q, S) {
+  const b = S.box;
+  if (q[0] < b[0] - TOUCH || q[1] < b[1] - TOUCH || q[2] < b[2] - TOUCH || q[0] > b[3] + TOUCH || q[1] > b[4] + TOUCH || q[2] > b[5] + TOUCH) return false;
+  const h = dot(S.n, q) - S.d;
+  if (h > TOUCH || h < -S.t - TOUCH) return false;
+  const uv = [dot(q, S.U), dot(q, S.V)];
+  if (!inBox(uv, S.rings[0], S.bb2[0])) return false;
+  for (let i = 1; i < S.rings.length; i++) if (inBox(uv, S.rings[i], S.bb2[i])) return false;
+  return true;
+}
+
 /**
- * @param {Array} faces  {layer, polys: [[x,y,z]…][], n, color, opacity, cull}
+ * The furniture's boards as units to sort, each a laminated stack or a
+ * single board: its polygons in drawing groups (inner faces seen through
+ * holes, then edge strips, then the outside face), the slab's corners, and
+ * its screen outline (the convex hull of its front and back).
+ */
+function boardUnits(boards, cam, light, item, proj) {
+  const units = [];
+  const byItem = new Map();
+  for (const f of boards) {
+    const S = slab(f);
+    if (!byItem.has(f.item)) byItem.set(f.item, []);
+    byItem.get(f.item).push(S);
+  }
+  for (const slabs of byItem.values()) {
+    // stack the layers: a board whose back outline is the next one's front
+    const fronts = new Map();
+    for (const S of slabs) fronts.set(ringKey(S.face.polys[0]), S);
+    for (const S of slabs) {
+      const N = fronts.get(ringKey(S.face.polys[0].map((p) => shift(p, S.n, -S.t))));
+      if (N && N !== S && !N.prev && dot(N.n, S.n) > 1 - 1e-9) { S.next = N; N.prev = S; }
+    }
+    for (const head of slabs) {
+      if (head.prev) continue;
+      const stack = [];
+      for (let S = head; S; S = S.next) stack.push(S);
+      units.push(stackUnit(stack, slabs, cam, light, item, proj));
+    }
+  }
+  return units;
+}
+
+function stackUnit(stack, slabs, cam, light, item, proj) {
+  const n = stack[0].n, T = stack.reduce((s, S) => s + S.t, 0);
+  const mine = new Set(stack);
+  const strips = [];
+  /** Strips of a ring from `ring` back `depth` along -n, those facing the camera and not pressed against a board. */
+  const edges = (ring, depth, hole) => {
+    const s = Math.sign(ringTurn(ring, n)) * (hole ? -1 : 1); // outward: away from the inside, into a hole
+    if (!s) return;
+    const E = [];
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const len = Math.hypot(e[0], e[1], e[2]);
+      if (len < 1e-9) continue;
+      const o = cross(e, n).map((v) => (v * s) / len);
+      // faces away (the board itself hides it), or pressed against another board
+      const shown = dot(o, cam) > 1e-6 && ![0.1, 0.5, 0.9].every((u) => {
+        const q = shift(shift([a[0] + e[0] * u, a[1] + e[1] * u, a[2] + e[2] * u], n, -depth / 2), o, PROBE);
+        return slabs.some((S) => !mine.has(S) && inSlab(q, S));
+      });
+      E.push({ a, b, o, shown });
+    }
+    E.forEach(({ a, b, o, shown }, i) => {
+      if (!shown) return;
+      const strip = item(stack[0].face, [a, b, shift(b, n, -depth), shift(a, n, -depth)], o, (0.72 + 0.38 * Math.abs(dot(o, light))) * EDGE_SHADE);
+      // a strip's ends are outlined only at a corner or where the next strip
+      // isn't drawn: a curved edge reads as one smooth band, not ribs
+      const crease = (F) => !F.shown || dot(F.o, o) < CREASE;
+      strip.ends = [crease(E[(i + E.length - 1) % E.length]), crease(E[(i + 1) % E.length])];
+      strip.part = 'edge'; // not the face itself: carries none of its marks (score lines)
+      strips.push(strip);
+    });
+  };
+  edges(stack[0].face.polys[0], T, false);
+  for (const S of stack) S.face.polys.slice(1).forEach((r) => edges(r, S.t, true));
+  // faces the camera sees, nearest last: an inner one only where a nearer layer has holes
+  const facing = dot(n, cam);
+  const lit = 0.72 + 0.38 * Math.abs(dot(n, light));
+  const caps = [];
+  if (Math.abs(facing) > 1e-6) {
+    const seen = facing > 0 ? stack : [...stack].reverse(); // nearest first
+    const nc = facing > 0 ? n : n.map((v) => -v);
+    seen.forEach((S, k) => {
+      if (k > 0 && !seen.slice(0, k).some((F) => F.face.polys.length > 1)) return;
+      const rings = facing > 0 ? S.face.polys : S.face.polys.map((r) => r.map((p) => shift(p, n, -S.t)));
+      const cap = item(S.face, rings[0], nc, lit, rings);
+      if (k > 0) cap.part = 'inner'; // a layer's face inside the block, seen only through holes
+      caps.unshift(cap);
+    });
+  }
+  const outer = caps.length ? caps.pop() : null;
+  const groups = [...caps.map((c) => [c]), strips, ...(outer ? [[outer]] : [])].filter((g) => g.length);
+  // the block's corners: its outline's convex hull, front and back (which side
+  // of a plane a block lies on only ever depends on these)
+  const ring = stack[0].face.polys[0];
+  const front = hull(stack[0].rings[0].map(([u, v], i) => [u, v, i])).map((h) => ring[h[2]]);
+  const back = front.map((p) => shift(p, n, -T));
+  const pts = front.concat(back);
+  let nc = null, dc = 0;
+  if (facing > 1e-6) { nc = n; dc = dot(n, front[0]); } else if (facing < -1e-6) { nc = n.map((v) => -v); dc = dot(nc, back[0]); }
+  return unit(groups, pts, hull(pts.map(proj)), nc, dc, T, stack[0].face.item);
+}
+
+/** A flat face as a unit of its own. */
+function flatUnit(it, cam) {
+  const s = Math.sign(dot(it.n, cam));
+  return unit([[it]], it.pts, it.outline, s ? it.n.map((v) => v * s) : null, it.d * s, 0, it.face.item);
+}
+
+function unit(groups, pts, outline, nc, dc, t, item) {
+  const bb = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of outline) { bb[0] = Math.min(bb[0], x); bb[1] = Math.min(bb[1], y); bb[2] = Math.max(bb[2], x); bb[3] = Math.max(bb[3], y); }
+  const polys = groups.flat();
+  let near = Infinity, far = -Infinity;
+  for (const p of polys) { near = Math.min(near, p.depth); far = Math.max(far, p.depth); }
+  const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (const p of pts) for (let i = 0; i < 3; i++) { if (p[i] < box[i]) box[i] = p[i]; if (p[i] > box[i + 3]) box[i + 3] = p[i]; }
+  // every corner of the box is a corner of the unit: a square-on board
+  const square = pts.length === 8 && pts.every((p) => [0, 1, 2].every((i) => Math.abs(p[i] - box[i]) < 1e-9 || Math.abs(p[i] - box[i + 3]) < 1e-9));
+  return { groups, polys, pts, outline, bb, box, square, nc, dc, t, near, far, item };
+}
+
+/** Convex hull of 2D points (monotone chain). */
+function hull(P) {
+  const pts = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (pts.length < 3) return pts;
+  const turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [], upper = [];
+  for (const p of pts) { while (lower.length >= 2 && turn(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop(); lower.push(p); }
+  for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (upper.length >= 2 && turn(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop(); upper.push(p); }
+  lower.pop(); upper.pop();
+  return lower.concat(upper);
+}
+
+/**
+ * Where a unit's corners lie against the plane nc·p = d: 1 all in front (or
+ * on it), -1 all behind (or on), 0 neither. Its 3D box answers first when it
+ * lies wholly to one side (exact for the usual square-on boards).
+ */
+function side(U, nc, d) {
+  const lo = U.box, hi = U.box;
+  let min = -d, max = -d;
+  for (let i = 0; i < 3; i++) {
+    const a = nc[i] * lo[i], b = nc[i] * hi[i + 3];
+    if (a < b) { min += a; max += b; } else { min += b; max += a; }
+  }
+  steps++;
+  if (min > 1e-3) return 1;
+  if (max < -1e-3) return -1;
+  if (min < -1e-3 && max > 1e-3 && U.square) return 0; // a square-on box's corners are its own
+  let front = 0, back = 0;
+  steps += U.pts.length;
+  for (const p of U.pts) {
+    const v = nc[0] * p[0] + nc[1] * p[1] + nc[2] * p[2] - d;
+    if (v > 1e-3) { if (back) return 0; front++; } else if (v < -1e-3) { if (front) return 0; back++; }
+  }
+  return front ? 1 : back ? -1 : 0;
+}
+
+/**
+ * Is solid A behind solid B (1), in front of it (-1), or can no one plane
+ * tell (0)? A board lies between the plane of the face the camera sees and
+ * that plane t further back: what is wholly behind B's back plane, or wholly
+ * in front of A's front plane, can't hide B or be hidden by A.
+ */
+function compareSolids(A, B) {
+  if (B.nc && side(A, B.nc, B.dc - B.t) === -1) return 1;
+  if (A.nc && side(B, A.nc, A.dc) === 1) return 1;
+  if (A.nc && side(B, A.nc, A.dc - A.t) === -1) return -1;
+  if (B.nc && side(A, B.nc, B.dc) === 1) return -1;
+  return 0;
+}
+
+/**
+ * Order the furniture back to front, board by board. Each unit (a board, a
+ * laminated block, a flat face) is drawn group by group: faces seen through
+ * holes, its edge strips, then the face the camera sees, which nothing of the
+ * same unit can cover. Units whose outlines overlap are ordered by the planes
+ * of their slabs when one separates them. Boards of one piece that touch or
+ * interlock (a tab in its notch) are ordered polygon by polygon with the
+ * plane tests occlusionSort uses; pieces standing in each other are ordered by
+ * their main faces, as flat faces were. The drawing order is a topological
+ * sort, farthest first, as in occlusionSort.
+ */
+export function boardSort(units, cam) {
+  steps = 0;
+  const items = [];
+  for (const U of units) { U.first = items.length; for (const p of U.polys) items.push(p); }
+  const P = items.length, m = units.length;
+  // nodes: every polygon, then each unit's gates (start, between groups, end), which draw nothing
+  const nodes = items.map((it) => ({ depth: it.depth }));
+  const after = [], indeg = [];
+  const node = (depth) => { nodes.push({ depth }); return nodes.length - 1; };
+  const edge = (a, b) => { (after[a] ||= []).push(b); indeg[b] = (indeg[b] || 0) + 1; };
+  for (const U of units) {
+    let gate = U.start = node(U.far), k = U.first;
+    for (const g of U.groups) {
+      const next = node(U.near);
+      for (let i = 0; i < g.length; i++, k++) { edge(gate, k); edge(k, next); }
+      gate = next;
+    }
+    U.end = gate;
+  }
+  const box = (a, b) => a.bb[2] <= b.bb[0] || b.bb[2] <= a.bb[0] || a.bb[3] <= b.bb[1] || b.bb[3] <= a.bb[1];
+  /** fn(a, b, q) for each polygon a of A and b of B whose outlines overlap; with `depthFirst`, only where compareDepth (q) can tell, asked first as it's cheaper. */
+  const overlapping = (A, B, fn, depthFirst = false) => {
+    const nearB = [];
+    for (let b = B.first; b < B.first + B.polys.length; b++) { steps++; if (!box(items[b], A)) nearB.push(b); }
+    if (!nearB.length) return;
+    for (let a = A.first; a < A.first + A.polys.length; a++) {
+      steps++;
+      const pa = items[a];
+      if (box(pa, B)) continue;
+      for (const b of nearB) {
+        steps++;
+        const pb = items[b];
+        if (box(pa, pb)) continue;
+        const q = depthFirst ? compareDepth(pa, pb, cam) : 0;
+        if (depthFirst && !q) continue;
+        if (outlinesOverlap(pa, pb)) fn(a, b, q);
+      }
+    }
+  };
+  const byX = units.map((_, i) => i).sort((a, b) => units[a].bb[0] - units[b].bb[0] || a - b);
+  for (let s = 0; s < m; s++) {
+    const left = units[byX[s]];
+    for (let t = s + 1; t < m; t++) {
+      steps++;
+      if (units[byX[t]].bb[0] >= left.bb[2]) break;
+      const A = units[Math.min(byX[s], byX[t])], B = units[Math.max(byX[s], byX[t])];
+      if (box(A, B)) continue;
+      let r = compareSolids(A, B);
+      if (!r && A.item !== B.item && A.nc && B.nc) r = compareDepth(A.polys[A.polys.length - 1], B.polys[B.polys.length - 1], cam);
+      if (r) {
+        if (!outlinesOverlap(A, B)) continue;
+        const [far, near] = r === 1 ? [A, B] : [B, A];
+        if (A.item === B.item) {
+          // within a piece, each polygon of the one behind goes before those of
+          // the other it overlaps: only those, as tying it to the rest of a
+          // piece's tightly packed boards can make loops
+          overlapping(far, near, (a, b) => edge(a, b));
+        } else {
+          // between pieces, what of the one behind reaches the other goes first
+          const from = [], to = [];
+          for (let k = far.first; k < far.first + far.polys.length; k++) { steps++; if (!box(items[k], near)) from.push(k); }
+          for (let k = near.first; k < near.first + near.polys.length; k++) { steps++; if (!box(items[k], far)) to.push(k); }
+          if (from.length * to.length <= from.length + to.length + 4) { for (const a of from) for (const b of to) edge(a, b); } else {
+            const via = node(far.far); // many to many: through a node of their own
+            for (const a of from) edge(a, via);
+            for (const b of to) edge(via, b);
+          }
+        }
+        continue;
+      }
+      if (A.item !== B.item) continue;
+      // boards of one piece that touch or interlock: polygon by polygon
+      overlapping(A, B, (a, b, q) => (q === 1 ? edge(a, b) : edge(b, a)), true);
+    }
+  }
+  const done = new Array(nodes.length).fill(false);
+  const ready = faceHeap(nodes); // nodes with nothing left before them
+  const all = faceHeap(nodes); // every polygon, for breaking loops (each loop has one)
+  for (let i = 0; i < nodes.length; i++) { if (i < P) all.push(i); if (!indeg[i]) ready.push(i); }
+  const order = [];
+  while (order.length < P) {
+    let pick = -1;
+    while (pick < 0 && ready.size) { const i = ready.pop(); if (!done[i]) pick = i; }
+    while (pick < 0) { const i = all.pop(); if (!done[i]) pick = i; } // a loop: the farthest polygon left
+    done[pick] = true;
+    if (pick < P) order.push(items[pick]);
+    for (const j of after[pick] || []) if (--indeg[j] === 0) ready.push(j);
+  }
+  sceneWork.steps += steps;
+  return order;
+}
+
+/**
+ * An edge strip [a, b, b', a'] is outlined along the board's edges (a–b and
+ * b'–a'); its ends (b–b', a'–a) only where `ends` says there's a crease. As a
+ * dash pattern over the outline: the dashes are the sides drawn.
+ */
+function stripDash(q, [start, end]) {
+  if (start && end) return '';
+  const len = (i) => Math.hypot(q[(i + 1) % 4][0] - q[i][0], q[(i + 1) % 4][1] - q[i][1]);
+  const [ab, bb, ba, aa] = [0, 1, 2, 3].map(len);
+  const runs = end ? [ab + bb + ba, aa] : start ? [ab, bb, ba + aa] : [ab, bb, ba, aa];
+  return ` stroke-dasharray="${runs.map((v) => v.toFixed(2)).join(' ')}"`;
+}
+
+/**
+ * @param {Array} faces  {layer, polys: [[x,y,z]…][], n, color, opacity, cull, thickness}
  * @param {object} view  {yaw, pitch} in degrees; night; selected = item index to outline;
  *                       selectedLed = LED index to ring; zoom
  */
@@ -206,7 +555,22 @@ export function renderScene(faces, { yaw = -32, pitch = 26, night = false, selec
   const proj = (p) => [dot(p, right), -dot(p, up)];
 
   const drawn = [];
+  // one polygon of a board, ready to sort: `rings` are its outline and holes
+  const item = (face, pts, n, k, rings = [pts]) => {
+    const poly2 = rings.map((ring) => ring.map(proj));
+    const outline = poly2[0];
+    const bb = [Infinity, Infinity, -Infinity, -Infinity];
+    let cx = 0, cy = 0, cz = 0;
+    for (const p of pts) { cx += p[0]; cy += p[1]; cz += p[2]; }
+    for (const [x, y] of outline) { bb[0] = Math.min(bb[0], x); bb[1] = Math.min(bb[1], y); bb[2] = Math.max(bb[2], x); bb[3] = Math.max(bb[3], y); }
+    return {
+      face, depth: (cx * fwd[0] + cy * fwd[1] + cz * fwd[2]) / pts.length, opacity: face.opacity, ghost: false,
+      fill: shade(face.color, k, night ? NIGHT_TINT : undefined), poly2, outline, bb, pts, n, d: dot(n, pts[0]),
+    };
+  };
+  const boards = []; // the furniture's solid faces, drawn as boards
   for (const face of faces) {
+    if (isBoard(face)) { boards.push(face); continue; }
     const facing = dot(face.n, cam);
     let opacity = face.opacity;
     let ghost = false;
@@ -218,9 +582,13 @@ export function renderScene(faces, { yaw = -32, pitch = 26, night = false, selec
     const outline = poly2[0];
     const bb = [Infinity, Infinity, -Infinity, -Infinity];
     for (const [x, y] of outline) { bb[0] = Math.min(bb[0], x); bb[1] = Math.min(bb[1], y); bb[2] = Math.max(bb[2], x); bb[3] = Math.max(bb[3], y); }
+    // a piece's surface (a cloth on a table, a poster) is sorted with the
+    // furniture, a hair in front of what it lies on so it draws on top
+    const lift = onPiece(face) ? SURFACE_LIFT : 0;
+    const pts = lift ? face.polys[0].map((p) => p.map((v, i) => v + face.n[i] * lift)) : face.polys[0];
     drawn.push({
       face, depth: dot(c, fwd), opacity, ghost, fill: shade(face.color, k, night ? NIGHT_TINT : undefined), poly2, outline, bb,
-      pts: face.polys[0], n: face.n, d: dot(face.n, face.polys[0][0]),
+      pts, n: face.n, d: dot(face.n, pts[0]),
     });
     if (night && face.glow && face.opacity >= 1) {
       // concentric halos around each bulb, drawn under it
@@ -232,10 +600,12 @@ export function renderScene(faces, { yaw = -32, pitch = 26, night = false, selec
   }
   // fixed layers: room shell, overlays & decor on surfaces, furniture (occlusion
   // sorted), then ghosted walls (so they never hide anything) and lights on top
-  const rank = (d) => (d.face.glow ? 4 : d.ghost ? 3 : d.face.layer >= 2 ? 2 : d.face.layer >= 1 ? 1 : 0);
+  const rank = (d) => (d.face.glow ? 4 : d.ghost ? 3 : d.face.layer >= 2 || onPiece(d.face) ? 2 : d.face.layer >= 1 ? 1 : 0);
   const byRank = [0, 1, 2, 3, 4].map((r) => drawn.filter((d) => rank(d) === r));
   byRank[1].sort((a, b) => a.face.layer - b.face.layer);
-  byRank[2] = occlusionSort(byRank[2], cam);
+  const units = boardUnits(boards, cam, light, item, proj);
+  for (const d of byRank[2]) units.push(flatUnit(d, cam));
+  byRank[2] = boardSort(units, cam);
   byRank[4].sort((a, b) => Number(!a.face.halo) - Number(!b.face.halo)); // halos under bulbs
   drawn.length = 0;
   for (const group of byRank) drawn.push(...group);
@@ -262,12 +632,13 @@ export function renderScene(faces, { yaw = -32, pitch = 26, night = false, selec
     }
     // furniture faces carry their item index so a click can select the piece
     const item = d.face.item != null ? ` data-item="${d.face.item}"` : '';
+    const dash = d.ends ? stripDash(d.poly2[0], d.ends) : '';
     if (selected != null && d.face.item === selected) {
-      return `<path class="sel"${item} d="${dStr}" fill="${d.fill}" fill-opacity="${d.opacity}" fill-rule="evenodd" stroke="#2340a8" stroke-width="${sw(0.7)}" stroke-linejoin="round"/>`;
+      return `<path class="sel"${item} d="${dStr}" fill="${d.fill}" fill-opacity="${d.opacity}" fill-rule="evenodd" stroke="#2340a8" stroke-width="${sw(0.7)}" stroke-linejoin="round"${dash}/>`;
     }
     // ghosted walls are drawn on top but are see-through: let clicks pass to the piece behind
     const ghost = d.ghost ? ' pointer-events="none"' : '';
-    return `<path${item}${ghost} d="${dStr}" fill="${d.fill}" fill-opacity="${d.opacity}" fill-rule="evenodd" stroke="rgba(40,30,20,${d.ghost ? 0.25 : 0.55})" stroke-width="${sw(0.25)}" stroke-linejoin="round"/>`;
+    return `<path${item}${ghost} d="${dStr}" fill="${d.fill}" fill-opacity="${d.opacity}" fill-rule="evenodd" stroke="rgba(40,30,20,${d.ghost ? 0.25 : 0.55})" stroke-width="${sw(0.25)}" stroke-linejoin="round"${dash}/>`;
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" class="scene-svg" style="--scene-zoom:${z}" role="img" aria-label="3D preview of the assembled kit">${paths.join('')}</svg>`;
 }
