@@ -46,8 +46,9 @@ test('lets, t, at, shelves and front scores evaluate like code', () => {
   assert.deepEqual(c.size, [10, 19, 30]);
   assert.deepEqual(c.at, [1, 19, 0]);
   assert.deepEqual(c.faces, ['top', 'left']);
-  const inner = 30 - 1 - 1;
-  assert.deepEqual(c.shelves, [1 + inner / 3 - 0.5, 1 + (2 * inner) / 3 - 0.5]);
+  // two 1 mm shelves leave three equal openings between the bottom and the top
+  const open = (30 - 1 - 1 - 2 * 1) / 3;
+  assert.deepEqual(c.shelves, [1 + open, 1 + 2 * open + 1]);
   assert.deepEqual(c.scores.front, [[[1.6, 15], [8.4, 15]]]);
   assert.deepEqual(c.holes.top, [[[1, 1], [3, 1], [3, 3], [1, 3]]]);
 });
