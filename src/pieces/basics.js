@@ -33,7 +33,7 @@ export const BASICS = [
       kind: 'box', name: 'Cabinet', size: ['w', 'd', 'h'], faces: 'all', at: [0, 0, 0],
       scores: { front: [{ fronts: { style: 'style', count: 'round(count)', w: 'w', h: 'h' } }] },
     }, ...handleParts({ style: 'style', count: 'round(count)' })],
-    note: 'Score lines on the front mark drawer or door gaps; glue on tiny bead handles if you like.',
+    note: 'Score lines on the front mark drawer or door gaps; glue the paper handles on centred on each drawer, or beside the edge where two doors meet.',
   },
   {
     id: 'table', label: 'Table', theme: 'Basics', placement: 'floor', mat: 'board',

@@ -403,6 +403,20 @@ export function compileKit(kit) {
   let currentItem = null; // index of the item whose 3D faces are being added
   let nextId = 1;
 
+  // a part cut from a material of its own (paper handles, a felt cushion) the
+  // kit doesn't have: the nearest the kit has, card for paper, said once
+  const missingPartMats = new Set();
+  const partMat = (c, mat) => {
+    if (!c.material) return mat;
+    if (mats.has(c.material)) return mats.get(c.material);
+    const want = DEFAULT_MATERIALS.find((m) => m.id === c.material)?.kind;
+    const alt = (want && kit.materials.find((m) => m.kind === want)) || mat;
+    if (!missingPartMats.has(c.material)) {
+      missingPartMats.add(c.material);
+      warn(`Some parts are cut from ${DEFAULT_MATERIALS.find((m) => m.id === c.material)?.name || c.material}, which this kit doesn't have, so they use ${alt.name}. Add it in Materials to cut them from it.`, 'info');
+    }
+    return alt;
+  };
   const getMat = (id, ctx) => {
     if (mats.has(id)) return mats.get(id);
     warn(`${ctx}: unknown material "${id}" — using ${kit.materials[0].name}.`);
@@ -827,10 +841,10 @@ export function compileKit(kit) {
       others.piece = known.length ? [[0, 1, 2].map((i) => Math.min(...known.map((b) => b[0][i])) - at[i]), [0, 1, 2].map((i) => Math.max(...known.map((b) => b[1][i])) - at[i])] : null;
       const paintFrom = faces3d.length, partsFrom = parts.length;
       if (c.kind === 'rod') addRod(c, mat, group, cxf, title);
-      else if (c.kind === 'box') compileBox(c, c.material ? getMat(c.material, title) : mat, group, cxf, title, others, { wall: def.placement === 'wall' });
-      else if (c.kind === 'prism') compilePrism(c, c.material ? getMat(c.material, title) : mat, group, cxf, title);
+      else if (c.kind === 'box') compileBox(c, partMat(c, mat), group, cxf, title, others, { wall: def.placement === 'wall' });
+      else if (c.kind === 'prism') compilePrism(c, partMat(c, mat), group, cxf, title);
       else {
-        const fmat = c.material ? getMat(c.material, title) : mat;
+        const fmat = partMat(c, mat);
         const plane = c.wall ? wallPlane : flatPlane(c, fmat);
         const pid = addPart(group, c.name, fmat, c.polys, c.scores || []);
         add3d(c.surface ? 1.5 : 2, c.polys, plane, c.wall ? worldXf : cxf, fmat.color, { cull: false, thickness: c.surface ? undefined : fmat.thickness, material: fmat.id, part: pid, scores: c.scores });

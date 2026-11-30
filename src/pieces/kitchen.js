@@ -16,15 +16,23 @@ export const KITCHEN = [
     tags: ['water', 'cooking'], difficulty: 2,
     params: [num('w', 'Width', 50, 200), num('d', 'Depth', 40, 80), num('h', 'Height', 70, 110)],
     defaults: { w: 80, d: 60, h: 90 },
-    // a steel basin box hangs from the underside of the top, round the hole
-    let: { mx: 'max(w * 0.22, t + mf)', my: 'max(d * 0.25, t + mf)', e: 'min(1, mf / 2)', bdp: 'max(h * 0.2, 2 * t + mf)' },
+    // a steel basin box drops in through the hole (inset from its rounded
+    // corners) and hangs from a rim glued on the top round it
+    let: {
+      mx: 'max(w * 0.22, t + mf)', my: 'max(d * 0.25, t + mf)', r: 'min(w, d) * 0.08', q: 'r * 0.35 + 0.2',
+      bw: 'w - 2 * mx - 2 * q', bd: 'd - 2 * my - 2 * q', bdp: 'max(h * 0.2, 2 * t + mf)', rm: 'max(mf, t)', ri: 'mf / 2',
+    },
     components: [{
       kind: 'box', name: 'Sink unit', size: ['w', 'd', 'h'], faces: 'all', at: [0, 0, 0], scores: { front: [doorsFront(2)] },
       holes: { top: [{ arch: ['mx', 'my', 'w - 2 * mx', 'd - 2 * my', 'min(w, d) * 0.08'] }] },
     },
-    { kind: 'box', name: 'Basin', paint: "'steel'", when: 'min(w - 2 * mx, d - 2 * my) + 2 * e >= 2 * t + mf', size: ['w - 2 * mx + 2 * e', 'd - 2 * my + 2 * e', 'bdp'], faces: ['bottom', 'front', 'back', 'left', 'right'], at: ['mx - e', 'my - e', 'h - t - bdp'] },
+    { kind: 'box', name: 'Basin', paint: "'steel'", when: 'min(bw, bd) >= 2 * t + mf + 2 * ri', size: ['bw', 'bd', 'bdp'], faces: ['bottom', 'front', 'back', 'left', 'right'], at: ['mx + q', 'my + q', 'h - bdp'] },
+    {
+      kind: 'flat', name: 'Basin rim', paint: "'steel'", when: 'min(bw, bd) >= 2 * t + mf + 2 * ri', plane: { floor: { z: 'h + t' } },
+      polys: [{ arch: ['mx - rm', 'my - rm', 'w - 2 * mx + 2 * rm', 'd - 2 * my + 2 * rm', 'r + rm'] }, { rect: ['mx + q + ri', 'my + q + ri', 'bw - 2 * ri', 'bd - 2 * ri'] }],
+    },
     ...handleParts({ style: "'doors'", count: 2 })],
-    note: 'Glue the basin box up under the hole before closing the unit, and bend a paperclip for the tap.',
+    note: 'Drop the basin box in through the hole, glue the rim on the top round it, and bend a paperclip for the tap.',
   },
   {
     id: 'stove', label: 'Stove', theme: 'Kitchen', placement: 'floor', mat: 'board',

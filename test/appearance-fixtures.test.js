@@ -110,7 +110,7 @@ test('a basin drops in through its hole and hangs from a rim on top', () => {
       // the basin's plan fits inside the hole, so it goes in from above
       const hole = c.faces3d.filter((f) => f.part === top.id && f.polys.length > 1 && Math.abs(f.n[2]) > 0.99).map((f) => f.polys[1])[0];
       if (hole) {
-        const basin = c.faces3d.filter((f) => parts.some((p) => p.id === f.part && /^Basin (net|bottom|front|back|left|right)/.test(p.name)));
+        const basin = c.faces3d.filter((f) => parts.some((p) => p.id === f.part && /^Basin (net|bottom|front|back|left|right|side|top|layer)/.test(p.name)));
         const xs = hole.map((q) => q[0]), ys = hole.map((q) => q[1]);
         for (const q of basin.flatMap((f) => f.polys[0])) {
           assert.ok(q[0] >= Math.min(...xs) - 0.01 && q[0] <= Math.max(...xs) + 0.01 && q[1] >= Math.min(...ys) - 0.01 && q[1] <= Math.max(...ys) + 0.01, `${type} in ${m}: basin inside the hole`);
@@ -128,7 +128,7 @@ test('parts cut from paper fall back to card, with one warning, when the kit has
   const burners = c.parts.filter((p) => /^Burner/.test(p.name));
   assert.ok(burners.length);
   for (const p of burners) assert.equal(kit.materials.find((m) => m.id === p.material).kind, 'card');
-  assert.equal(c.warnings.filter((w) => /paper/i.test(w.msg)).length, 1);
+  assert.equal(c.warnings.filter((w) => /Some parts are cut from/.test(w.msg)).length, 1);
 });
 
 test('the dressing-table mirror is left out when its opening is too small to cut', () => {
@@ -138,11 +138,10 @@ test('the dressing-table mirror is left out when its opening is too small to cut
   assert.deepEqual(c.warnings.filter((w) => /Mirror .*strip/.test(w.msg)).map((w) => w.msg), []);
 });
 
-test('the guide glues a picture or mirror on before its frame', async () => {
-  const { buildSteps } = await import('../src/build/steps.js');
-  for (const [type, a, b] of [['frame', 'picture', 'frame'], ['mirror', 'mirror (', 'mirror rim']]) {
-    const { kit, c } = compileSolo(type);
-    const text = buildSteps(kit, c).map((s) => s.text.join(' ')).join(' ').toLowerCase();
-    assert.ok(text.indexOf(a) >= 0 && text.indexOf(a) < text.indexOf(b), `${type}: ${text}`);
+test('the picture or mirror is numbered and glued before its frame', () => {
+  for (const [type, a, b] of [['frame', 'Picture', 'Frame'], ['mirror', 'Mirror', 'Mirror rim']]) {
+    const { c } = compileSolo(type);
+    const id = (n) => mine(c).find((p) => p.name === n).id;
+    assert.ok(id(a) < id(b), `${type}: #${id(a)} ${a}, #${id(b)} ${b}`);
   }
 });
