@@ -49,7 +49,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v)));
 const tabCount = (L) => (L > 50 ? 2 : 1);
 const tabsOf = (profile) => profile.filter((s) => s.d < 0);
 
-export function buildTwoStorey({ W, D, H, t, fingerWidth, holes = {} }, params) {
+export function buildTwoStorey({ W, D, H, t, fingerWidth, minFeature, holes = {} }, params) {
   const P = { ...TWOSTOREY_DEFAULTS, ...params };
   const Wi = W - 2 * t, Di = D - t, Hi = H - 2 * t;
   const parts = [], joints = [], lights = [], warnings = [];
@@ -107,7 +107,7 @@ export function buildTwoStorey({ W, D, H, t, fingerWidth, holes = {} }, params) 
     sw = P.stairWidth > 0 ? clamp(P.stairWidth, 15, Wi * 0.5) : clamp(Wi * 0.28, 18, Wi * 0.45);
     // the run that gives a comfortable pitch, leaving a landing strip of 25 mm or more
     run = clamp(zF / PITCH, Math.min(Di * 0.4, Di - 25), Di - 25);
-    const n = pickSteps(zF, run, t, P.steps, { pitch: PITCH_RANGE, hint: STAIR_HINT });
+    const n = pickSteps(zF, run, t, P.steps, { pitch: PITCH_RANGE, hint: STAIR_HINT, minFeature });
     const rise = zF / n, going = run / (n - 1);
     const st = buildStairs({ steps: n, rise, going, width: sw, t, risers: !!P.risers, topLanding: true, origin: [t, 0, t] });
     parts.push(...st.parts);

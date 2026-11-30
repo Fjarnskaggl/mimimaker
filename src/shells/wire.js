@@ -3,12 +3,16 @@
 // cuts there. lighting/shell.js plans the rest of the route outside.
 
 import { ellipsePoly } from '../geometry.js';
+import { MIN_FEATURE } from '../box.js';
 
 /** Radius of a wire hole (mm): a micro LED's two wires pass a 3 mm hole. */
 export const WIRE_R = 1.5;
 
-/** Board kept between a wire hole and any slot or edge (mm). */
-export const WIRE_KEEP = 2;
+/**
+ * Board kept between a wire hole and any slot or edge (mm): the smallest
+ * strip the Knife Blade cuts cleanly in shell board (box.js MIN_FEATURE.knife).
+ */
+export const WIRE_KEEP = MIN_FEATURE.knife;
 /** Height for a wire run under a board whose underside is at `z`: its hole clears the board's slots. */
 export const under = (z) => z - WIRE_R - WIRE_KEEP;
 /** …and over a board whose top is at `z`. */
