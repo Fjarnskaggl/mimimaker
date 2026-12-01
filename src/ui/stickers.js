@@ -87,7 +87,7 @@ export function stickerCard({ kit, compiled, changed, download, icon }) {
   return h('article', { class: 'sheet-card sticker-card', 'data-stickers': n },
     h('header', {},
       h('span', { class: 'sw sw-sticker' }),
-      h('strong', {}, `Stickers · ${PAPERS[paper].name} sticker paper`),
+      h('strong', {}, `Stickers · ${PAPERS[paper].name}`),
       h('button', { type: 'button', class: 'mm-btn mm-btn--sm', 'data-download': 'stickers-pdf', onclick: async () => download(`${name}-stickers-${paper}.pdf`, stickerPDF(sheets, await jpegImages(kit.images), { title: kit.name }), 'application/pdf') }, icon?.('download'), 'PDF'),
       h('button', { type: 'button', class: 'mm-btn mm-btn--sm', 'data-download': 'stickers-printcut', onclick: async () => {
         const cut = stickerSheets(compiled, { mode: 'cricut' }).sheets;
