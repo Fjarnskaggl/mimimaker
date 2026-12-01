@@ -602,7 +602,7 @@ function stickerFrames(faces, byId) {
       const pts = list.flatMap((e) => e.f.polys[0]);
       const [u0, u1] = span(pts, u), [v0, v1] = span(pts, v);
       // a standing flat's face runs on down its tab: its sticker starts at the top and is its own height
-      const sh = byId.get(id).h + 2 * STICKER_INSET;
+      const sh = vertical ? byId.get(id).h + 2 * STICKER_INSET : 0;
       const fr = { id, u, v, off: [u0, v1], w: u1 - u0, h: sh > 0 && sh < v1 - v0 - 0.01 ? sh : v1 - v0 };
       for (const e of list) frames.set(e.f, [...(frames.get(e.f) || []), { ...fr, n: e.n }]);
       continue;

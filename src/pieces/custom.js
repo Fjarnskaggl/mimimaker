@@ -43,10 +43,8 @@ export function customFaces(cp) {
 }
 /** A flat or a cutout: one layer of card, on a wall, standing in a base or lying down. */
 const flatLike = (cp) => cp.shape === 'flat' || cp.shape === 'cutout';
-/** The size that follows a cutout's picture: its height, or its depth when it lies down. */
-export const cutoutPair = (cp) => (cp.placement === 'floor' && cp.stand === 'lie' ? 'd' : 'h');
-/** How much of a standing flat's height is the panel (the rest is its base). */
-const PANEL_SHARE = 0.88;
+/** A cutout's outline height over its width (its picture's proportions); 1 without a trace. */
+const aspectOf = (cp) => (cp.trace?.aspect > 0 ? cp.trace.aspect : 1);
 
 const DEFAULT_SIZE = {
   block: { w: 40, d: 30, h: 25 },
@@ -54,8 +52,12 @@ const DEFAULT_SIZE = {
   'flat-wall': { w: 40, h: 30 },
   'flat-up': { w: 30, d: 10, h: 40 },
   'flat-lie': { w: 60, d: 40 },
+  // a cutout's width sets its height (its picture's proportions): it has no height of its own
+  'cutout-wall': { w: 30 },
+  'cutout-up': { w: 30, d: 10 },
+  'cutout-lie': { w: 40 },
 };
-const sizeKey = (cp) => (flatLike(cp) ? `flat-${cp.placement === 'wall' ? 'wall' : cp.stand}` : cp.shape);
+const sizeKey = (cp) => (flatLike(cp) ? `${cp.shape}-${cp.placement === 'wall' ? 'wall' : cp.stand}` : cp.shape);
 /** The size settings (cm) a custom piece has: w, d, h, or fewer for a flat. */
 export const customSizeKeys = (cp) => Object.keys(DEFAULT_SIZE[sizeKey(cp)]);
 
@@ -82,18 +84,7 @@ export function newCustomPiece(shape = 'block', opts = {}) {
     if (validTrace(trace)) cp.trace = structuredClone(trace);
   }
   for (const [k, v] of Object.entries(DEFAULT_SIZE[sizeKey(cp)])) cp[k] = isNum(opts[k]) ? clamp(opts[k], ...SIZE_RANGE) : v;
-  if (cp.shape === 'cutout' && cp.trace && !isNum(opts[cutoutPair(cp)])) fitCutout(cp, 'w');
   if (cp.shape === 'cutout' && cp.image) cp.stickers.front = { image: cp.image, fit: 'fill', zoom: 1, x: 0.5, y: 0.5, ...(cp.trace ? { crop: cp.trace.crop } : {}) };
-  return cp;
-}
-
-/** Keep a cutout's picture in proportion: set the other size from `from` ('w', or its height or depth). */
-export function fitCutout(cp, from = 'w') {
-  const pair = cutoutPair(cp), share = pair === 'h' && cp.placement === 'floor' ? PANEL_SHARE : 1;
-  const a = cp.trace?.aspect;
-  if (!(a > 0)) return cp;
-  if (from === 'w') cp[pair] = Math.round(clamp((cp.w * a) / share, ...SIZE_RANGE));
-  else cp.w = Math.round(clamp((cp[pair] * share) / a, ...SIZE_RANGE));
   return cp;
 }
 
@@ -360,11 +351,13 @@ export function customPieceDef(cp) {
     def.size = ['w', 'd', 'h'];
     def.components = [{ kind: 'prism', name, outline: { ellipse: ['w / 2', 'd / 2', 'w / 2', 'd / 2', 48] }, h: 'h' }];
   } else if (cp.placement === 'wall') {
-    def.size = ['w', 0, 'h'];
-    def.components = [{ kind: 'flat', name, wall: true, surface: true, polys: [shapeOf(cp, 'w', 'h')] }];
+    const H = cp.shape === 'cutout' ? `w * ${f(aspectOf(cp))}` : 'h'; // a cutout's width sets its height
+    def.size = ['w', 0, H];
+    def.components = [{ kind: 'flat', name, wall: true, surface: true, polys: [shapeOf(cp, 'w', `(${H})`)] }];
   } else if (cp.stand === 'lie') {
-    def.size = ['w', 'd', 0];
-    def.components = [{ kind: 'flat', name, plane: { floor: { z: 0.05 } }, surface: true, polys: [shapeOf(cp, 'w', 'd')] }];
+    const D = cp.shape === 'cutout' ? `w * ${f(aspectOf(cp))}` : 'd';
+    def.size = ['w', D, 0];
+    def.components = [{ kind: 'flat', name, plane: { floor: { z: 0.05 } }, surface: true, polys: [shapeOf(cp, 'w', `(${D})`)] }];
   } else {
     // stood up in a little base box: a tab under the panel drops through a
     // slot in the base's top and rests on its bottom
@@ -374,6 +367,13 @@ export function customPieceDef(cp) {
       bh: 'max(h * 0.12, 2 * t + mf, 3 * mf)', H: 'max(h - bh, 2 * mf)', sh: 'bh - t',
       tw: 'min(W / 2, max(2 * mf, W * 0.4))', Ra: 'min(H, W / 2)',
     };
+    if (cp.shape === 'cutout') {
+      // the panel is as tall as the picture's proportions make it; the base is a share of that
+      const a = f(aspectOf(cp));
+      def.size = ['w', 'd', `w * ${a} / 0.88`];
+      Object.assign(def.let, { H: `max(W * ${a}, 2 * mf)`, bh: 'max(H * 0.136, 2 * t + mf, 3 * mf)' });
+      def.let = { slot: def.let.slot, W: def.let.W, B: def.let.B, H: def.let.H, bh: def.let.bh, sh: def.let.sh, tw: def.let.tw, Ra: def.let.Ra };
+    }
     def.components = [
       { kind: 'box', name: 'Base', size: ['W', 'B', 'bh'], faces: 'all', holes: { top: [{ rect: ['(W - tw) / 2 - 0.2', '(B - slot) / 2', 'tw + 0.4', 'slot'] }] } },
       { kind: 'flat', name, plane: { upright: { y: '(B - t) / 2', z: 't' } }, polys: [cp.shape === 'cutout' ? standingTrace(cp.trace) : standingOutline(cp.outline)] },
@@ -490,7 +490,11 @@ export function stickerShape(cp, face, p, { t = 1.5, mf = 3 } = {}) {
     } else { [W, H] = [p.w, p.d]; outline = 'oval'; }
   } else {
     outline = cp.shape === 'cutout' ? (cp.trace ? 'trace' : 'rect') : cp.outline;
-    if (cp.placement === 'wall') [W, H] = [p.w, p.h];
+    if (cp.shape === 'cutout') {
+      // as customPieceDef: its width sets its height
+      W = cp.placement === 'floor' && cp.stand === 'up' ? Math.max(p.w, 4 * mf) : p.w;
+      H = cp.placement === 'floor' && cp.stand === 'up' ? Math.max(W * aspectOf(cp), 2 * mf) : W * aspectOf(cp);
+    } else if (cp.placement === 'wall') [W, H] = [p.w, p.h];
     else if (cp.stand === 'lie') [W, H] = [p.w, p.d];
     else {
       // as the standing flat's lets in customPieceDef
@@ -560,7 +564,7 @@ export function customNet(cp) {
     const around = ring.reduce((sum, q, i) => { const r = ring[(i + 1) % ring.length]; return sum + Math.hypot(r[0] - q[0], r[1] - q[1]); }, 0);
     return { w: Math.max(around, w), h: h + d, faces: [{ face: 'side', x: 0, y: 0, w: around, h }, { face: 'top', x: 0, y: h, w, h: d }] };
   }
-  const [W, H] = cp.placement === 'floor' && cp.stand === 'lie' ? [w, d] : [w, h];
+  const [W, H] = cp.shape === 'cutout' ? [w, w * aspectOf(cp)] : cp.placement === 'floor' && cp.stand === 'lie' ? [w, d] : [w, h];
   const faces = customFaces(cp).map((face, i) => ({ face, x: i * W, y: 0, w: W, h: H }));
   return { w: faces.length * W, h: H, faces };
 }

@@ -8,7 +8,7 @@ import { h } from './dom.js';
 import { numberField } from './fields.js';
 import {
   CUSTOM_SHAPES, OUTLINES, STICKER_FITS, SIZE_RANGE, customFaces, customNet, customSizeKeys, newCustomPiece,
-  stickerDpi, stickerShape, dpiVerdict, imageIdFor, MAX_IMAGE_CHARS, traceAlpha, fitCutout, cutoutPair,
+  stickerDpi, stickerShape, dpiVerdict, imageIdFor, MAX_IMAGE_CHARS, traceAlpha,
 } from '../pieces/custom.js';
 import { stickerImageRects } from '../export/stickers.js';
 
@@ -52,6 +52,14 @@ export async function readPicture(file) {
     const px = g.getImageData(0, 0, w, hgt).data;
     for (let i = 3; i < px.length; i += 4) if (px[i] < 250) { alpha = true; break; }
     let src = alpha ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.88);
+    // too big: a see-through picture is shrunk (a JPEG would lose its see-through parts), others squeezed harder
+    for (let k2 = 0.8; alpha && src.length > MAX_IMAGE_CHARS && k2 > 0.2; k2 -= 0.15) {
+      const d = document.createElement('canvas');
+      d.width = Math.max(1, Math.round(w * k2)); d.height = Math.max(1, Math.round(hgt * k2));
+      d.getContext('2d').drawImage(c, 0, 0, d.width, d.height);
+      src = d.toDataURL('image/png');
+      if (src.length <= MAX_IMAGE_CHARS) return { id: imageIdFor(src), src, w: d.width, h: d.height, name: String(file.name || 'picture').replace(/\.[a-z0-9]+$/i, '').slice(0, 60) };
+    }
     if (src.length > MAX_IMAGE_CHARS) src = c.toDataURL('image/jpeg', 0.75);
     if (src.length > MAX_IMAGE_CHARS) throw new Error('That picture is too big to keep.');
     const name = String(file.name || 'picture').replace(/\.[a-z0-9]+$/i, '').slice(0, 60);
@@ -138,7 +146,11 @@ export function pieceBuilder({ kit, piece = null, size = null, check, preview, o
     const next = newCustomPiece(shape, { id: draft.id, label: draft.label, mat: shape === draft.shape ? draft.mat : undefined, outline: draft.outline, placement: draft.placement, stand: draft.stand, ...keep, ...opts });
     for (const k of customSizeKeys(next)) if (Number.isFinite(draft[k])) next[k] = draft[k];
     const faces = customFaces(next);
-    for (const [f, s] of Object.entries(draft.stickers)) if (faces.includes(f)) next.stickers[f] = s;
+    for (const [f, st] of Object.entries(draft.stickers)) {
+      if (!faces.includes(f) || next.stickers[f]) continue;
+      const { crop, ...plain } = st; // a cutout's crop only fits a cutout's outline
+      next.stickers[f] = crop && shape !== 'cutout' ? plain : st;
+    }
     draft = next;
     if (!faces.includes(face)) face = faces[0];
     render();
@@ -147,14 +159,14 @@ export function pieceBuilder({ kit, piece = null, size = null, check, preview, o
   const standsUp = () => draft.placement === 'floor' && draft.stand === 'up';
 
   /** Trace the cutout round its picture again (a standing one gets a foot for its tab). */
-  async function retrace(sizeFrom = null) {
+  async function retrace(previous = draft.image) {
     const id = draft.image;
     try {
       if (!alphas.has(id)) alphas.set(id, await pictureAlpha(pics[id].src));
       const a = alphas.get(id), t = traceAlpha(a.alpha, a.w, a.h, { foot: standsUp() });
-      if (!t || draft.image !== id) return;
+      if (draft.image !== id) return;
+      if (!t) { draft.image = previous; error = 'That picture is see-through all over: there is nothing to cut round.'; render(); return; }
       draft.trace = t;
-      if (sizeFrom) fitCutout(draft, sizeFrom);
       draft.stickers.front = { image: id, fit: 'fill', zoom: 1, x: 0.5, y: 0.5, crop: t.crop };
       error = '';
     } catch (err) { error = err.message; }
@@ -177,15 +189,7 @@ export function pieceBuilder({ kit, piece = null, size = null, check, preview, o
       ] : null,
       chips('Material', [['card', 'Card'], ['board', 'Board']], draft.mat, (v) => { draft.mat = v; render(); }, 'data-mat'),
       h('div', { class: sizeKeys.length >= 3 ? 'grid3' : 'grid2' }, sizeKeys.map((k) => {
-        const field = numberField(SIZE_NAMES[k], draft[k], (v) => {
-          draft[k] = v;
-          // a cutout keeps its picture's proportions: its width and height move together
-          if (draft.shape === 'cutout' && (k === 'w' || k === cutoutPair(draft))) {
-            fitCutout(draft, k);
-            for (const other of ['w', cutoutPair(draft)]) { const inp = root.querySelector(`[data-size="${other}"] input`); if (other !== k && inp) inp.value = draft[other]; }
-          }
-          refreshModel();
-        }, { min: SIZE_RANGE[0], max: SIZE_RANGE[1], step: 1, unit: 'cm' });
+        const field = numberField(SIZE_NAMES[k], draft[k], (v) => { draft[k] = v; refreshModel(); }, { min: SIZE_RANGE[0], max: SIZE_RANGE[1], step: 1, unit: 'cm' });
         field.dataset.size = k;
         return field;
       })),
@@ -201,16 +205,17 @@ export function pieceBuilder({ kit, piece = null, size = null, check, preview, o
         try {
           const p = await readPicture(file);
           pics[p.id] = { src: p.src, w: p.w, h: p.h, name: p.name };
+          const previous = draft.image;
           draft.image = p.id;
           if (/^My (cut-out|box|sign|tin|piece)$/.test(draft.label.trim()) && p.name) { draft.label = p.name.slice(0, 60); const n = root.querySelector('#builder-name'); if (n) n.value = draft.label; }
-          await retrace('w');
-          if (!/^data:image\/png/.test(p.src)) error = 'This picture has no see-through background, so it is cut as a rectangle. A PNG cut out from its background traces round the shape.';
+          await retrace(previous);
+          if (draft.image === p.id && !/^data:image\/png/.test(p.src)) error = 'This picture has no see-through background, so it is cut as a rectangle. A PNG cut out from its background traces round the shape.';
         } catch (err) { error = err.message; }
         render();
       },
     });
     const im = draft.image && pics[draft.image];
-    return h('div', { class: 'builder-cutout' },
+    return h('div', { class: 'builder-cutout', 'data-foot': String(!!draft.trace?.foot) }, // foot: traced for standing up
       im && draft.trace ? h('div', { class: 'builder-cutout-pic', html: cutoutSVG(draft, im) }) : null,
       h('p', { class: 'hint' }, im ? 'Cut along the dashed line. Pick another picture to change it.' : 'Pick a picture with a see-through background: the piece is cut round it, and the picture is printed as its sticker.'),
       h('label', { class: 'mm-btn mm-btn--sm' }, input, im ? 'Change picture' : 'Pick a picture'),

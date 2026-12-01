@@ -233,14 +233,14 @@ export function createViewer(THREE) {
       stickerPics.set(src, p);
       pendingImages.add(p.img);
       p.img.onload = () => { pendingImages.delete(p.img); p.ready = true; if (disposed) return; for (const f of p.waiting.splice(0)) f(p.img); repaintSoon(); };
-      p.img.onerror = () => { pendingImages.delete(p.img); p.ready = true; p.failed = true; p.waiting.length = 0; };
+      p.img.onerror = () => { pendingImages.delete(p.img); p.ready = true; p.failed = true; for (const f of p.waiting.splice(0)) f(null); repaintSoon(); };
       p.img.src = src;
     }
-    if (p.ready) { if (!p.failed) draw(p.img); } else p.waiting.push(draw);
+    if (p.ready) draw(p.failed ? null : p.img); else p.waiting.push(draw);
     return p;
   }
   function stickerTexture(s, im, W, H) {
-    const key = JSON.stringify([im.src.length, im.src.slice(-32), s.fit, s.zoom, s.x, s.y, s.crop, +W.toFixed(2), +H.toFixed(2)]);
+    const key = JSON.stringify([s.image, im.src.length, s.fit, s.zoom, s.x, s.y, s.crop, +W.toFixed(2), +H.toFixed(2)]);
     usedStickers.add(key);
     if (stickerTextures.has(key)) return stickerTextures.get(key);
     const k = Math.min(8, 1024 / Math.max(W, H, 1));
@@ -253,12 +253,11 @@ export function createViewer(THREE) {
     texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const entry = { texture, ready: false };
     stickerTextures.set(key, entry);
-    const p = picture(im.src, (img) => {
-      for (const r of stickerImageRects({ ...s, w: W, h: H }, im)) g.drawImage(img, r.x * k, r.y * k, r.w * k, r.h * k);
+    picture(im.src, (img) => { // null: it wouldn't load, and the sticker stays plain paper
+      if (img) for (const r of stickerImageRects({ ...s, w: W, h: H }, im)) g.drawImage(img, r.x * k, r.y * k, r.w * k, r.h * k);
       texture.needsUpdate = true;
       entry.ready = true;
     });
-    if (p.failed) entry.ready = true;
     return entry;
   }
   let usedStickers = new Set();

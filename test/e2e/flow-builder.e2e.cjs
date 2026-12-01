@@ -199,10 +199,15 @@ test('flow: trace a cutout round a picture with a see-through background and sta
   assert.ok(cp.trace.aspect > 0.75 && cp.trace.aspect < 0.95, `outline aspect ${cp.trace.aspect}`);
   assert.equal(cp.h, undefined, 'no height of its own to stretch the picture');
 
+  const st = await page.evaluate(() => window.mimimaker.compiled.stickers);
+  assert.ok(st.some((s) => s.face === 'front' && s.crop), 'its sticker is cropped to the outline');
+  assert.equal(await page.getAttribute('#checks', 'data-state'), 'ok', 'it builds cleanly');
+  assert.ok(await page.locator('.stage svg use.sticker').count() > 0, 'the 3D view shows it');
+
   // changing how it sits traces it again; lying down it keeps its proportions too
   await page.locator('#sidebar [data-action=edit-piece]').click();
   await b.locator('[data-stand=lie]').click();
-  await page.waitForFunction(() => document.querySelector('.builder-cutout svg'));
+  await page.locator('.builder-cutout[data-foot=false] svg').waitFor(); // traced again, without the foot
   await b.locator('[role=tab]', { hasText: 'Save' }).click();
   await b.locator('[data-action=save]').click();
   const lying = (await F.kit(page)).customPieces[0];
@@ -215,10 +220,6 @@ test('flow: trace a cutout round a picture with a see-through background and sta
   await b.locator('[data-action=save]').click();
   const flat = (await F.kit(page)).customPieces[0];
   assert.equal(flat.stickers.front.crop, undefined, 'no crop left over from the cutout');
-  const st = await page.evaluate(() => window.mimimaker.compiled.stickers);
-  assert.ok(st.some((s) => s.face === 'front' && s.crop), 'its sticker is cropped to the outline');
-  assert.equal(await page.getAttribute('#checks', 'data-state'), 'ok', 'it builds cleanly');
-  assert.ok(await page.locator('.stage svg use.sticker').count() > 0, 'the 3D view shows it');
   F.assertClean(page);
   await page.context().close();
 });
