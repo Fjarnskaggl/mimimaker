@@ -31,6 +31,7 @@ async function open(viewport = { width: 1400, height: 900 }) {
 }
 
 async function share(page) {
+  await page.evaluate(() => { for (const id of ['btn-share', 'btn-bundle']) document.getElementById(id).hidden = false; }); // sharing is on hold: hidden in the UI
   await page.click('#btn-share');
   await page.waitForFunction(() => document.querySelector('#share-url').value.includes('#kit='), null, { timeout: 5000 });
   return page.locator('#share-url').inputValue();

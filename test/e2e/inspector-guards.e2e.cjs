@@ -24,6 +24,7 @@ test('plan shortcuts do nothing to the room behind an open dialog', async () => 
   await page.locator('.plan-item.sel[data-index="0"]').waitFor();
   const before = await items(page);
 
+  await page.evaluate(() => { for (const id of ['btn-share', 'btn-bundle']) document.getElementById(id).hidden = false; }); // sharing is on hold: hidden in the UI
   await page.click('#btn-file');
   await page.click('#btn-bundle');
   const dlg = page.locator('#bundle');

@@ -117,6 +117,7 @@ test('make step: fit test calibrates board thickness and sheets show cut times',
 test('share link opens the same design in a fresh browser', async () => {
   const page = await open();
   await page.evaluate(() => { window.mimimaker.kit.name = 'Shared Test Room'; window.mimimaker.refresh(); });
+  await page.evaluate(() => { for (const id of ['btn-share', 'btn-bundle']) document.getElementById(id).hidden = false; }); // sharing is on hold: hidden in the UI
   await page.click('#btn-share');
   await page.waitForFunction(() => document.querySelector('#share-url').value.includes('#kit='), null, { timeout: 5000 });
   const link = await page.locator('#share-url').inputValue();
@@ -149,6 +150,7 @@ test('floor plan: furniture under a ceiling light can still be selected', async 
 test('share box stays hidden until Share link is clicked', async () => {
   const page = await open();
   assert.equal(await page.locator('#share-pop').isVisible(), false);
+  await page.evaluate(() => { for (const id of ['btn-share', 'btn-bundle']) document.getElementById(id).hidden = false; }); // sharing is on hold: hidden in the UI
   await page.click('#btn-share');
   assert.equal(await page.locator('#share-pop').isVisible(), true);
   await page.click('#share-close');

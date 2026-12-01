@@ -186,6 +186,11 @@ const inspectorTitle = (page) => page.locator('#sidebar .insp-title').first().in
 /** A point where piece `i` is the front-most thing in the room view, or null. */
 const pickPoint = (page, i) => page.evaluate((k) => document.querySelector('.stage').t6pickPoint(k), i);
 
+/** Sharing is on hold (hidden in the UI, code kept): show its Share button and Creator bundle item for tests of that code. */
+async function unhideSharing(page) {
+  await page.evaluate(() => { for (const id of ['btn-share', 'btn-bundle']) document.getElementById(id).hidden = false; });
+}
+
 /** Run a download-triggering action; returns { name, body }. */
 async function download(page, action) {
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), action()]);
@@ -212,5 +217,5 @@ function zipNames(buf) {
 
 module.exports = {
   openApp, wire, ready, frames, settled, pixelDiff, looksSame, expectRedraw, expectSteady, assertClean, shot,
-  kit, inspectorKind, inspectorTitle, pickPoint, download, zipNames,
+  kit, inspectorKind, inspectorTitle, pickPoint, download, zipNames, unhideSharing,
 };

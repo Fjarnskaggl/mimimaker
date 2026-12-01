@@ -42,6 +42,7 @@ async function openBundle(viewport = { width: 1400, height: 900 }) {
   page.on('pageerror', (e) => page.errors.push(e.message));
   await page.goto(URL);
   await page.waitForFunction(() => window.mimimaker?.kit, null, { timeout: 8000 });
+  await page.evaluate(() => { for (const id of ['btn-share', 'btn-bundle']) document.getElementById(id).hidden = false; }); // sharing is on hold: hidden in the UI
   await page.click('#btn-file');
   await page.click('#btn-bundle');
   await page.locator('#bundle').waitFor({ state: 'visible', timeout: 5000 });
