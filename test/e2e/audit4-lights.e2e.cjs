@@ -1,9 +1,6 @@
 // Audit 4, lights: in Realistic 3D at night the café's ceiling lights are in
 // the scene, and each can be found and clicked on the Light step (they face
 // down and the camera is above them, so they must be drawn from both sides).
-//
-// Where cdnjs can't be reached, set MIMI_THREE_JS to three@0.128.0's
-// build/three.min.js (see docs/threads/README.md).
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');

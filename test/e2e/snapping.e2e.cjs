@@ -3,13 +3,11 @@
 // with guides while dragging. Alt turns snapping off.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { startServer } = require('./helpers.cjs');
 
 let URL, server, browser;
-const CDN = /three(\.js\/r128|@0\.128\.0)\/.*three\.min\.js$/;
 
 before(async () => {
   server = await startServer();
@@ -26,10 +24,6 @@ async function open({ webgl = false } = {}) {
   const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(e.message));
-  if (process.env.MIMI_THREE_JS) {
-    const body = fs.readFileSync(process.env.MIMI_THREE_JS);
-    await page.route(CDN, (r) => r.fulfill({ body, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }));
-  }
   await page.addInitScript((on) => { try { localStorage.setItem('mimimaker.t6.webgl', on ? '1' : '0'); } catch { /* */ } }, webgl);
   await page.goto(URL);
   await page.waitForFunction(() => window.mimimaker?.kit, null, { timeout: 8000 });

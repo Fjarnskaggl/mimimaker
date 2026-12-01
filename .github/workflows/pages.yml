@@ -25,19 +25,17 @@ jobs:
       - run: npm test
       - name: Browser tests and user-journey flows
         # The same browser tests as on pull requests, so a push straight to
-        # main can't publish a broken app. three.js comes from npm, not the
-        # CDN, so a CDN hiccup can't block a deploy.
+        # main can't publish a broken app.
         run: |
           npm install --no-save playwright@1.48.2
           npx playwright install --with-deps chromium
-          mkdir -p "$RUNNER_TEMP/three" && (cd "$RUNNER_TEMP/three" && npm pack --silent three@0.128.0 && tar xzf three-0.128.0.tgz)
-          export MIMI_THREE_JS="$RUNNER_TEMP/three/package/build/three.min.js"
           npm run test:e2e
       - name: Assemble site
         run: |
           mkdir -p _site
           # Publish the app as one self-contained page so a browser can never
-          # mix cached modules from an older deploy with newer ones.
+          # mix cached modules from an older deploy with newer ones. It also
+          # copies vendor/ (three.js, web fonts) next to it: no CDN.
           node scripts/build-single.js _site/index.html
           cp _site/index.html _site/mimimaker.html
           cp -r docs _site/

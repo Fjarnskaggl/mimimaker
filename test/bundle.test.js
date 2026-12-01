@@ -93,13 +93,12 @@ test('exports every name in a multi-declarator export', () => {
 test('the built page keeps the web fonts and the icon from index.html', () => {
   const html = `<!doctype html><html><head><title>mimimaker</title>
 <link rel="icon" href="data:image/svg+xml,ICON">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree&display=swap">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
 <link rel="stylesheet" href="styles.css"></head>
 <body><main id="view"></main><script type="module" src="src/app.js"></script></body></html>`;
   for (const fragment of [false, true]) {
     const page = buildPage({ html, css: 'body{}', js: 'void 0', fragment });
-    assert.match(page, /<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/css2\?family=Figtree&display=swap">/, `fonts (fragment: ${fragment})`);
+    assert.match(page, /<link rel="stylesheet" href="vendor\/fonts\/fonts\.css">/, `fonts (fragment: ${fragment})`);
     assert.doesNotMatch(page, /href="styles\.css"/, 'the local stylesheet is inlined, not linked');
     assert.match(page, /<style>\nbody\{\}\n<\/style>/);
     assert.match(page, /<main id="view"><\/main>/);

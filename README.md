@@ -207,7 +207,7 @@ Node 18+ is only needed for the dev server and the tests.
 | `npm start` | Serves the app at <http://localhost:5173>, to this computer only (`HOST=0.0.0.0 npm start` to open it from a phone on the same network). Any static server works; `file://` doesn't, because browsers block module imports there. |
 | `npm test` | Unit tests (Node's built-in test runner). |
 | `npm run test:e2e` | Browser tests with Playwright and Chromium, including the user-journey flows. |
-| `npm run build` | Writes `dist/mimimaker.html`, a single self-contained page that opens from `file://` or any host. |
+| `npm run build` | Writes `dist/mimimaker.html`, a single page, plus `dist/vendor/` (three.js and the web fonts). Copy both to any static host, in any folder, or open the page from `file://`. No CDN or internet needed. |
 | `npm run readme:art` | Retakes this README's screenshots and pictures (with `npm start` running). |
 
 ### Deploying to GitHub Pages
@@ -288,5 +288,5 @@ by day and Cardboard at night after dark.
   table until you run the fit test. Cutting-machine files have no kerf
   compensation (the Knife Blade's kerf is tiny); laser files do.
 - **Design Space re-lays out parts** unless you Attach them after uploading.
-- **Realistic 3D needs WebGL** and loads three.js from a CDN. Without it,
-  mimimaker falls back to the sketch 3D view.
+- **Realistic 3D needs WebGL.** three.js ships with the app in `vendor/`, so
+  it works offline. Without WebGL, mimimaker falls back to the sketch 3D view.

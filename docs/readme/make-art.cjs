@@ -8,8 +8,6 @@
 //
 // Env:
 //   MIMI_URL       where the app runs (default http://localhost:5173)
-//   MIMI_THREE_JS  path to three@0.128.0's build/three.min.js, for machines
-//                  that can't reach the CDN (same as the e2e tests)
 //
 // Swapping the mascot: point MASCOT at the new artwork (or replace the files
 // in docs/design-system/assets/Mimi/) and run this again. The README's small
@@ -23,7 +21,6 @@ const OUT = __dirname;
 const SHOTS = path.join(OUT, '.shots'); // raw screenshots, not committed
 const URL = process.env.MIMI_URL || 'http://localhost:5173';
 const MASCOT = path.join(ROOT, 'docs/design-system/assets/Mimi/mimi-hello.svg');
-const THREE_CDN = /three(\.js\/r128|@0\.128\.0)\/.*three\.min\.js$/;
 const THEMES = ['light', 'dark'];
 
 const tokens = require(path.join(ROOT, 'docs/design-system/tokens.json'));
@@ -43,10 +40,6 @@ async function openApp(browser, theme, { viewport = { width: 1440, height: 900 }
     deviceScaleFactor: phone ? 3 : 2, isMobile: phone, hasTouch: phone,
   });
   const page = await ctx.newPage();
-  if (process.env.MIMI_THREE_JS) {
-    const body = fs.readFileSync(process.env.MIMI_THREE_JS);
-    await page.route(THREE_CDN, (r) => r.fulfill({ body, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }));
-  }
   page.on('pageerror', (e) => console.warn(`  page error (${theme}): ${e.message}`));
   await page.addInitScript(() => { try { localStorage.setItem('mimimaker.t6.webgl', '1'); } catch { /* */ } });
   await page.goto(URL);
@@ -95,7 +88,7 @@ async function capture(browser) {
 
 // --------------------------------------------------------------- compositions
 
-const FONTS = 'https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@500;600;700&family=IBM+Plex+Mono:wght@500&display=swap';
+const FONTS = new globalThis.URL('vendor/fonts/fonts.css', `${URL.replace(/\/$/, '')}/`).href; // the app's own fonts
 
 function base(p) {
   return `
