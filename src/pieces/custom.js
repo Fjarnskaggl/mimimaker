@@ -412,7 +412,7 @@ function cleanSticker(s, faceOk) {
 /** The faces of a catalogue piece a sticker can be on: its part's index and face, as "0:front". */
 export const ITEM_STICKER_KEY = /^\d{1,3}:[a-z]{1,12}$/;
 /** At most this many stickers on one piece in the room. */
-export const MAX_ITEM_STICKERS = 24;
+export const MAX_ITEM_STICKERS = 64;
 
 /** A placed piece's stickers ({ "0:front": sticker }), cleaned: good face keys and pictures the kit has. */
 export function cleanItemStickers(raw, images = {}, bad = () => {}) {

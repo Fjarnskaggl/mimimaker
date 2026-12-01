@@ -7,6 +7,8 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const normalize = (a) => { const l = Math.hypot(...a); return a.map((v) => v / l); };
 
+const area = (pts) => Math.abs(pts.reduce((t, p, i) => { const q = pts[(i + 1) % pts.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+
 /** The convex hull of 2D points (a face's finger-joint teeth smooth out to its edge). */
 function hull(pts) {
   const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -38,7 +40,9 @@ export function faceSticker(list) {
     const [u0, u1] = span(list.flatMap((e) => e.polys[0]), u), [v0, v1] = span(list.flatMap((e) => e.polys[0]), v);
     [W, H] = [u1 - u0, v1 - v0];
     const at = (p) => [dot(p, u) - u0, dot(p, v) - v0];
-    rings = list.length === 1 ? [hull(list[0].polys[0].map(at)), ...list[0].polys.slice(1).map((r) => r.map(at))] : null;
+    // finger-joint teeth smooth out to the hull; a real notch or L shape keeps its outline
+    const outer = list.length === 1 ? list[0].polys[0].map(at) : null, round = outer && hull(outer);
+    rings = outer ? [area(outer) > 0.9 * area(round) ? round : outer, ...list[0].polys.slice(1).map((r) => r.map(at))] : null;
   } else {
     if (!list.every((e) => vertical(e.n))) return null;
     const up = [0, 0, 1];

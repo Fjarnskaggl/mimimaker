@@ -193,7 +193,7 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
         h('label', { class: 'field' }, h('select', { 'aria-label': 'Material', onchange: (ev) => { item.material = ev.target.value; restructured(); } },
           matOptions(matFilter).map(([v, t]) => h('option', { value: v, selected: v === item.material }, t)))),
         h('p', { class: 'hint' }, materialHint(item.material))),
-      def.custom ? null : itemStickersSection({ kit: getKit(), item, index: i, compiled: getCompiled(), restructured, toast }), // a custom piece's stickers are edited in the builder
+      def.custom ? null : itemStickersSection({ getKit, item, index: i, compiled: getCompiled(), restructured, toast }), // a custom piece's stickers are edited in the builder
       section('Position', [h('div', { class: 'grid3' }, placement), h('p', { class: 'hint' }, 'Or drag it on the floor plan.')], { open: false }),
       h('div', { class: 'insp-actions' },
         def.custom && editPiece ? h('button', { type: 'button', class: 'mm-btn mm-btn--sm', 'data-action': 'edit-piece', onclick: () => editPiece(item.type, i) }, 'Edit in builder') : null,

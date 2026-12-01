@@ -6,16 +6,17 @@
 import { h } from './dom.js';
 import { section } from './fields.js';
 import { readPicture } from './builder.js';
-import { MAX_IMAGES, STICKER_FITS, usedImages } from '../pieces/custom.js';
+import { MAX_IMAGES, MAX_ITEM_STICKERS, STICKER_FITS, usedImages } from '../pieces/custom.js';
 
 const FIT_NAMES = { fill: 'Fill', fit: 'Fit', repeat: 'Repeat' };
 const picked = new WeakMap(); // item → the face its section has picked, kept across rebuilds
 
 /**
- * o: { kit, item, index, compiled, restructured, toast }. Null when the piece
+ * o: { getKit, item, index, compiled, restructured, toast }. Null when the piece
  * has no face a sticker can go on.
  */
-export function itemStickersSection({ kit, item, index, compiled, restructured, toast }) {
+export function itemStickersSection({ getKit, item, index, compiled, restructured, toast }) {
+  const kit = getKit();
   const faces = compiled?.stickerFaces?.[index] || [];
   if (!faces.length) return null;
   const has = item.stickers || {};
@@ -28,10 +29,16 @@ export function itemStickersSection({ kit, item, index, compiled, restructured, 
     if (item.stickers && !Object.keys(item.stickers).length) delete item.stickers;
     kit.images = usedImages(kit.customPieces || [], kit.images || {}, kit.items);
   };
-  const put = (image) => {
+  const full = () => !has[face] && Object.keys(has).length >= MAX_ITEM_STICKERS;
+  const put = (image, pic = null) => {
     const old = (item.stickers || {})[face];
-    item.stickers = { ...(item.stickers || {}), [face]: { image, fit: old?.fit || 'fill', zoom: old?.zoom ?? 1, x: old?.x ?? 0.5, y: old?.y ?? 0.5 } };
-    tidy();
+    const stickers = { ...(item.stickers || {}), [face]: { image, fit: old?.fit || 'fill', zoom: old?.zoom ?? 1, x: old?.x ?? 0.5, y: old?.y ?? 0.5 } };
+    // the pictures the kit keeps once this one is on (one it replaces may go)
+    const pool = pic ? { ...(kit.images || {}), [image]: pic } : kit.images || {};
+    const keep = usedImages(kit.customPieces || [], pool, kit.items.map((it) => (it === item ? { stickers } : it)));
+    if (Object.keys(keep).length > MAX_IMAGES) { toast(`A kit can keep ${MAX_IMAGES} pictures. Take a sticker off another piece first.`); return; }
+    item.stickers = stickers;
+    kit.images = keep;
     restructured();
   };
   const input = h('input', {
@@ -40,22 +47,22 @@ export function itemStickersSection({ kit, item, index, compiled, restructured, 
       const file = e.target.files?.[0];
       if (!file) return;
       try {
+        if (full()) { toast(`A piece can have ${MAX_ITEM_STICKERS} stickers. Take one off first.`); return; }
         const p = await readPicture(file);
-        if (!images[p.id] && Object.keys(images).length >= MAX_IMAGES) { toast(`A kit can keep ${MAX_IMAGES} pictures. Take a sticker off another piece first.`); return; }
-        kit.images = { ...(kit.images || {}), [p.id]: { src: p.src, w: p.w, h: p.h, name: p.name } };
-        put(p.id);
+        if (getKit() !== kit || kit.items[index] !== item) return; // undo or another kit came in while it loaded
+        put(p.id, { src: p.src, w: p.w, h: p.h, name: p.name });
       } catch (err) { toast(err.message); }
     },
   });
   const n = Object.keys(has).length;
   const body = [
     h('label', { class: 'field' }, 'Face',
-      h('select', { id: 'item-sticker-face', onchange: (e) => { picked.set(item, e.target.value); restructured(); } },
+      h('select', { id: 'item-sticker-face', 'data-view': '', onchange: (e) => { picked.set(item, e.target.value); restructured(); } },
         faces.map((f) => h('option', { value: f.key, selected: f.key === face }, has[f.key] ? `${f.label} ●` : f.label)))),
     h('div', { class: 'builder-pics item-sticker-pics', role: 'group', 'aria-label': 'Pictures' },
       Object.entries(images).map(([id, im]) => h('button', {
         type: 'button', class: 'builder-pic', 'data-image': id, 'aria-pressed': String(s?.image === id), title: im.name || 'Picture',
-        onclick: () => put(id),
+        onclick: () => (full() ? toast(`A piece can have ${MAX_ITEM_STICKERS} stickers. Take one off first.`) : put(id)),
       }, h('img', { src: im.src, alt: im.name || 'Picture' }))),
       h('label', { class: 'builder-pic builder-pic-add', title: 'Add a picture' }, input, '+', h('span', { class: 'sr-only' }, 'Add a picture'))),
     s ? [

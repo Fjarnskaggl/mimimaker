@@ -57,12 +57,11 @@ const view = {
 };
 const stats = { compiles: 0 }; // work counters for the perf budgets (test/e2e/perf-*.e2e.cjs)
 
-// ------------------------------------------------------------------ helpers
-
 // ------------------------------------------------------------- recompile
 function update({ sidebar = false } = {}) {
   syncCustomPieces(kit.customPieces || []); // this kit's own pieces in the catalogue (cached: cheap when nothing changed)
   syncShellRoom(kit); // T2 shells: the room follows the shell after any edit (scale, board thickness, undo)
+  if (kit.images) kit.images = usedImages(kit.customPieces || [], kit.images, kit.items); // a piece taken out takes its pictures
   try {
     stats.compiles++;
     compiled = compileKit(kit);
