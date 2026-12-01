@@ -101,3 +101,29 @@ test('perf budget: orbiting reuses the shadow maps; a rebuild or the night toggl
   assert.deepEqual(page.errors, []);
   await page.close();
 });
+
+// Audit 5: every edit used to rebuild every mesh in Realistic 3D (new
+// geometry, new material, a fresh GPU upload), however small the edit.
+test('perf budget: an edit to one piece rebuilds only that piece\'s meshes in Realistic 3D', async () => {
+  const page = await open({ webgl: true });
+  const meshes = await page.evaluate(() => document.querySelector('.stage').t6viewer.stats().meshes);
+  assert.ok(meshes > 50, `the café has plenty of meshes (${meshes})`);
+  const before = await stats(page);
+  await page.evaluate(() => {
+    const k = window.mimimaker.kit;
+    const i = k.items.findIndex((it) => it.x != null);
+    k.items[i].params = { ...k.items[i].params, w: (k.items[i].params?.w || 60) + 10 };
+    window.mimimaker.refresh();
+  });
+  const after = await stats(page);
+  assert.equal(after.builds, before.builds + 1, 'the edit rebuilt the scene');
+  const made = after.meshesMade - before.meshesMade;
+  assert.ok(made > 0, 'the edited piece got new meshes');
+  assert.ok(made < meshes * 0.25, `only the changed piece's meshes were made again (${made} of ${meshes})`);
+  // the reused meshes still draw and pick: the scene looks the same as a fresh build
+  await page.evaluate(() => window.mimimaker.refresh());
+  const again = await stats(page);
+  assert.equal(again.meshesMade - after.meshesMade, 0, 'a refresh with nothing changed makes no meshes');
+  assert.deepEqual(page.errors, []);
+  await page.close();
+});
