@@ -1,0 +1,146 @@
+// User journey: make your own piece in the piece builder — pick a shape,
+// size it, put a picture on a face as a sticker, save it to My pieces and
+// into the room — then edit it again, undo, find its sticker sheet on Make,
+// and reload. Run with: npm run test:e2e
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const { startServer } = require('./helpers.cjs');
+const F = require('./flow-helpers.cjs');
+
+let URL, server, browser;
+before(async () => { server = await startServer(); URL = server.url; browser = await chromium.launch(); });
+after(async () => { await browser?.close(); server?.close(); });
+
+/** A picture as a file to upload: a striped PNG made by the page's own canvas. */
+async function picture(page, w = 600, h = 400) {
+  const url = await page.evaluate(([w, h]) => {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#c0392b' : '#f4d03f'; g.fillRect((i * w) / 8, 0, w / 8, h); }
+    return c.toDataURL('image/png');
+  }, [w, h]);
+  return { name: 'stripes.png', mimeType: 'image/png', buffer: Buffer.from(url.split(',')[1], 'base64') };
+}
+
+test('flow: make a piece with a sticker, add it to the room, edit it, undo, make and reload', async () => {
+  const page = await F.openApp(browser, URL);
+  const before = (await F.kit(page)).items.length;
+
+  // the library has a My pieces shelf that starts with "Make your own"
+  await page.click('#rail-pieces');
+  await page.locator('#drawer .chip', { hasText: 'My pieces' }).click();
+  await page.click('#drawer [data-action=make-piece]');
+  const b = page.locator('#builder');
+  assert.ok(await b.isVisible(), 'the builder opens in the drawer');
+  assert.equal(await b.locator('[role=tab][aria-selected=true]').innerText(), 'Shape');
+
+  // Shape: a block, named and sized
+  await b.locator('[data-shape=block]').click();
+  assert.equal(await b.locator('[data-shape=block]').getAttribute('aria-pressed'), 'true');
+  await b.locator('#builder-name').fill('Toy chest');
+  const width = b.locator('label', { hasText: 'Width' }).locator('input');
+  await width.fill('60');
+  await width.dispatchEvent('change');
+  assert.match(await b.locator('.builder-model').innerText(), /mm/, 'the model size is shown in mm');
+
+  // Stickers: add a picture, put it on the front, repeat it
+  await b.locator('[role=tab]', { hasText: 'Stickers' }).click();
+  await b.locator('#builder-picture').setInputFiles(await picture(page));
+  await b.locator('.builder-pics [data-image]').first().waitFor();
+  await b.locator('.builder-net [data-face=front]').click();
+  assert.match(await b.locator('.builder-net [data-face=front]').getAttribute('class'), /has-sticker/, 'the front has the sticker');
+  assert.match(await b.locator('.builder-dpi').innerText(), /dpi/i, 'the sharpness meter shows');
+  await b.locator('[data-fit=repeat]').click();
+  assert.equal(await b.locator('[data-fit=repeat]').getAttribute('aria-pressed'), 'true');
+
+  // Save: into the room
+  await b.locator('[role=tab]', { hasText: 'Save' }).click();
+  assert.ok(await b.locator('.builder-checks').isVisible(), 'the save tab lists its checks');
+  await b.locator('[data-action=save-add]').click();
+  let kit = await F.kit(page);
+  assert.equal(kit.customPieces.length, 1);
+  const cp = kit.customPieces[0];
+  assert.equal(cp.label, 'Toy chest');
+  assert.equal(cp.w, 60);
+  assert.equal(cp.stickers.front.fit, 'repeat');
+  assert.ok(kit.images[cp.stickers.front.image], 'the kit keeps the picture');
+  assert.equal(kit.items.length, before + 1);
+  assert.equal(kit.items.at(-1).type, cp.id);
+  assert.ok(await page.evaluate(() => window.mimimaker.compiled.stickers.length) >= 1, 'it compiles with a sticker');
+  assert.equal(await F.inspectorTitle(page), 'Toy chest');
+
+  // the shelf lists it now
+  await page.click('#rail-pieces');
+  await page.locator('#drawer .chip', { hasText: 'My pieces' }).click();
+  assert.equal(await page.locator(`#drawer [data-piece="${cp.id}"]`).count(), 1, 'My pieces lists it');
+  await page.click('#drawer [data-action=close]');
+
+  // edit it from the inspector: taller
+  await page.locator('#sidebar [data-action=edit-piece]').click();
+  assert.equal(await page.locator('#builder-name').inputValue(), 'Toy chest');
+  const height = page.locator('#builder label', { hasText: 'Height' }).locator('input');
+  await height.fill('40');
+  await height.dispatchEvent('change');
+  await page.locator('#builder [role=tab]', { hasText: 'Save' }).click();
+  await page.locator('#builder [data-action=save]').click();
+  kit = await F.kit(page);
+  assert.equal(kit.customPieces[0].h, 40);
+  assert.equal(kit.items.at(-1).params.h, 40, 'the piece in the room follows the edit');
+
+  // undo the edit, then the adding: the picture comes back with redo
+  await page.click('#btn-undo');
+  assert.equal((await F.kit(page)).customPieces[0].h, 25);
+  await page.click('#btn-undo');
+  kit = await F.kit(page);
+  assert.equal(kit.items.length, before);
+  assert.equal((kit.customPieces || []).length, 0);
+  await page.click('#btn-redo');
+  kit = await F.kit(page);
+  assert.equal(kit.customPieces.length, 1);
+  assert.ok(kit.images[kit.customPieces[0].stickers.front.image], 'redo brings the picture back');
+
+  // Make has its sticker sheet
+  await page.click('[data-step=make]');
+  assert.ok(await page.locator('.sticker-card').isVisible(), 'the sticker sheet is on Make');
+
+  // a reload keeps the piece, its picture and the item
+  await page.reload();
+  await page.waitForFunction(() => window.mimimaker?.compiled);
+  kit = await F.kit(page);
+  assert.equal(kit.customPieces[0].label, 'Toy chest');
+  assert.ok(kit.images[kit.customPieces[0].stickers.front.image]);
+  assert.equal(kit.items.at(-1).type, kit.customPieces[0].id);
+
+  await F.shot(page, 'builder');
+  F.assertClean(page);
+  await page.context().close();
+});
+
+test('flow: a piece can be deleted from the builder, taking its copies out of the room with an undo', async () => {
+  const page = await F.openApp(browser, URL);
+  await page.click('#rail-pieces');
+  await page.locator('#drawer .chip', { hasText: 'My pieces' }).click();
+  await page.click('#drawer [data-action=make-piece]');
+  await page.locator('#builder [data-shape=flat]').click();
+  await page.locator('#builder [data-outline=arch]').click();
+  await page.locator('#builder [role=tab]', { hasText: 'Save' }).click();
+  await page.locator('#builder [data-action=save-add]').click();
+  let kit = await F.kit(page);
+  const n = kit.items.length;
+  assert.equal(kit.customPieces[0].outline, 'arch');
+
+  await page.locator('#sidebar [data-action=edit-piece]').click();
+  await page.locator('#builder [role=tab]', { hasText: 'Save' }).click();
+  await page.locator('#builder [data-action=delete-piece]').click();
+  kit = await F.kit(page);
+  assert.equal(kit.customPieces.length, 0);
+  assert.equal(kit.items.length, n - 1);
+  await page.click('#btn-undo');
+  kit = await F.kit(page);
+  assert.equal(kit.customPieces.length, 1);
+  assert.equal(kit.items.length, n);
+  F.assertClean(page);
+  await page.context().close();
+});
