@@ -106,6 +106,21 @@ export function scoreLines(THREE, faces) {
   });
 }
 
+/**
+ * What a face's mesh is made from: its outline, facing, thickness, layer and
+ * look (not which piece it belongs to, so a piece further down the list keeps
+ * its meshes when one before it goes). Equal keys make identical meshes.
+ */
+export function faceKey(face, look = '') {
+  // two FNV-1a streams over the numbers (as 32-bit words): 64 bits, so two different outlines don't share a key
+  let h = 0x811c9dc5, g = 0x01000193;
+  const mix = (v) => { const w = Math.round(v * 1e4) | 0; h = Math.imul(h ^ w, 16777619); g = Math.imul(g ^ w, 0x5bd1e995) ^ (g >>> 15); };
+  for (const poly of face.polys) { mix(poly.length); for (const p of poly) { mix(p[0]); mix(p[1]); mix(p[2]); } }
+  for (const v of face.n) mix(v);
+  return [h >>> 0, g >>> 0, face.polys.length, face.layer, face.thickness ?? '', face.color, face.opacity, face.cull ? 1 : 0,
+    face.material || '', face.print ? 1 : 0, face.paint ? 1 : 0, face.lit || '', face.glow ? 1 : 0, face.led != null ? 1 : 0, look].join('|');
+}
+
 export function createViewer(THREE) {
   const canvas = document.createElement('canvas');
   canvas.className = 't6-canvas';
@@ -118,7 +133,7 @@ export function createViewer(THREE) {
   // Shadows only change when the scene or its lights do, not with the camera:
   // draw them on a rebuild or a day/night switch, and reuse them while orbiting.
   renderer.shadowMap.autoUpdate = false;
-  let shadowPasses = 0, frames = 0, builds = 0;
+  let shadowPasses = 0, frames = 0, builds = 0, meshesMade = 0;
   const shadowRender = renderer.shadowMap.render.bind(renderer.shadowMap);
   renderer.shadowMap.render = (...args) => {
     const due = renderer.shadowMap.needsUpdate;
@@ -183,7 +198,7 @@ export function createViewer(THREE) {
     const texture = new THREE.CanvasTexture(cnv);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    const entry = { id: spec.id, texture, ready: false };
+    const entry = { id: spec.id, texture, ready: false, key };
     const img = new Image();
     pendingImages.add(img);
     img.onload = () => {
@@ -242,6 +257,11 @@ export function createViewer(THREE) {
 
   function build(next, opts) {
     freeRetired();
+    // meshes of faces that come back unchanged are kept (most of an edit is
+    // the rest of the room): no new geometry, material or GPU upload for them
+    const spare = new Map();
+    for (const e of entries) if (e.key) { if (!spare.has(e.key)) spare.set(e.key, []); spare.get(e.key).push(e); }
+    const kept = new Set();
     retired = clear(true); // texture images carry over: re-rasterising them is the slow part of a rebuild
     builds++;
     renderer.shadowMap.needsUpdate = true;
@@ -256,6 +276,18 @@ export function createViewer(THREE) {
       // raw material finishes repeat on a small tile; printed patterns span the scene
       const size = spec?.tile > 0 ? spec.tile : texSize;
       const tex = spec ? textureFor(spec, opts.scale || 12, size, face.color) : null;
+      const key = faceKey(face, tex ? `${tex.key}|${size}` : '');
+      const old = key && spare.get(key)?.pop();
+      if (old) {
+        old.mesh.position.set(0, 0, 0); old.mesh.rotation.set(0, 0, 0); // drop a drag preview
+        model.add(old.mesh);
+        kept.add(old.mesh);
+        if (old.edge) kept.add(old.edge);
+        if (old.ring) { model.add(old.ring); kept.add(old.ring); }
+        entries.push({ face, mesh: old.mesh, solid: old.solid, texture: tex, key, edge: old.edge, ring: old.ring });
+        continue;
+      }
+      meshesMade++;
       const material = glow
         ? new THREE.MeshBasicMaterial(glowMaterialParams(face, THREE))
         : new THREE.MeshStandardMaterial({
@@ -266,7 +298,7 @@ export function createViewer(THREE) {
       mesh.castShadow = !glow;
       mesh.receiveShadow = !glow;
       model.add(mesh);
-      const entry = { face, mesh, solid: faceThickness(face) > 0, texture: tex };
+      const entry = { face, mesh, solid: faceThickness(face) > 0, texture: tex, key };
       if (glow && face.led != null && face.opacity < 1) {
         // a ring round the light's glow, shown while that light is selected
         const n = face.n, pts = face.polys[0].map((p) => new THREE.Vector3(p[0] + n[0] * 0.3, p[1] + n[1] * 0.3, p[2] + n[2] * 0.3));
@@ -277,6 +309,7 @@ export function createViewer(THREE) {
       }
       entries.push(entry);
     }
+    retired = retired.filter((o) => !kept.has(o));
     for (const [key, t] of textures) if (!used.has(key)) { t.texture.dispose(); textures.delete(key); }
     scoreGroups = scoreLines(THREE, faces);
     for (const g of scoreGroups) model.add(g.mesh);
@@ -476,7 +509,7 @@ export function createViewer(THREE) {
      * material names of the shader programs alive now.
      */
     stats() {
-      return { builds, frames, shadowPasses, programs: renderer.info.programs.map((p) => p.id), programNames: renderer.info.programs.map((p) => p.name) };
+      return { builds, frames, shadowPasses, meshes: entries.length, meshesMade, programs: renderer.info.programs.map((p) => p.id), programNames: renderer.info.programs.map((p) => p.name) };
     },
     /** Where a world point (model mm) lands on screen, in client px. */
     project(p) {
