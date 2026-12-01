@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { defaultKit, CATALOG } from '../src/catalog.js';
+import { collisions } from '../src/plan.js';
 
 const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
 
@@ -66,7 +67,7 @@ test('selectedEntity: the selected piece, opening or light, with its catalogue e
   assert.equal(ed.selectedEntity(), null);
 });
 
-test('planAction: rotate turns a floor piece a quarter, duplicate copies it 10 cm on and selects the copy', async () => {
+test('planAction: rotate turns a floor piece a quarter, duplicate copies it beside the original and selects the copy', async () => {
   const { ed, kit, view, calls } = await editor();
   view.sel = { kind: 'item', index: 0 };
   ed.planAction('rotate');
@@ -78,7 +79,8 @@ test('planAction: rotate turns a floor piece a quarter, duplicate copies it 10 c
   assert.ok(kit.items[1].x !== kit.items[0].x || kit.items[1].y !== kit.items[0].y, 'the copy sits apart from the original');
   view.sel = { kind: 'item', index: 2 }; // the wall piece, now third
   ed.planAction('duplicate');
-  assert.equal(kit.items[3].pos, 70, 'a wall copy slides 10 cm along its wall');
+  assert.equal(kit.items[3].type, kit.items[2].type);
+  assert.ok(!collisions(kit).some((pair) => pair.includes(3)), 'a wall copy hangs beside the original, not on it');
   assert.equal(calls.restructured, 3);
 });
 

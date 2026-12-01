@@ -377,6 +377,7 @@ button:disabled, .mm-btn:disabled { opacity: .45; cursor: not-allowed; backgroun
 .insp-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; padding: var(--space-4); }
 .insp-actions .grow { flex: 1; }
 .insp-notice { margin: var(--space-3) var(--space-4) 0; }
+.insp-notices { display: contents; }
 
 details.section { border-bottom: 1px solid var(--line); }
 details.section > summary {
