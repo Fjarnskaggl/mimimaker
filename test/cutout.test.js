@@ -110,3 +110,16 @@ test('a sticker cropped to the traced frame lines that part of the picture up wi
   assert.ok(Math.abs(r.w - 100) < 1e-9 && Math.abs(r.h - 100) < 1e-9, JSON.stringify(r));
   assert.ok(Math.abs(r.x + 10) < 1e-9 && Math.abs(r.y + 20) < 1e-9, JSON.stringify(r));
 });
+
+test('a cutout keeps its picture\'s proportions: its width sets its height, at any scale', async () => {
+  const { stickerShape, customSizeKeys } = await import('../src/pieces/custom.js');
+  for (const v of [{ placement: 'wall' }, { placement: 'floor', stand: 'up' }, { placement: 'floor', stand: 'lie' }]) {
+    const cp = newCustomPiece('cutout', { ...v, image: 'img-cat01' });
+    assert.ok(!customSizeKeys(cp).includes(v.stand === 'lie' ? 'd' : 'h'), `${JSON.stringify(v)}: no separate height to stretch it`);
+    for (const wmm of [12, 33, 120]) {
+      const s = stickerShape(cp, 'front', { w: wmm, d: 4, h: 5 }, { t: 1.5, mf: 3 });
+      const ratio = (s.h + 0.6) / (s.w + 0.6);
+      assert.ok(Math.abs(ratio - cp.trace.aspect) < 0.03 || wmm < 4 * 3, `${JSON.stringify(v)} at ${wmm} mm: ${ratio} vs ${cp.trace.aspect}`);
+    }
+  }
+});

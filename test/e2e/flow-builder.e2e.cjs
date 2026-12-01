@@ -195,9 +195,26 @@ test('flow: trace a cutout round a picture with a see-through background and sta
   assert.ok(cp.trace.pts.length > 8, 'traced round the picture');
   assert.ok(kit.images[cp.image], 'the kit keeps the picture');
   assert.equal(cp.stickers.front.image, cp.image, 'the picture is its front sticker');
-  // the outline is the 300 × 220 badge with a margin and a foot under it; the panel is 88 % of the height (the rest is its base)
+  // the outline is the 300 × 220 badge with a margin and a foot under it; its width sets its height
   assert.ok(cp.trace.aspect > 0.75 && cp.trace.aspect < 0.95, `outline aspect ${cp.trace.aspect}`);
-  assert.ok(Math.abs((cp.h * 0.88) / cp.w - cp.trace.aspect) < 0.05, `its height follows the picture (${cp.w} × ${cp.h})`);
+  assert.equal(cp.h, undefined, 'no height of its own to stretch the picture');
+
+  // changing how it sits traces it again; lying down it keeps its proportions too
+  await page.locator('#sidebar [data-action=edit-piece]').click();
+  await b.locator('[data-stand=lie]').click();
+  await page.waitForFunction(() => document.querySelector('.builder-cutout svg'));
+  await b.locator('[role=tab]', { hasText: 'Save' }).click();
+  await b.locator('[data-action=save]').click();
+  const lying = (await F.kit(page)).customPieces[0];
+  assert.equal(lying.trace.foot, false, 'no foot when it lies down');
+  assert.ok(lying.trace.aspect < cp.trace.aspect, 'the foot is gone from its outline');
+  // and turned into a flat, its sticker is a plain one again
+  await page.locator('#sidebar [data-action=edit-piece]').click();
+  await b.locator('[data-shape=flat]').click();
+  await b.locator('[role=tab]', { hasText: 'Save' }).click();
+  await b.locator('[data-action=save]').click();
+  const flat = (await F.kit(page)).customPieces[0];
+  assert.equal(flat.stickers.front.crop, undefined, 'no crop left over from the cutout');
   const st = await page.evaluate(() => window.mimimaker.compiled.stickers);
   assert.ok(st.some((s) => s.face === 'front' && s.crop), 'its sticker is cropped to the outline');
   assert.equal(await page.getAttribute('#checks', 'data-state'), 'ok', 'it builds cleanly');

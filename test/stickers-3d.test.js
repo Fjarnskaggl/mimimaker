@@ -10,7 +10,7 @@ import { newCustomPiece } from '../src/pieces/custom.js';
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 const IMAGES = { 'img-label01': { src: PNG, w: 800, h: 500 } };
 
-function scene(cp, opts = {}) {
+function scene(cp, opts = {}, rot = 0) {
   const kit = defaultKit();
   kit.openings = [];
   kit.lighting = { ...(kit.lighting || {}), enabled: false, leds: [] };
@@ -18,9 +18,9 @@ function scene(cp, opts = {}) {
   kit.images = { ...IMAGES };
   syncCustomPieces(kit.customPieces);
   const def = CATALOG[cp.id];
-  kit.items = [{ type: cp.id, params: { ...def.defaults }, material: def.mat === 'card' ? 'card110' : 'chip15', x: 20, y: 20, rot: 0, wall: 'back', pos: 100, elev: 120 }];
+  kit.items = [{ type: cp.id, params: { ...def.defaults }, material: def.mat === 'card' ? 'card110' : 'chip15', x: 20, y: 20, rot, wall: 'back', pos: 100, elev: 120 }];
   const c = compileKit(kit);
-  return { c, svg: renderScene(c.faces3d, { ...opts, stickers: c.stickers, images: kit.images }) };
+  return { c, svg: renderScene(c.faces3d, { ...opts, stickers: c.stickers, images: kit.images }), images: kit.images };
 }
 const count = (s, re) => (s.match(re) || []).length;
 const sticker = (image = 'img-label01', fit = 'fill') => ({ image, fit, zoom: 1, x: 0.5, y: 0.5 });
@@ -86,4 +86,16 @@ test('stickerSurfaces gives the Realistic 3D view each sticker\'s faces with the
   const covered = surf.reduce((t, s) => t + (s.fr.to - s.fr.from), 0);
   assert.ok(Math.abs(covered - total) < 1e-6, 'the strips cover the side once');
   assert.deepEqual(stickerSurfaces(c.faces3d, [], IMAGES), []);
+});
+
+test('a turned piece\'s top sticker still covers its whole top', async () => {
+  const { stickerSurfaces } = await import('../src/preview3d.js');
+  const box = newCustomPiece('block', { w: 40, d: 30, h: 25 });
+  box.stickers.top = sticker();
+  for (const rot of [0, 90]) {
+    const { c } = scene(box, {}, rot);
+    const [s] = stickerSurfaces(c.faces3d, c.stickers, IMAGES);
+    const span = (a) => { const k = s.rings[0].map((p) => p[0] * a[0] + p[1] * a[1] + p[2] * a[2]); return Math.max(...k) - Math.min(...k); };
+    assert.ok(Math.abs(s.fr.h - span(s.fr.v)) < 1e-6 && Math.abs(s.fr.w - span(s.fr.u)) < 1e-6, `rot ${rot}: frame ${s.fr.w} × ${s.fr.h}`);
+  }
 });
