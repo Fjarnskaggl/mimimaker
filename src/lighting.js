@@ -117,8 +117,9 @@ function detour(start, end, dims, obstacles) {
   const xsSet = new Set([start[0], end[0]]), ysSet = new Set([start[1], end[1]]);
   for (const f of faces) { xsSet.add(f.x0); xsSet.add(f.x1); ysSet.add(f.y0); ysSet.add(f.y1); }
   for (const o of obstacles) {
-    for (const x of [o.x0 - DETOUR_CLEAR, o.x0, o.x1, o.x1 + DETOUR_CLEAR]) xsSet.add(x);
-    for (const y of [o.y0 - DETOUR_CLEAR, o.y0, o.y1, o.y1 + DETOUR_CLEAR]) ysSet.add(y);
+    // only lines clear of the opening: a detour never hugs its edge
+    for (const x of [o.x0 - DETOUR_CLEAR, o.x1 + DETOUR_CLEAR]) xsSet.add(x);
+    for (const y of [o.y0 - DETOUR_CLEAR, o.y1 + DETOUR_CLEAR]) ysSet.add(y);
   }
   const xs = [...xsSet].sort((a, b) => a - b), ys = [...ysSet].sort((a, b) => a - b);
   if (xs.length > DETOUR_MAX_LINES || ys.length > DETOUR_MAX_LINES) return null;
