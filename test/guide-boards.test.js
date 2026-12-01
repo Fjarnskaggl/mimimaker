@@ -25,7 +25,8 @@ const materialRows = (html) => {
   return [...table.matchAll(/<tr><td>([\s\S]*?)<\/tr>/g)]
     .map((m) => m[1].split(/<\/td><td>/).map((c) => c.replace(/<[^>]*>/g, '').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')));
 };
-const joy = () => ({ ...defaultKit(), machine: 'joy', currency: '$' });
+// the reading nook at 1:24 in its old 300 × 220 × 260 cm room: its chipboard fits a Joy mat in two pieces
+const joy = () => { const k = { ...defaultKit(), scale: 24, machine: 'joy', currency: '$' }; k.room = { ...k.room, width: 300, depth: 220, height: 260 }; return k; };
 
 test('Cricut Joy, default kit: the guide table shows one 279 × 279 board cut into two mat-sized pieces', () => {
   const kit = joy();

@@ -54,7 +54,7 @@ test('cardstock room box becomes separate tabbed panels', () => {
   kit.room.material = 'card110';
   const r = compileKit(kit);
   const room = r.groups.find((g) => g.title === 'Room box');
-  assert.equal(room.parts.length, 4);
+  assert.equal(room.parts.length, 5, 'floor, three walls and the ceiling');
   const byName = Object.fromEntries(room.parts.map((id) => [r.parts[id - 1].name, r.parts[id - 1]]));
   assert.equal(byName.Floor.scores.length, 0, 'walls glue onto the floor, not vice versa');
   for (const wall of ['Back wall', 'Left wall', 'Right wall']) assert.ok(byName[wall].scores.length > 0, `${wall} has tab folds`);
@@ -153,10 +153,12 @@ test('LEDs cut wire holes through the wall and its wallpaper', () => {
   assert.deepEqual(end.map((v) => +v.toFixed(6)), r.lighting.power.p.map((v) => +v.toFixed(6)), 'route ends at the power box');
 });
 
-test('ceiling lights need a ceiling', () => {
+test('ceiling lights need a ceiling: only a room open up to its gable roof has none', () => {
   const kit = defaultKit();
   kit.room.ceiling = false;
   kit.lighting.leds = [{ mount: 'ceiling', x: 100, y: 100 }];
+  assert.ok(!compileKit(kit).warnings.some((w) => /no ceiling/.test(w.msg)), 'no roof: the room keeps its ceiling');
+  kit.room.roof = { type: 'gable', pitch: 40 };
   assert.ok(compileKit(kit).warnings.some((w) => /no ceiling/.test(w.msg)));
   kit.room.ceiling = true;
   const r = compileKit(kit);

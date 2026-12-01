@@ -71,7 +71,7 @@ test('the labels that are left off really do not fit, and are only a few', () =>
     assert.ok(labelProblem(p), `${name} #${p.id} ${p.name} would fit`);
   }
   // music room 1:24 panels 1–3 and the thin picture frames (see the audit)
-  assert.ok(off.includes('music-room 1:24 #55'), off.join(', '));
+  assert.ok(off.includes('music-room 1:24 #56'), off.join(', '));
   // (part numbers move as pieces gain parts, so the frame is found by name)
   assert.ok(named.includes('living-room 1:24 Frame'), named.join(', '));
   assert.ok(off.length <= 30, off.join(', '));
@@ -90,11 +90,11 @@ test('labels that fitted are unchanged; one that did not is shrunk to the smalle
 
 test('a label that does not fit is not drawn in the Cricut SVG or engraved by the laser', () => {
   const c = compiled.find(([n]) => n === 'music-room 1:24')[1];
-  const sheet = c.sheets.find((s) => s.placements.some((pl) => pl.part.id === 55));
-  assert.ok(sheet, 'part #55 is on a sheet');
+  const sheet = c.sheets.find((s) => s.placements.some((pl) => pl.part.id === 56));
+  assert.ok(sheet, 'part #56 is on a sheet');
   const svg = sheetCutSVG(sheet, { drawLabels: true });
-  assert.ok(!svg.includes('id="label-55"'), 'no pen label for #55');
+  assert.ok(!svg.includes('id="label-56"'), 'no pen label for #56');
   assert.ok(svg.includes('id="label-'), 'other parts keep their labels');
   const geo = laserGeometry(sheet);
-  assert.ok(!geo.engrave.some((e) => e.id === 55), 'no engraving for #55');
+  assert.ok(!geo.engrave.some((e) => e.id === 56), 'no engraving for #56');
 });

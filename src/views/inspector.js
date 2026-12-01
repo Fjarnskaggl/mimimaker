@@ -19,6 +19,8 @@ import { renderSupplyField, renderCircuitSummary, renderEffectFields, renderMoun
 import { texturePicker, hoverPiece } from '../ui/t6.js';
 import { remixCredit } from '../ui/t7.js';
 import { keepFocus } from '../ui/focus.js';
+import { ROOM_PRESETS, SIZE_LIMITS, finishedSize, currentPreset, applyPreset, roomLimits } from '../roomsizes.js';
+import { listNames } from '../shells/refit.js';
 import { itemStickersSection } from '../ui/itemstickers.js';
 
 /**
@@ -125,14 +127,17 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
 
   function roomSection() {
     const r = getKit().room;
+    const lim = roomLimits(getKit()); // resizable within reason: a finished box SIZE_LIMITS mm each way
+    const sizing = getKit().shell ? null : roomSizeFields();
+    const resized = () => { changed(); sizing?.refresh(); };
     const el = section('Room box', [
+      sizing,
       h('div', { class: 'grid3' },
-        numberField('Width', r.width, (v) => { r.width = v; changed(); }, { min: 20, max: 1000, unit: 'cm' }),
-        numberField('Depth', r.depth, (v) => { r.depth = v; changed(); }, { min: 20, max: 1000, unit: 'cm' }),
-        numberField('Height', r.height, (v) => { r.height = v; changed(); }, { min: 20, max: 1000, unit: 'cm' }),
+        numberField('Width', r.width, (v) => { r.width = v; resized(); }, { min: lim.width[0], max: lim.width[1], unit: 'cm' }),
+        numberField('Depth', r.depth, (v) => { r.depth = v; resized(); }, { min: lim.depth[0], max: lim.depth[1], unit: 'cm' }),
+        numberField('Height', r.height, (v) => { r.height = v; resized(); }, { min: lim.height[0], max: lim.height[1], unit: 'cm' }),
       ),
       selectField('Structure board', r.material, matOptions((m) => m.kind !== 'fabric'), (v) => { r.material = v; changed(); }),
-      checkField('Ceiling', r.ceiling, (v) => { r.ceiling = v; changed(); }),
       h('div', { class: 'grid2' },
         checkField('Wallpaper', r.wallpaper.enabled, (v) => { r.wallpaper.enabled = v; changed(); }),
         selectField('', r.wallpaper.material, matOptions((m) => m.kind === 'card'), (v) => { r.wallpaper.material = v; changed(); }, { ariaLabel: 'Wallpaper material' }),
@@ -145,6 +150,30 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
     applyRoomLocks(getKit(), el, h); // T2 shells: the shell owns the room size (and overlays for whole-scene shells)
     appendRoofControls(getKit(), el, { h, numberField, checkField, changed, restructured }); // T2 roofs
     return el;
+  }
+
+  /** Standard kit sizes to pick from, and the finished size of the box as it is now. */
+  function roomSizeFields() {
+    const cm = (mm) => (Math.round(mm) / 10).toLocaleString('en', { maximumFractionDigits: 1 });
+    const options = [...ROOM_PRESETS.map((p) => [p.id, `${p.name} · ${cm(p.w)} × ${cm(p.d)} × ${cm(p.h)} cm`]), ['', 'Custom size']];
+    const pick = selectField('Size', '', options, (id) => {
+      if (!id) { refresh(); return; } // "Custom size" is what the fields below make
+      const { removed } = applyPreset(getKit(), id);
+      if (removed.length) toast(`Took out ${listNames(removed)}: no room for it in the smaller box.`);
+      restructured();
+    });
+    const select = pick.querySelector('select');
+    select.setAttribute('data-room-size', '');
+    const note = h('p', { class: 'hint', 'data-room-finished': '' });
+    const lim = SIZE_LIMITS;
+    // the picker and the finished size follow the Width, Depth and Height fields as they're typed
+    function refresh() {
+      const now = finishedSize(getKit()), preset = currentPreset(getKit());
+      select.value = preset?.id || '';
+      note.textContent = `Finished box: ${cm(now.w)} × ${cm(now.d)} × ${cm(now.h)} cm (width × depth × height)${preset ? `, the size of ${preset.like}` : ''}. Resize it from ${cm(lim.w[0])} to ${cm(lim.w[1])} cm wide, ${cm(lim.d[0])} to ${cm(lim.d[1])} cm deep and ${cm(lim.h[0])} to ${cm(lim.h[1])} cm tall.`;
+    }
+    refresh();
+    return Object.assign(h('div', { class: 'room-size' }, pick, note), { refresh });
   }
 
   function materialHint(id) {

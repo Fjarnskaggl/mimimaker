@@ -68,7 +68,7 @@ test('switching on the book nook brings furniture, openings and lights inside it
     // and off again: back in the room's own size, still inside
     setShellType(kit, '');
     takeShellRefit();
-    assert.equal(kit.room.width, 300);
+    assert.equal(kit.room.width, defaultKit().room.width);
     assert.deepEqual(outside(kit), [], `1:${scale} shell off`);
   }
 });

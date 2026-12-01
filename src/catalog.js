@@ -76,7 +76,7 @@ export function defaultMaterialFor(def, materials) {
 export function defaultKit() {
   return {
     version: 1,
-    scale: 24,
+    scale: 12, // room types are laid out so the finished box is a standard kit size at 1:12 (roomsizes.js)
     machine: 'maker',
     fingerWidth: 0,
     tabWidth: 5,

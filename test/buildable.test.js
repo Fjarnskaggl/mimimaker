@@ -26,7 +26,8 @@ const PENDING_STRIPS = new Set([]);
 /** Floor pieces that can't yet stand up on their own, waiting for their fix. */
 const PENDING_STAND = new Set([]);
 
-const base = defaultKit();
+// pieces are checked at 1:24, where the thinnest parts are; the cut check below runs at the 1:12 default too
+const base = { ...defaultKit(), scale: 24 };
 const sizes = (def) => [
   ['default', {}],
   ['smallest', Object.fromEntries(def.params.filter((q) => q.type === 'number').map((q) => [q.key, q.min]))],
@@ -406,18 +407,18 @@ test('every lighting and hidden-base part is drawn in 3D where it goes', () => {
   assert.ok(reach.some((r) => r && r[0] <= floor + 0.01 && r[1] >= Math.min(...disc) - 0.01), `turntable shaft reaches the disc: ${JSON.stringify(reach)}`);
 });
 
-test('every piece cuts cleanly in every board and card material: no strip under the cutter minimum', () => {
+test('every piece cuts cleanly in every board and card material, at 1:24 and 1:12: no strip under the cutter minimum', () => {
   const mats = base.materials.filter((m) => m.kind === 'board' || m.kind === 'card');
   const bad = [];
-  for (const [type, def] of Object.entries(CATALOG)) {
+  for (const scale of [24, 12]) for (const [type, def] of Object.entries(CATALOG)) {
     for (const m of mats) {
       const min = minJointFeature(null, m);
       for (const [label, params] of sizes(def)) {
-        const c = compileKit(soloKit(base, type, params, m.id));
+        const c = compileKit(soloKit({ ...base, scale }, type, params, m.id));
         for (const p of c.parts) {
           if (!p.polys) continue;
           const w = narrowestStrip(p.polys);
-          if (w < min - 1e-6) bad.push(`${type} in ${m.id} ${label}: ${p.name} ${w.toFixed(2)} mm (needs ${min})`);
+          if (w < min - 1e-6) bad.push(`${type} in ${m.id} ${label} 1:${scale}: ${p.name} ${w.toFixed(2)} mm (needs ${min})`);
         }
       }
     }

@@ -8,7 +8,8 @@ import { defaultKit } from '../src/catalog.js';
 
 test('glow faces carry the light’s kit index, skipping lights that are not built', () => {
   const kit = defaultKit();
-  kit.room.ceiling = false;
+  kit.room.ceiling = false; // open up to a gable roof: no ceiling for the ceiling light
+  kit.room.roof = { type: 'gable', pitch: 40 };
   kit.lighting.enabled = true;
   kit.lighting.leds = [
     { mount: 'ceiling', x: 100, y: 100, color: 'warm' },

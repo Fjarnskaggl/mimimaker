@@ -5,6 +5,7 @@
 //   that is refused with a plain message instead of being lost later.
 // - A shell sets the room from its shelf gap (metres at 1:87), so the room of
 //   a shelled kit isn't held to a cm range; the gap itself is bounded instead.
+import { DEFAULT_GAP } from '../src/kit.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as KIT from '../src/kit.js';
@@ -120,7 +121,7 @@ test('an untrusted shell gap is held to the range the gap fields allow, and comp
   const k2 = structuredClone(kit);
   k2.shell.gap = 'wide';
   assert.ok(kitInputProblems(k2).some((p) => p.startsWith('shell.gap ')));
-  assert.deepEqual(sanitizeKit(k2).shell.gap, { w: 90, h: 230, d: 180 });
+  assert.deepEqual(sanitizeKit(k2).shell.gap, DEFAULT_GAP);
   // a gap the fields could make comes back unchanged
   const ok = structuredClone(kit);
   ok.shell.gap = { w: max, h: min, d: 300 };

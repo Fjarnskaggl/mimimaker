@@ -50,9 +50,10 @@ export function shadeNet(kind, { holeD = 3, tabWidth = 4 } = {}) {
  * The shade's faces in the room: [{ polys, plane }] for the compiler's add3d,
  * with the transform `xf` that places shade-box coordinates in the room.
  * `at` is the bulb (world mm); `n` the room surface's inward normal (wall and
- * ceiling); `floorZ` the lowest the shade may stand (floor).
+ * ceiling); `floorZ` the lowest the shade may stand (floor); `standOn` the
+ * top of the piece it stands on, if any (floor).
  */
-export function shadeFaces(kind, { at, n, up = [0, 0, 1], floorZ = 0, holeD = 3 }) {
+export function shadeFaces(kind, { at, n, up = [0, 0, 1], floorZ = 0, standOn, holeD = 3 }) {
   const { W, D, H, bulb } = SHADE;
   let a, b, c, o;
   if (kind === 'wall') {
@@ -63,7 +64,7 @@ export function shadeFaces(kind, { at, n, up = [0, 0, 1], floorZ = 0, holeD = 3 
     o = add(add(at, mul(a, -W / 2)), add(mul(b, -D / 2), mul(c, -H)));
   } else {
     a = [1, 0, 0]; b = [0, 1, 0]; c = [0, 0, 1]; // standing, the bulb inside
-    const z0 = Math.max(floorZ, at[2] - bulb);
+    const z0 = Number.isFinite(standOn) ? standOn : Math.max(floorZ, at[2] - bulb); // on the table under it, if any
     o = [at[0] - W / 2, at[1] - D / 2, z0];
   }
   const lin = (q) => add(add(mul(a, q[0]), mul(b, q[1])), mul(c, q[2]));

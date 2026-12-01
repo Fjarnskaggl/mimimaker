@@ -72,7 +72,7 @@ test('a user-made thin strip inside a nook shell is still reported: the check st
   // a felt curtain at its smallest, in a book nook instead of a room box
   const def = CATALOG.curtains;
   const params = Object.fromEntries(def.params.filter((q) => q.type === 'number').map((q) => [q.key, q.min]));
-  const kit = { ...soloKit(defaultKit(), 'curtains', params, 'felt'), shell: { type: 'nook', gap: GAPS.large, params: {} } };
+  const kit = { ...soloKit({ ...defaultKit(), scale: 24 }, 'curtains', params, 'felt'), shell: { type: 'nook', gap: GAPS.large, params: {} } };
   const ws = stripWarnings(compileKit(kit));
   assert.ok(ws.length > 0);
   for (const msg of ws) assert.match(msg, /curtain/i, msg);

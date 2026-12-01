@@ -7,7 +7,7 @@ import { jointGraph } from '../src/build/joints.js';
 import { buildSteps } from '../src/build/steps.js';
 
 function kitWith(type, material, params = {}) {
-  const kit = defaultKit();
+  const kit = { ...defaultKit(), scale: 24 }; // pieces at 1:24, where a card bookshelf is one net
   kit.items = [{ type, params: { ...CATALOG[type].defaults, ...params }, material, x: 10, y: 10, rot: 0, wall: 'back', pos: 150, elev: 150 }];
   return kit;
 }

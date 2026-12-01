@@ -116,5 +116,8 @@ export function planSVG(kit, { selected = null, clashes = new Set(), guides = []
 
   out.push(`<text class="plan-label" x="${f(W / 2)}" y="${f(-T - fs * 0.6)}" font-size="${f(fs * 0.8)}">BACK WALL · ${f(W)} cm</text>`);
   out.push(`<text class="plan-label" x="${f(W / 2)}" y="${f(D + fs * 1.4)}" font-size="${f(fs * 0.8)}">OPEN FRONT</text>`);
+  // the plan looks down through the room's top: say what closes it
+  const open = !kit.shell && room.ceiling === false && room.roof?.type === 'gable' && kit.materials?.find((m) => m.id === room.material)?.kind === 'board'; // as compileKit
+  out.push(`<text class="plan-label plan-top" data-top="${open ? 'roof' : 'ceiling'}" x="${f(W / 2)}" y="${f(D + fs * 2.6)}" font-size="${f(fs * 0.6)}">${open ? 'OPEN UP TO THE GABLE ROOF' : 'CEILING OVER THE WHOLE ROOM'}</text>`);
   return `<svg class="plan-svg" viewBox="${f(-m)} ${f(-m)} ${f(W + 2 * m)} ${f(D + 2 * m)}" role="img" aria-label="Floor plan, back wall at the top">${out.join('')}</svg>`;
 }

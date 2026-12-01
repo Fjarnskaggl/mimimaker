@@ -60,10 +60,10 @@ test('perf budget: part numbers land exactly where a full grid search puts them,
   assert.ok(used <= plain * 0.33, `label work ${used} <= 33% of the plain search's ${plain} (${((100 * used) / plain).toFixed(1)}%)`);
 });
 
-test('perf budget: compiling the café places its part numbers in under 150k point–edge tests', () => {
+test('perf budget: compiling the café places its part numbers in under 200k point–edge tests', () => {
   const kit = applyRoomType(defaultKit(), 'cafe');
   labelWork.edgeTests = 0;
   compileKit(kit);
-  // measured 2026-11-24: ~105k (the plain search: ~420k)
-  assert.ok(labelWork.edgeTests > 0 && labelWork.edgeTests <= 150000, `${labelWork.edgeTests}`);
+  // measured 2026-11-24: ~105k (the plain search: ~420k); 2026-12-01: ~159k, the café now has a ceiling and Rolife-size walls
+  assert.ok(labelWork.edgeTests > 0 && labelWork.edgeTests <= 200000, `${labelWork.edgeTests}`);
 });

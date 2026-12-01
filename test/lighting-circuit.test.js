@@ -115,7 +115,8 @@ test('compileKit carries the circuit summary and its warnings', () => {
 
 test('the circuit counts only LEDs that are actually placed', () => {
   const kit = defaultKit();
-  kit.room.ceiling = false;
+  kit.room.ceiling = false; // open up to a gable roof: no ceiling for the ceiling light
+  kit.room.roof = { type: 'gable', pitch: 40 };
   kit.lighting.enabled = true;
   kit.lighting.leds = [
     { mount: 'wall', wall: 'back', pos: 50, elev: 150, color: 'warm' },

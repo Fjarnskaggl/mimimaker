@@ -122,9 +122,13 @@ table. mimimaker follows your device's light or dark setting.
 - **Book nook shells** sized to slide into a real shelf gap: open book nook,
   alley with lit facades, bookshop corner, staircase to a landing, greenhouse
   and a two-storey house.
-- **The room box** can have a ceiling or a gable roof; rectangular, arched
-  and round windows; doors and arched doors with trim; and wallpaper and
-  floors cut to match the openings.
+- **The room box** always has a top: a ceiling, or a gable roof it can be
+  left open up to; rectangular, arched and round windows; doors and arched
+  doors with trim; and wallpaper and floors cut to match the openings.
+- **Standard kit sizes**: pick a finished box size taken from real DIY
+  miniature kits (small, standard and large room boxes, a shop front, a tall
+  loft, a book nook), or resize it from 8 to 30 cm each way. Room types build
+  a standard size box at 1:12.
 - Sizes are entered in real-world centimetres and scaled from 1:6 to 1:87.
 
 ### Pieces

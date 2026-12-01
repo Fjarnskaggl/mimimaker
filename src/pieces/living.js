@@ -128,7 +128,7 @@ export const LIVING = [
     params: [num('w', 'Width', 50, 120), num('h', 'Height', 40, 90), num('border', 'Frame', 1, 8)],
     defaults: { w: 80, h: 60, border: 3 },
     size: ['w', 'w * 0.2', 'h'],
-    let: { c: 'sqrt(3) / 2', pw: 'w / (1 + 2 * c)', b: 'max(mf, min(border, pw / 4))' },
+    let: { c: 'sqrt(3) / 2', pw: 'w / (1 + 2 * c)', b: 'max(mf * 1.01, min(border, pw / 4))' },
     components: [
       {
         repeat: 3, as: 'k', each: {

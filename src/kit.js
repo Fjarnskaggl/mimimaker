@@ -148,7 +148,7 @@ const ROOM_RANGE = [20, 1000]; // cm
 // positive numbers; the gap is what's held to a range, the one its fields use.
 /** Shelf gap a shell takes, each way (mm): the sidebar's gap fields use it too. */
 export const SHELL_GAP_RANGE = [20, 2000];
-export const DEFAULT_GAP = { w: 90, h: 230, d: 180 };
+export const DEFAULT_GAP = { w: 115, h: 240, d: 200 }; // a standard book nook (Rolife's are about 11 × 20 × 22–24 cm), see roomsizes.js
 const CLEARANCE_RANGE = [0, 10]; // mm
 const OPENING_RANGE = [5, 1000]; // cm
 const FINGER_RANGE = [0, 30]; // mm, 0 = automatic
@@ -514,8 +514,30 @@ export function compileKit(kit) {
   if (shellPrep) kit = shellPrep.kit;
   let shell = null;
   // <<< T2 shells
-  const room = kit.room;
-  const rm = getMat(room.material, 'Room');
+  const rm = getMat(kit.room.material, 'Room');
+  // a room box always has a top: its ceiling, or a gable roof (cut from board) it is open up to
+  const openToRoof = kit.room.ceiling === false && kit.room.roof?.type === 'gable' && rm.kind === 'board' && !shellPrep;
+  const room = { ...kit.room, ceiling: !openToRoof };
+  /**
+   * The top (model mm) of the floor piece a shaded floor light stands on: the
+   * highest one under the bulb whose top is no more than a shade's height
+   * below it. A table lamp's height is in real cm but its shade is real mm, so
+   * at another scale the shade would float over the table or sink into it.
+   */
+  const tableUnder = (led, z) => {
+    let best;
+    for (const it of kit.items || []) {
+      const def = CATALOG[it.type];
+      if (def?.placement !== 'floor' || !Number.isFinite(it.x) || !Number.isFinite(it.y)) continue;
+      const [w, d, h] = itemSize(it.type, { ...def.defaults, ...(it.params || {}) });
+      const turned = Math.round(((Number(it.rot) || 0) % 180 + 180) % 180) === 90;
+      const [fw, fd] = turned ? [d, w] : [w, d];
+      if (!(led.x > it.x && led.x < it.x + fw && led.y > it.y && led.y < it.y + fd)) continue;
+      const top = t + h * s;
+      if (top <= z + 1e-6 && top >= z - SHADE.H && !(best >= top)) best = top;
+    }
+    return best;
+  };
   const t = rm.thickness;
   const Wi = room.width * s, Di = room.depth * s, Hi = room.height * s;
   const W = Wi + 2 * t, D = Di + t, H = Hi + t + (room.ceiling ? t : 0);
@@ -714,7 +736,7 @@ export function compileKit(kit) {
         add3d(1.7, [ellipsePoly(0, 0, 4, 4, 24)], plane, worldXf, hex, { opacity: 0.28, glow: true, led: ledIndex });
         add3d(1.8, [ellipsePoly(0, 0, 1.6, 1.6, 16)], plane, worldXf, hex, { glow: true, led: ledIndex });
         raisedLeds.push({ bulb, hex, own: !!kind });
-        if (kind) shades.push({ led, kind, hex, at: bulb, n: [0, 0, 1], floorZ: t });
+        if (kind) shades.push({ led, kind, hex, at: bulb, n: [0, 0, 1], floorZ: t, standOn: tableUnder(kit.lighting.leds[led.src] || {}, bulb[2]) });
         continue;
       }
       // under a shade the glow is a wash on the wall or ceiling round it
@@ -1224,7 +1246,7 @@ export function compileKit(kit) {
       const name = `${sh.led.label} ${sh.kind === 'ceiling' ? 'ceiling shade' : sh.kind === 'wall' ? 'wall shade' : 'lampshade'}`;
       const pid = addPart(shadeJob.group, name, sm, net[0].polys, net[0].scores);
       ids.push(pid);
-      const { faces, xf } = shadeFaces(sh.kind, { at: sh.at, n: sh.n, floorZ: sh.floorZ, holeD: lighting.holeDiameter });
+      const { faces, xf } = shadeFaces(sh.kind, { at: sh.at, n: sh.n, floorZ: sh.floorZ, standOn: sh.standOn, holeD: lighting.holeDiameter });
       for (const f of faces) {
         add3d(2, f.polys, f.plane, xf, sm.color, { thickness: sm.thickness, material: sm.id, part: pid });
         Object.assign(faces3d.at(-1), { lit: sh.hex, led: sh.led.src }); // the card glows with its light at night, and a click on it picks the light

@@ -13,7 +13,10 @@ const NEW = [/power box sits over a window or door/i, /hole runs into a window o
 const isNew = (m) => NEW.some((re) => re.test(m));
 
 function kitWith(leds, power) {
-  const kit = defaultKit(); // back wall: an arch centred at 175 cm, 80 wide, sill 90, 120 tall
+  // the reading nook as it was laid out at 1:24: back wall 300 cm with an arch centred at 175 cm, 80 wide, sill 90, 120 tall
+  const kit = { ...defaultKit(), scale: 24 };
+  kit.room = { ...kit.room, width: 300, depth: 220, height: 260 };
+  kit.openings = [{ wall: 'back', kind: 'arch', pos: 175, sill: 90, width: 80, height: 120, trim: true }, { wall: 'right', kind: 'archdoor', pos: 130, sill: 0, width: 85, height: 210, trim: true }];
   kit.lighting.enabled = true;
   if (leds) kit.lighting.leds = leds;
   if (power) kit.lighting.power = { ...kit.lighting.power, ...power };

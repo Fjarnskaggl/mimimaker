@@ -28,11 +28,11 @@ test('machineFor applies a valid cut area and kerf, ignores junk', () => {
 });
 
 test('compileKit lays sheets out on the overridden bed', () => {
-  const kit = { ...defaultKit(), machine: 'laser', machineOverrides: { laser: { cut: [150, 150] } } };
+  const kit = { ...defaultKit(), scale: 24, machine: 'laser', machineOverrides: { laser: { cut: [150, 150] } } }; // at 1:24 every part fits a 150 mm bed
   const r = compileKit(kit);
   assert.equal(r.machine.cut[0], 150);
   for (const s of r.sheets) assert.ok(s.w <= 150 && s.h <= 150, `${s.w}×${s.h}`);
-  assert.ok(r.sheets.length > compileKit({ ...defaultKit(), machine: 'laser' }).sheets.length, 'smaller bed, more sheets');
+  assert.ok(r.sheets.length > compileKit({ ...defaultKit(), scale: 24, machine: 'laser' }).sheets.length, 'smaller bed, more sheets');
 });
 
 test('the laser kerf override reaches the laser files', () => {
@@ -42,7 +42,7 @@ test('the laser kerf override reaches the laser files', () => {
 });
 
 test('all-machines zip uses each machine’s overrides', () => {
-  const kit = { ...defaultKit(), machine: 'maker', machineOverrides: { laser: { cut: [150, 150] } } };
+  const kit = { ...defaultKit(), scale: 24, machine: 'maker', machineOverrides: { laser: { cut: [150, 150] } } }; // at 1:24 every part fits a 150 mm bed
   const compiled = compileKit(kit);
   const z = zipCutFiles(kit, compiled, compileKit, { allMachines: true });
   const plain = zipCutFiles({ ...kit, machineOverrides: {} }, compiled, compileKit, { allMachines: true });
