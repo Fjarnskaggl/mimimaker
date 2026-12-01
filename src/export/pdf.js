@@ -14,7 +14,7 @@ const num = (v) => {
 
 // Helvetica's built-in encoding is WinAnsi: keep Latin-1, map common
 // typographic characters to ASCII, replace anything else.
-const SUBST = { '–': '-', '—': '-', '−': '-', '×': 'x', '‘': "'", '’': "'", '“': '"', '”': '"', '…': '...', '·': '\xb7', '°': '\xb0' };
+const SUBST = { '→': '->', '–': '-', '—': '-', '−': '-', '×': 'x', '‘': "'", '’': "'", '“': '"', '”': '"', '…': '...', '·': '\xb7', '°': '\xb0' };
 export function pdfString(s) {
   let out = '';
   for (const ch of String(s)) {

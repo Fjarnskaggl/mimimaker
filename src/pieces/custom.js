@@ -39,7 +39,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export function customFaces(cp) {
   if (cp.shape === 'block') return ['front', 'back', 'left', 'right', 'top', 'bottom'];
   if (cp.shape === 'round') return ['side', 'top'];
-  return ['front', 'back'];
+  return cp.placement === 'wall' ? ['front'] : ['front', 'back']; // a wall flat's back is glued to the wall
 }
 
 const DEFAULT_SIZE = {

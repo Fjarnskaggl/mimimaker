@@ -141,6 +141,8 @@ export function jpegInfo(bin) {
   while (i + 9 < bin.length) {
     if (bin.charCodeAt(i) !== 0xff) { i++; continue; }
     const m = bin.charCodeAt(i + 1);
+    if (m === 0xff) { i++; continue; } // fill byte
+    if (m === 0x01 || (m >= 0xd0 && m <= 0xd9)) { i += 2; continue; } // markers with no length
     const len = (bin.charCodeAt(i + 2) << 8) | bin.charCodeAt(i + 3);
     if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
       return { h: (bin.charCodeAt(i + 5) << 8) | bin.charCodeAt(i + 6), w: (bin.charCodeAt(i + 7) << 8) | bin.charCodeAt(i + 8), comps: bin.charCodeAt(i + 9) };

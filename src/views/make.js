@@ -117,21 +117,34 @@ export function createMakeView({ getKit, getCompiled, changed, restructured }) {
   }
 
   // ---------------------------------------------------------------- export
+  let zipping = false;
   async function exportZip() {
-    const cut = zipCutFiles(getKit(), getCompiled(), compileKit, { drawLabels: getKit().drawLabels, title: (s) => `${getKit().name} – ${s.material.name} ${s.index}`, allMachines: !!getKit().zipAllMachines }); // T3
-    const files = cut.files;
-    files.push(...kitHandCutFiles(getCompiled().sheets, { title: getKit().name })); // T3
-    try { files.push(...kitPrintCutFiles(getCompiled(), getKit())); } catch (e) { console.warn('print-then-cut skipped:', e); } // T3: never block the getKit()
-    try { files.push(...await stickerZipFiles(getCompiled(), getKit())); } catch (e) { console.warn('stickers skipped:', e); } // piece builder: never block the kit
-    files.push({ name: 'assembly-guide.html', data: guideHTML(getKit(), getCompiled()) });
-    if (getCompiled().lighting?.enabled && getCompiled().lighting.leds.length) files.push({ name: 'led-map.svg', data: ledMapSVG(getCompiled(), { standalone: true }) });
-    if (shoppingFile(getCompiled().lighting)) files.push(shoppingFile(getCompiled().lighting)); // [T5] shopping list
-    files.push({ name: 'kit.json', data: JSON.stringify(getKit(), null, 2) });
-    files.push({
-      name: 'README.txt',
-      data: `${getKit().name}\n\nOpen assembly-guide.html in a browser for the parts list, Design Space steps and assembly instructions.\n${cut.readme}kit.json re-opens this design in mimimaker.\n\n${zipFileList([...files, { name: 'README.txt' }])}`, // T3 file list
-    });
-    download(`${slug(getKit().name)}.zip`, makeZip(files), 'application/zip');
+    if (zipping) return;
+    // The sticker pictures load asynchronously: work from a snapshot so an edit
+    // made meanwhile can't mix two versions of the kit into one zip.
+    const zipKit = structuredClone(getKit()), zipped = getCompiled();
+    const btn = document.getElementById('btn-zip');
+    zipping = true;
+    if (btn) btn.disabled = true;
+    try {
+      const cut = zipCutFiles(zipKit, zipped, compileKit, { drawLabels: zipKit.drawLabels, title: (s) => `${zipKit.name} – ${s.material.name} ${s.index}`, allMachines: !!zipKit.zipAllMachines }); // T3
+      const files = cut.files;
+      files.push(...kitHandCutFiles(zipped.sheets, { title: zipKit.name })); // T3
+      try { files.push(...kitPrintCutFiles(zipped, zipKit)); } catch (e) { console.warn('print-then-cut skipped:', e); } // T3: never block the kit
+      try { files.push(...await stickerZipFiles(zipped, zipKit)); } catch (e) { console.warn('stickers skipped:', e); } // piece builder: never block the kit
+      files.push({ name: 'assembly-guide.html', data: guideHTML(zipKit, zipped) });
+      if (zipped.lighting?.enabled && zipped.lighting.leds.length) files.push({ name: 'led-map.svg', data: ledMapSVG(zipped, { standalone: true }) });
+      if (shoppingFile(zipped.lighting)) files.push(shoppingFile(zipped.lighting)); // [T5] shopping list
+      files.push({ name: 'kit.json', data: JSON.stringify(zipKit, null, 2) });
+      files.push({
+        name: 'README.txt',
+        data: `${zipKit.name}\n\nOpen assembly-guide.html in a browser for the parts list, Design Space steps and assembly instructions.\n${cut.readme}kit.json re-opens this design in mimimaker.\n\n${zipFileList([...files, { name: 'README.txt' }])}`, // T3 file list
+      });
+      download(`${slug(zipKit.name)}.zip`, makeZip(files), 'application/zip');
+    } finally {
+      zipping = false;
+      if (btn) btn.disabled = false;
+    }
   }
 
   return { renderMake, exportZip };

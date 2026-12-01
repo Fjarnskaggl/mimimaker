@@ -469,6 +469,7 @@ export function compileKit(kit) {
       ...(opts.part != null ? { part: opts.part } : {}), // the cut part this face shows, where the compiler knows it
       ...(opts.paint ? { paint: true } : {}), // painted after cutting: shows its own colour, not the material's
       ...(opts.face ? { face: opts.face } : {}), // the face of its component it shows (front, top, side…): stickers find their faces by it
+      ...(opts.backFace ? { backFace: opts.backFace } : {}), // and the one on the back of its board (a laminated stack's far side)
       ...scores3d(map, xf, plane, opts),
     });
   };
@@ -946,7 +947,10 @@ export function compileKit(kit) {
       const part = comp.faceParts[face] ?? null;
       stickers.push({ id, item: itemIndex, piece: cp.id, group: group.title, face, image: s.image, fit: s.fit, zoom: s.zoom ?? 1, x: s.x ?? 0.5, y: s.y ?? 0.5, ...shape, part });
       const [from, to] = comp.faceRange || [0, 0];
-      for (let k = from; k < to; k++) if (faces3d[k].face === face) faces3d[k].sticker = id;
+      for (let k = from; k < to; k++) {
+        if (faces3d[k].face === face) faces3d[k].sticker = id;
+        if (faces3d[k].backFace === face) faces3d[k].backSticker = id;
+      }
       const where = face === 'side' ? 'side' : face;
       (part != null ? flat : after).push(part != null ? `${id} (${where}) on #${part}` : `${id} on the ${where}`);
     }
@@ -1004,7 +1008,8 @@ export function compileKit(kit) {
       const pid = f.cap ? capIds[f.cap === 'top' ? 0 : 1] : sideIds[Math.max(0, strips.findIndex((st) => f.at < st.to - 1e-6))];
       add3d(2, f.polys, f.plane, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid, face: f.cap || 'side' });
     }
-    faceParts = { side: sideIds[0], top: capIds[0], bottom: capIds[1] };
+    // a side cut in several lengths takes its one long wrap once it is curled round
+    faceParts = { side: sideIds.length === 1 ? sideIds[0] : null, top: capIds[0], bottom: capIds[1] };
     group.steps.push(`${c.name}: crease the fold lines on ${fmtIds(sideIds)}, curl ${sideIds.length > 1 ? 'the lengths into a ring, each end tab under the next length' : 'it into a ring and glue the end tab inside the other end'}, fold the edge tabs in and glue caps ${fmtIds(capIds)} onto them.`);
   }
 
@@ -1103,7 +1108,7 @@ export function compileKit(kit) {
         parts.at(-1).build = { unit: `${group.title}/${c.name}`, role: 'layer' }; // T4: one block, glued up in a stack
         // a stack's layers face the near side across x and y, the far (top) side across z
         const [front, back] = ax === 2 ? [i === k - 1 ? scores[farFace] : null, i === 0 ? scores[nearFace] : null] : [i === 0 ? scores[nearFace] : null, i === k - 1 ? scores[farFace] : null];
-        add3d(2, polys, plane, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid, scores: front, backScores: back, face: (ax === 2 ? i === k - 1 : i === 0) ? (ax === 2 ? farFace : nearFace) : undefined });
+        add3d(2, polys, plane, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid, scores: front, backScores: back, face: (ax === 2 ? i === k - 1 : i === 0) ? (ax === 2 ? farFace : nearFace) : undefined, backFace: (ax === 2 ? i === 0 : i === k - 1) ? (ax === 2 ? nearFace : farFace) : undefined });
         ids.push(pid);
       }
       group.steps.push(`${c.name}: glue layers ${fmtIds(ids)} into a stack, edges flush, and press it flat under a book while it sets.`);

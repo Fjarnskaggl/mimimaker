@@ -46,6 +46,9 @@ export function syncCustomPieces(list = [], { prune = true } = {}) {
     const json = JSON.stringify(cp);
     const had = customLoaded.get(cp.id);
     if (had && had[0] === json && CATALOG[cp.id] === had[1]) continue;
+    // only the open kit (a pruning sync) may change a piece already here: another
+    // kit with the same id (a thumbnail, a duplicate) only adds missing ones
+    if (!prune && CATALOG[cp.id]) continue;
     const entry = { ...loadPiece(customPieceDef(cp)), custom: structuredClone(cp) };
     customLoaded.set(cp.id, [json, entry]);
     CATALOG[cp.id] = entry;
