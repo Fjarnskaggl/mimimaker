@@ -104,7 +104,7 @@ const hist = createHistory({
 function applyState(state) {
   const before = kit;
   const next = JSON.parse(state);
-  if (next.customPieces?.length) next.images = usedImages(next.customPieces, imagePool);
+  if (next.customPieces?.length || next.items?.some((it) => it.stickers)) next.images = usedImages(next.customPieces || [], imagePool, next.items);
   kit = normalizeKit(next);
   if ($('#builder')) closeDrawer(); // the builder was editing the kit undo just replaced
   $('#kit-name').value = kit.name;

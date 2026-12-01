@@ -4,7 +4,8 @@
 import { buildBox, faceFrame, autoFingerWidth, minJointFeature, FACE_NAMES } from './box.js';
 import { foldNet, tabbedRect } from './fold.js';
 import { CATALOG, itemSize, defaultKit, syncCustomPieces } from './catalog.js';
-import { cleanCustomPieces, cleanImages, customFaces, stickerShape } from './pieces/custom.js';
+import { cleanCustomPieces, cleanImages, cleanItemStickers, customFaces, stickerShape } from './pieces/custom.js';
+import { faceSticker } from './stickerface.js';
 import { TOOL_NAMES, effectiveSheet, machineFor, materialProblems, SCALES, DEFAULT_MATERIALS, MACHINES, cleanOverrides, withMaterialDefaults } from './materials.js';
 import { packBestCached, SHEET_MARGIN } from './nest.js';
 import { partLabel } from './labels.js';
@@ -340,6 +341,10 @@ function cleanKitInput(kit) {
           if (def) c.params = cleanParams(c.params, def, (k, msg) => bad(at(`params.${k}`), msg));
         }
       }
+      if ('stickers' in c) {
+        c.stickers = cleanItemStickers(c.stickers, isObj(out.images) ? out.images : {}, (k, msg) => bad(at(k), msg));
+        if (!Object.keys(c.stickers).length) delete c.stickers;
+      }
       return c;
     }).filter(Boolean);
   }
@@ -411,6 +416,7 @@ export function compileKit(kit) {
   const fingerWidth = kit.fingerWidth || 0;
   const parts = [], groups = [], faces3d = [];
   const stickers = []; // pictures printed as stickers for custom pieces' faces (see pieces/custom.js)
+  const stickerFaces = []; // by item: the faces of a catalogue piece a sticker can go on, [{ key, label }]
   let faceParts = {}; // the cut part on each named face of the component being compiled
   const hardware = []; // bought round stock (dowels, wire, tube) that pieces stand on: not cut, in the bill
   let currentItem = null; // index of the item whose 3D faces are being added
@@ -885,6 +891,7 @@ export function compileKit(kit) {
       }
     });
     if (def.custom) addStickers(def, comps, p, mat, group, itemIndex);
+    else addItemStickers(item, comps, group, itemIndex);
     if (paintSteps.length) {
       // one line per colour: "Colour book 1 (#3) navy blue, …"
       const byPaint = new Map();
@@ -957,6 +964,46 @@ export function compileKit(kit) {
       if (face === 'side' && !tagged) for (let k = from; k < to; k++) faces3d[k].sideSticker = id;
       const where = face === 'side' ? 'side' : face;
       (part != null ? flat : after).push(part != null ? `${id} (${where}) on #${part}` : `${id} on the ${where}`);
+    }
+    if (flat.length) group.steps.unshift(`Stick on the stickers while the parts are flat: ${flat.join('; ')}. Peel each one and line it up with its part's edges; the joints close over them.`);
+    if (after.length) group.steps.push(`Once it is glued, stick ${after.join(' and ')}.`);
+  }
+
+  // A catalogue piece's stickers (item.stickers, by "<part>:<face>"): each the
+  // size and outline of the face it is on (stickerface.js). Its faces are
+  // listed in stickerFaces for the inspector, whether or not they have one.
+  function addItemStickers(item, comps, group, itemIndex) {
+    const FACE_ORDER = ['front', 'top', 'left', 'right', 'back', 'bottom', 'side'];
+    const faces = new Map(), labels = new Set();
+    comps.forEach((c, ci) => {
+      const [from, to] = c.faceRange || [0, 0];
+      const byFace = new Map();
+      for (let k = from; k < to; k++) {
+        const f = faces3d[k];
+        if (f.face) byFace.set(f.face, [...(byFace.get(f.face) || []), { f, n: f.n, polys: f.polys, back: false }]);
+        if (f.backFace) byFace.set(f.backFace, [...(byFace.get(f.backFace) || []), { f, n: f.n.map((x) => -x), polys: f.polys, back: true }]);
+      }
+      for (const face of [...byFace.keys()].sort((a, b) => (FACE_ORDER.indexOf(a) + 99) % 99 - (FACE_ORDER.indexOf(b) + 99) % 99)) {
+        const list = byFace.get(face);
+        const shape = faceSticker(list);
+        if (!shape) continue;
+        let label = comps.length === 1 ? cap(face) : `${c.name || `Part ${ci + 1}`} · ${face}`;
+        for (let n = 2; labels.has(label); n++) label = `${comps.length === 1 ? cap(face) : `${c.name || `Part ${ci + 1}`} · ${face}`} ${n}`;
+        labels.add(label);
+        faces.set(`${ci}:${face}`, { label, list, shape, part: c.faceParts?.[face] ?? null, face });
+      }
+    });
+    stickerFaces[itemIndex] = [...faces].map(([key, f]) => ({ key, label: f.label }));
+    if (!item.stickers || !kit.images) return;
+    const flat = [], after = [];
+    for (const [key, s] of Object.entries(item.stickers)) {
+      if (!s || !Object.hasOwn(kit.images, s.image)) continue;
+      const at = faces.get(key);
+      if (!at) { warn(`${group.title}: a sticker's face isn't on it at this size, so the sticker is left off.`, 'info'); continue; }
+      const id = `S${stickers.length + 1}`;
+      stickers.push({ id, item: itemIndex, piece: item.type, group: group.title, face: at.face, image: s.image, fit: s.fit, zoom: s.zoom ?? 1, x: s.x ?? 0.5, y: s.y ?? 0.5, ...at.shape, part: at.part });
+      for (const e of at.list) e.f[e.back ? 'backSticker' : 'sticker'] = id;
+      (at.part != null ? flat : after).push(at.part != null ? `${id} (${at.label.toLowerCase()}) on #${at.part}` : `${id} on the ${at.label.toLowerCase()}`);
     }
     if (flat.length) group.steps.unshift(`Stick on the stickers while the parts are flat: ${flat.join('; ')}. Peel each one and line it up with its part's edges; the joints close over them.`);
     if (after.length) group.steps.push(`Once it is glued, stick ${after.join(' and ')}.`);
@@ -1254,7 +1301,7 @@ export function compileKit(kit) {
   }
 
   return {
-    parts, groups, faces3d, sheets, warnings, usedMats, machine, hardware, stickers,
+    parts, groups, faces3d, sheets, warnings, usedMats, machine, hardware, stickers, stickerFaces,
     dims: { W, D, H, Wi, Di, Hi, t }, lighting, openings, ceiling: !!room.ceiling,
     shell, // T2 shells: { type, dims, joints (by part id), lights } or null
   };
