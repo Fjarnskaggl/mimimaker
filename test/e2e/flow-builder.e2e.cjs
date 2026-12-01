@@ -164,3 +164,42 @@ test('flow: a piece can be deleted from the builder, taking its copies out of th
   F.assertClean(page);
   await page.context().close();
 });
+
+test('flow: trace a cutout round a picture with a see-through background and stand it in the room', async () => {
+  const page = await F.openApp(browser, URL);
+  const url = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 400; c.height = 300;
+    const g = c.getContext('2d');
+    g.fillStyle = '#c0392b';
+    g.beginPath(); g.ellipse(200, 150, 150, 110, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#f4d03f'; g.fillRect(150, 110, 100, 80);
+    return c.toDataURL('image/png');
+  });
+  await page.click('#rail-pieces');
+  await page.locator('#drawer .chip', { hasText: 'My pieces' }).click();
+  await page.click('#drawer [data-action=make-piece]');
+  const b = page.locator('#builder');
+  await b.locator('[data-shape=cutout]').click();
+  assert.match(await b.locator('.builder-cutout').innerText(), /picture/i, 'a cutout asks for its picture');
+  await b.locator('#builder-cutout-picture').setInputFiles({ name: 'badge.png', mimeType: 'image/png', buffer: Buffer.from(url.split(',')[1], 'base64') });
+  await b.locator('.builder-cutout svg').waitFor();
+  await b.locator('[data-placement=floor]').click();
+  await b.locator('[data-stand=up]').click();
+  await b.locator('[role=tab]', { hasText: 'Save' }).click();
+  await b.locator('[data-action=save-add]').click();
+
+  const kit = await F.kit(page);
+  const cp = kit.customPieces[0];
+  assert.equal(cp.shape, 'cutout');
+  assert.ok(cp.trace.pts.length > 8, 'traced round the picture');
+  assert.ok(kit.images[cp.image], 'the kit keeps the picture');
+  assert.equal(cp.stickers.front.image, cp.image, 'the picture is its front sticker');
+  assert.ok(Math.abs(cp.h / cp.w - 220 / 300) < 0.15, `its height follows the picture (${cp.w} × ${cp.h})`);
+  const st = await page.evaluate(() => window.mimimaker.compiled.stickers);
+  assert.ok(st.some((s) => s.face === 'front' && s.crop), 'its sticker is cropped to the outline');
+  assert.equal(await page.getAttribute('#checks', 'data-state'), 'ok', 'it builds cleanly');
+  assert.ok(await page.locator('.stage svg use.sticker').count() > 0, 'the 3D view shows it');
+  F.assertClean(page);
+  await page.context().close();
+});
