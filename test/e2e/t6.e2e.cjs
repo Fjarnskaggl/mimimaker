@@ -1,18 +1,15 @@
 // T6 browser tests: WebGL viewer behind a toggle, with the SVG fallback.
 // Run with: npm run test:e2e
 //
-// three.js loads from a pinned CDN build. Where the CDN can't be reached
-// (e.g. a sandbox), point MIMI_THREE_JS at a local copy of the same file
-// (three@0.128.0 build/three.min.js) and the tests serve it in its place.
+// three.js loads from the app's own vendor/ folder (no CDN).
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const { chromium } = require('playwright');
 
 // Each e2e file runs its own server on a free port (helpers.cjs): files run in parallel.
 const { startServer } = require('./helpers.cjs');
 let URL, server, browser;
-const CDN = /three(\.js\/r128|@0\.128\.0)\/.*three\.min\.js$/;
+const THREE_JS = /\/vendor\/three\/three\.min\.js$/; // served from this repo, no CDN
 
 before(async () => {
   server = await startServer();
@@ -25,11 +22,7 @@ async function open({ blockThree = false, noWebGL = false } = {}) {
   const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  if (blockThree) await page.route(CDN, (r) => r.abort());
-  else if (process.env.MIMI_THREE_JS) {
-    const body = fs.readFileSync(process.env.MIMI_THREE_JS);
-    await page.route(CDN, (r) => r.fulfill({ body, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }));
-  }
+  if (blockThree) await page.route(THREE_JS, (r) => r.abort());
   if (noWebGL) {
     await page.addInitScript(() => {
       const orig = HTMLCanvasElement.prototype.getContext;

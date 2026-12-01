@@ -27,5 +27,5 @@ test('the Pages deploy runs the unit and browser tests before it assembles the s
   assert.ok(at('npm test') > 0, 'unit tests');
   assert.ok(at('npm run test:e2e') > 0, 'browser tests');
   assert.ok(at('npm run test:e2e') < at('Assemble site'), 'before the site is built');
-  assert.match(pages, /MIMI_THREE_JS/, 'three.js from npm, so a CDN hiccup cannot block a deploy');
+  assert.match(pages, /node scripts\/build-single\.js _site\/index\.html/, 'the build, which copies vendor/ next to the page');
 });

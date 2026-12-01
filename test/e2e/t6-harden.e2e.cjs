@@ -2,10 +2,6 @@
 // the café room stays inside a 60 fps orbit budget.
 // Run with: npm run test:e2e
 //
-// Where cdnjs can't be reached, point MIMI_THREE_JS at three@0.128.0's
-// build/three.min.js (see docs/threads/README.md). It is byte-identical to the
-// CDN file, so it passes the integrity check too.
-//
 // MIMI_PERF_STRICT=1 also asserts measured fps >= 60. Leave it off in CI:
 // headless runners draw WebGL in software, which says nothing about a laptop.
 const { test, before, after } = require('node:test');
@@ -15,8 +11,8 @@ const { chromium } = require('playwright');
 const { startServer } = require('./helpers.cjs');
 
 let URL, server, browser;
-const CDN = /three(\.js\/r128|@0\.128\.0)\/.*three\.min\.js$/;
-const CDN_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
+const THREE_JS = /\/vendor\/three\/three\.min\.js$/;
+const THREE_FILE = require('node:path').join(__dirname, '../../vendor/three/three.min.js');
 
 before(async () => {
   server = await startServer();
@@ -25,19 +21,13 @@ before(async () => {
 });
 after(async () => { await browser?.close(); server?.close(); });
 
-async function threeBody() {
-  if (process.env.MIMI_THREE_JS) return fs.readFileSync(process.env.MIMI_THREE_JS);
-  const res = await fetch(CDN_URL);
-  assert.ok(res.ok, `fetch three.js: ${res.status}`);
-  return Buffer.from(await res.arrayBuffer());
-}
+const threeBody = () => fs.readFileSync(THREE_FILE);
 
 async function open({ body = null } = {}) {
   const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  const served = body ?? (process.env.MIMI_THREE_JS ? fs.readFileSync(process.env.MIMI_THREE_JS) : null);
-  if (served) await page.route(CDN, (r) => r.fulfill({ body: served, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }));
+  if (body) await page.route(THREE_JS, (r) => r.fulfill({ body, contentType: 'text/javascript' }));
   await page.goto(URL);
   await page.waitForFunction(() => window.mimimaker?.kit, null, { timeout: 8000 });
   page.errors = errors;
@@ -50,17 +40,17 @@ test('three.js loads with a sha512 integrity hash', async () => {
   await page.waitForSelector('.stage[data-renderer=webgl] canvas', { timeout: 15000 });
   const tag = await page.evaluate(() => {
     const s = [...document.scripts].find((x) => /three\.min\.js$/.test(x.src));
-    return s && { integrity: s.integrity, crossOrigin: s.crossOrigin };
+    return s && { integrity: s.integrity, src: s.src };
   });
   assert.ok(tag, 'the three.js script tag is in the page');
   assert.match(tag.integrity, /^sha512-[A-Za-z0-9+/]{86}==$/);
-  assert.equal(tag.crossOrigin, 'anonymous', 'SRI on a cross-origin script needs CORS');
+  assert.equal(tag.src, `${URL}vendor/three/three.min.js`, 'served with the app, not from a CDN');
   assert.deepEqual(page.errors, []);
   await page.close();
 });
 
 test('a tampered three.js is refused and the SVG preview stays', async () => {
-  const genuine = await threeBody();
+  const genuine = threeBody();
   const tampered = Buffer.concat([genuine, Buffer.from('\n;window.__tampered = true;\n')]);
   const page = await open({ body: tampered });
   await page.click('#renderer-toggle');
@@ -117,5 +107,27 @@ test('perf budget: night mode adds at most 12 LED lights and keeps shadows to th
   assert.ok(b.shadowLights <= 1 + s.windowLights, `shadow lights at night ${b.shadowLights}`);
   assert.ok(b.calls <= BUDGET.calls * 2, `night draw calls ${b.calls}`);
   assert.deepEqual(page.errors, []);
+  await page.close();
+});
+
+test('with no network beyond the app’s own host, the fonts and Realistic 3D still load', async () => {
+  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  const outside = [];
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**', (r) => {
+    const u = r.request().url();
+    if (u.startsWith(URL) || /^(data|blob):/.test(u)) return r.continue();
+    outside.push(u);
+    return r.abort();
+  });
+  await page.goto(URL);
+  await page.waitForFunction(() => window.mimimaker?.kit, null, { timeout: 8000 });
+  await page.click('#renderer-toggle');
+  await page.waitForSelector('.stage[data-renderer=webgl] canvas', { timeout: 15000 });
+  await page.waitForFunction(() => ['Bricolage Grotesque', 'Figtree', 'IBM Plex Mono']
+    .every((f) => [...document.fonts].some((x) => x.family.replace(/"/g, '') === f && x.status === 'loaded')), null, { timeout: 8000 });
+  assert.deepEqual(outside, [], 'asked for nothing outside the app');
+  assert.deepEqual(errors, []);
   await page.close();
 });
