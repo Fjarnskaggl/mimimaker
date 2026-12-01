@@ -95,8 +95,71 @@ export function routeWire(a, b, dims, obstacles = []) {
     for (const mid of [[e2[0], e1[1]], [e1[0], e2[1]]]) options.push([start, e1, mid, e2, end]);
   }
   const routes = options.map(clean);
-  const clear = routes.find((r) => !crosses(r));
+  const clear = routes.find((r) => !crosses(r)) || (obstacles.length ? detour(start, end, dims, obstacles) : null);
   return { points: clear || routes[0], crossesOpening: !clear };
+}
+
+// how far (mm) a detour keeps from an opening, where the wall leaves room
+const DETOUR_CLEAR = 3;
+// a bend costs this much (mm of wire) when picking among detours: fewer bends are easier to tape down
+const BEND_COST = 8;
+// grid lines per axis past which a detour isn't searched (a shell full of windows)
+const DETOUR_MAX_LINES = 160;
+
+/**
+ * The shortest axis-aligned path from `start` to `end` over the walls (the
+ * net faces) that keeps off every obstacle, or null. Searches the grid made
+ * by the wall edges, the two ends and lines just clear of each obstacle.
+ */
+function detour(start, end, dims, obstacles) {
+  const faces = netFaces(dims, !!dims.ceiling);
+  const onNet = (x, y) => faces.some((f) => x >= f.x0 - 1e-6 && x <= f.x1 + 1e-6 && y >= f.y0 - 1e-6 && y <= f.y1 + 1e-6);
+  const xsSet = new Set([start[0], end[0]]), ysSet = new Set([start[1], end[1]]);
+  for (const f of faces) { xsSet.add(f.x0); xsSet.add(f.x1); ysSet.add(f.y0); ysSet.add(f.y1); }
+  for (const o of obstacles) {
+    // only lines clear of the opening: a detour never hugs its edge
+    for (const x of [o.x0 - DETOUR_CLEAR, o.x1 + DETOUR_CLEAR]) xsSet.add(x);
+    for (const y of [o.y0 - DETOUR_CLEAR, o.y1 + DETOUR_CLEAR]) ysSet.add(y);
+  }
+  const xs = [...xsSet].sort((a, b) => a - b), ys = [...ysSet].sort((a, b) => a - b);
+  if (xs.length > DETOUR_MAX_LINES || ys.length > DETOUR_MAX_LINES) return null;
+  const nx = xs.length, ny = ys.length;
+  const blocked = (x, y) => !onNet(x, y) || obstacles.some((o) => x > o.x0 && x < o.x1 && y > o.y0 && y < o.y1);
+  const node = (i, j) => j * nx + i;
+  const open = new Uint8Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) open[node(i, j)] = blocked(xs[i], ys[j]) ? 0 : 1;
+  // a step between neighbouring grid points is clear when its middle is (grid lines include every edge)
+  const stepOk = (i, j, i2, j2) => open[node(i, j)] && open[node(i2, j2)] && !blocked((xs[i] + xs[i2]) / 2, (ys[j] + ys[j2]) / 2);
+  const si = xs.indexOf(start[0]), sj = ys.indexOf(start[1]), ei = xs.indexOf(end[0]), ej = ys.indexOf(end[1]);
+  // Dijkstra over (grid point, direction of travel): 0 none, 1 along x, 2 along y
+  const N = nx * ny * 3, dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N);
+  const s0 = node(si, sj) * 3;
+  dist[s0] = 0;
+  const heap = [[0, s0]];
+  const push = (d, k) => { heap.push([d, k]); let c = heap.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let c = 0; for (;;) { const l = 2 * c + 1, r = l + 1; let m = c; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === c) break; [heap[m], heap[c]] = [heap[c], heap[m]]; c = m; } } return top; };
+  let goal = -1;
+  while (heap.length) {
+    const [d, k] = pop();
+    if (done[k]) continue;
+    done[k] = 1;
+    const n = Math.floor(k / 3), dir = k % 3, i = n % nx, j = Math.floor(n / nx);
+    if (i === ei && j === ej) { goal = k; break; }
+    for (const [di, dj, nd] of [[1, 0, 1], [-1, 0, 1], [0, 1, 2], [0, -1, 2]]) {
+      const i2 = i + di, j2 = j + dj;
+      if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= ny || !stepOk(i, j, i2, j2)) continue;
+      const k2 = node(i2, j2) * 3 + nd;
+      const d2 = d + Math.abs(xs[i2] - xs[i]) + Math.abs(ys[j2] - ys[j]) + (dir && dir !== nd ? BEND_COST : 0);
+      if (d2 < dist[k2]) { dist[k2] = d2; prev[k2] = k; push(d2, k2); }
+    }
+  }
+  if (goal < 0) return null;
+  const pts = [];
+  for (let k = goal; k >= 0; k = prev[k]) { const n = Math.floor(k / 3); pts.push([xs[n % nx], ys[Math.floor(n / nx)]]); }
+  pts.reverse();
+  // keep only the corners
+  return pts.filter((p, i) => i === 0 || i === pts.length - 1
+    || !((p[0] === pts[i - 1][0] && p[0] === pts[i + 1][0]) || (p[1] === pts[i - 1][1] && p[1] === pts[i + 1][1])));
 }
 
 // Values a kit's lighting may hold. A kit from a link, a file or the gallery
