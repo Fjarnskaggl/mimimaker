@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CATALOG, defaultKit, defaultMaterialFor } from '../src/catalog.js';
 import { ROOM_TYPES, applyRoomType } from '../src/templates.js';
-import { collisions, coveredOpenings, wallSpan, placeNewItem, duplicateItem, footprint } from '../src/plan.js';
+import { collisions, coveredOpenings, wallSpan, placeNewItem, duplicateItem, footprint, addWindow } from '../src/plan.js';
 
 const newItem = (kit, type) => ({ type, params: { ...CATALOG[type].defaults }, material: defaultMaterialFor(CATALOG[type], kit.materials) });
 const meet = (a, b) => a.wall === b.wall && a.u0 < b.u1 - 1e-6 && b.u0 < a.u1 - 1e-6 && a.v0 < b.v1 - 1e-6 && b.v0 < a.v1 - 1e-6;
@@ -86,4 +86,37 @@ test('the shipped room types hang no wall piece over a window, door or another w
     assert.deepEqual(wallPairs.map((p) => p.map((i) => kit.items[i].type)), [], `${r.id}: wall pieces overlap`);
     assert.deepEqual(coveredOpenings(kit).map(([i, o]) => [kit.items[i].type, kit.openings[o].kind]), [], `${r.id}: a wall piece covers an opening`);
   }
+});
+
+const newWindow = () => ({ wall: 'back', kind: 'window', pos: 50, sill: 90, width: 60, height: 90, trim: true });
+const clashesForWindows = (kit) => {
+  const things = [
+    ...kit.items.filter((it) => !CATALOG[it.type].tags?.includes('window')).map(wallSpan).filter(Boolean),
+    ...kit.lighting.leds.filter((l) => l.mount === 'wall').map((l) => ({ wall: l.wall, u0: l.pos - 6, u1: l.pos + 6, v0: l.elev - 6, v1: l.elev + 6 })),
+  ];
+  return kit.openings.flatMap((o, i) => things.filter((t) => meet(openingSpan(o), t)).map(() => i));
+};
+
+test('the Window button never puts a window over a wall piece or a wall light', () => {
+  for (const r of ROOM_TYPES) {
+    const kit = applyRoomType(defaultKit(), r.id);
+    assert.deepEqual(clashesForWindows(kit), [], `${r.id} ships clear`);
+    for (let n = 0; n < 2; n++) {
+      addWindow(kit, newWindow());
+      assert.deepEqual(clashesForWindows(kit), [], `${r.id}: window ${n + 1} added`);
+      const o = kit.openings.at(-1);
+      const len = o.wall === 'back' ? kit.room.width : kit.room.depth;
+      assert.ok(o.pos - o.width / 2 >= 0 && o.pos + o.width / 2 <= len && o.sill >= 0 && o.sill + o.height <= kit.room.height, `${r.id}: window ${n + 1} is inside its wall`);
+      for (const other of kit.openings.slice(0, -1)) assert.ok(!meet(openingSpan(o), openingSpan(other)), `${r.id}: window ${n + 1} is clear of the other openings`);
+    }
+  }
+});
+
+test('the Window button still spaces the windows evenly where that leaves everything clear', () => {
+  const kit = defaultKit();
+  kit.items = kit.items.filter((it) => !wallSpan(it));
+  kit.lighting.leds = kit.lighting.leds.filter((l) => l.mount !== 'wall');
+  assert.deepEqual(addWindow(kit, newWindow()), { spread: true });
+  const back = kit.openings.filter((o) => o.wall === 'back').map((o) => o.pos).sort((a, b) => a - b);
+  assert.deepEqual(back, [100, 200]);
 });
