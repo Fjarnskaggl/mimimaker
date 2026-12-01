@@ -40,7 +40,11 @@ export function loadThree({ url = THREE_URL, integrity = integrityFor(url), time
     const s = document.createElement('script');
     s.src = url;
     s.async = true;
-    if (integrity) s.integrity = integrity;
+    if (integrity) {
+      s.integrity = integrity;
+      // A hash on another origin's script can only be checked in CORS mode.
+      if (new URL(url, location.href).origin !== location.origin) s.crossOrigin = 'anonymous';
+    }
     const fail = (err) => { clearTimeout(timer); s.remove(); pending = null; reject(err); };
     const timer = setTimeout(() => fail(new Error('three.js took too long to load')), timeout);
     s.onload = () => {

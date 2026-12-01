@@ -1,12 +1,14 @@
 // Bundle the app into one HTML file (no imports, inline CSS/JS), e.g. for
 // hosting as a single page or a claude.ai artifact. It copies vendor/
-// (three.js and the web fonts) next to the page, which loads them relatively.
+// (three.js and the web fonts) next to the page, which loads them relatively:
+// publish that folder with the page, or the page falls back to system fonts
+// and the sketch 3D view.
 //
 //   node scripts/build-single.js [out.html] [--fragment]
 //
 // --fragment omits <!doctype>/<html>/<head>/<body> (for hosts that add them).
 
-import { readFileSync, writeFileSync, mkdirSync, cpSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, cpSync, rmSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -115,13 +117,13 @@ export function bundle(entry) {
  */
 export function buildPage({ html, css, js, fragment = false }) {
   const title = html.match(/<title>[\s\S]*?<\/title>/)?.[0] || '<title>mimimaker</title>';
-  const remote = [...html.matchAll(/<link rel="(?:stylesheet|preconnect)" href="(?!styles\.css")[^"]*"[^>]*>/g)].map((m) => m[0]).join('\n');
+  const linked = [...html.matchAll(/<link rel="(?:stylesheet|preconnect)" href="(?!styles\.css")[^"]*"[^>]*>/g)].map((m) => m[0]).join('\n');
   const icon = html.match(/<link rel="icon"[^>]*>/)?.[0] || '';
   const robots = html.match(/<meta name="robots"[^>]*>/)?.[0] || '';
   const metas = [...html.matchAll(/<meta (?:name="(?:description|twitter:[\w:]+)"|property="og:[\w:]+")[^>]*>/g)].map((m) => m[0]).join('\n');
   const bodyInner = html.match(/<body>([\s\S]*)<\/body>/)[1].replace(/<script[^>]*src="src\/app\.js"[^>]*><\/script>/, '');
   const page = `${title}
-${remote}
+${linked}
 <style>
 ${css}
 </style>
@@ -160,6 +162,9 @@ mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, doc);
 // three.js and the web fonts load from vendor/ relative to the page.
 const vendorOut = join(dirname(out), 'vendor');
-if (resolve(vendorOut) !== join(root, 'vendor')) cpSync(join(root, 'vendor'), vendorOut, { recursive: true });
+if (resolve(vendorOut) !== join(root, 'vendor')) {
+  rmSync(vendorOut, { recursive: true, force: true }); // no stale files from an older build
+  cpSync(join(root, 'vendor'), vendorOut, { recursive: true });
+}
 console.log(`wrote ${out} (${(doc.length / 1024).toFixed(0)} KB, ${order.length} modules) and ${vendorOut}/`);
 }

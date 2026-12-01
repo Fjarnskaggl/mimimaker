@@ -316,7 +316,7 @@ function startViewer() {
       state.viewer = createViewer(THREE);
     })
     .catch((err) => {
-      state.failed = /load/i.test(err?.message || '') ? 'the 3D library couldn’t be downloaded (offline?) or didn’t match its checksum' : 'WebGL couldn’t start';
+      state.failed = /load/i.test(err?.message || '') ? 'the 3D library couldn’t be loaded or didn’t match its checksum' : 'WebGL couldn’t start';
       console.warn('mimimaker: realistic 3D unavailable —', err);
     })
     .finally(() => { state.loading = false; redrawLast(); });
