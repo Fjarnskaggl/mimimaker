@@ -18,6 +18,7 @@ import { allMachinesField, handCutButton, kitCost, machineBedFields, materialLib
 import { toast } from '../ui/toast.js';
 import { makeZip } from '../zip.js';
 import { download, slug } from '../app/files.js';
+import { stickerCard, stickerZipFiles } from '../ui/stickers.js';
 
 /**
  * ctx: getKit and getCompiled (read each time: undo and new kits replace
@@ -105,7 +106,7 @@ export function createMakeView({ getKit, getCompiled, changed, restructured }) {
     el.querySelector('#make-calib').replaceChildren(...(calib ? [calib] : []));
     el.querySelector('#make-legend').replaceChildren(sheetLegend(getCompiled().machine, 'Numbers match the assembly guide. Hover a part for details.', getCompiled().nesting)); // T3
     const fileOpts = { drawLabels: getKit().drawLabels, title: (s) => `${getKit().name} – ${s.material.name} ${s.index}`, sheets: getCompiled().sheets };
-    el.querySelector('#make-sheets').replaceChildren(...getCompiled().sheets.map((s) => h('article', { class: 'sheet-card' },
+    el.querySelector('#make-sheets').replaceChildren(stickerCard({ kit: getKit(), compiled: getCompiled(), changed, download, icon: ic }) || '', ...getCompiled().sheets.map((s) => h('article', { class: 'sheet-card' },
       h('header', {},
         h('span', { class: 'sw', style: `background:${s.material.color}` }),
         h('strong', {}, `${s.material.name} · ${s.index} of ${s.count}`),
@@ -116,11 +117,12 @@ export function createMakeView({ getKit, getCompiled, changed, restructured }) {
   }
 
   // ---------------------------------------------------------------- export
-  function exportZip() {
+  async function exportZip() {
     const cut = zipCutFiles(getKit(), getCompiled(), compileKit, { drawLabels: getKit().drawLabels, title: (s) => `${getKit().name} – ${s.material.name} ${s.index}`, allMachines: !!getKit().zipAllMachines }); // T3
     const files = cut.files;
     files.push(...kitHandCutFiles(getCompiled().sheets, { title: getKit().name })); // T3
     try { files.push(...kitPrintCutFiles(getCompiled(), getKit())); } catch (e) { console.warn('print-then-cut skipped:', e); } // T3: never block the getKit()
+    try { files.push(...await stickerZipFiles(getCompiled(), getKit())); } catch (e) { console.warn('stickers skipped:', e); } // piece builder: never block the kit
     files.push({ name: 'assembly-guide.html', data: guideHTML(getKit(), getCompiled()) });
     if (getCompiled().lighting?.enabled && getCompiled().lighting.leds.length) files.push({ name: 'led-map.svg', data: ledMapSVG(getCompiled(), { standalone: true }) });
     if (shoppingFile(getCompiled().lighting)) files.push(shoppingFile(getCompiled().lighting)); // [T5] shopping list

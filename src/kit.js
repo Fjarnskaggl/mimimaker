@@ -217,6 +217,7 @@ function cleanKitInput(kit) {
   }
   if ('currency' in out && !(typeof out.currency === 'string' && out.currency.length <= MAX_CURRENCY)) { bad('currency', `must be text up to ${MAX_CURRENCY} characters`); delete out.currency; }
 
+  if ('stickerPaper' in out && !['a4', 'letter'].includes(out.stickerPaper)) { bad('stickerPaper', 'must be a4 or letter'); out.stickerPaper = 'a4'; }
   // ------------------------------------------- custom pieces and their pictures
   // (before the pieces placed in the room, whose settings are checked against them)
   if ('images' in out || 'customPieces' in out) {
