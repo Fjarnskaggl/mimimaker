@@ -17,6 +17,7 @@ import { DEFAULT_MATERIALS } from './materials.js';
 import { LIBRARY_KIT } from './templates.js';
 import { PIECES } from './pieces/index.js';
 import { loadPiece } from './pieces/load.js';
+import { customPieceDef } from './pieces/custom.js';
 
 /** Theme groups, in picker order. */
 export const THEMES = ['Basics', 'Living room', 'Bedroom', 'Kitchen', 'Bathroom', 'Café', 'Library', 'Decor', 'Accessories'];
@@ -25,6 +26,29 @@ export const THEMES = ['Basics', 'Living room', 'Bedroom', 'Kitchen', 'Bathroom'
 export const CATALOG = Object.fromEntries(PIECES.map((p) => [p.id, loadPiece(p)]));
 
 const sizeWDH = (p) => [p.w, p.d, p.h];
+
+// Custom pieces (made in the piece builder, kept in kit.customPieces) join the
+// catalogue while their kit is open, so everything that looks a piece up by
+// type finds them. Loading is cached by the piece's data.
+const customLoaded = new Map(); // id -> [json, entry]
+
+/** Put exactly these custom pieces in the catalogue (others made earlier leave it). */
+export function syncCustomPieces(list = []) {
+  const keep = new Set();
+  for (const cp of Array.isArray(list) ? list : []) {
+    if (!cp || typeof cp.id !== 'string' || !cp.id.startsWith('custom-')) continue;
+    keep.add(cp.id);
+    const json = JSON.stringify(cp);
+    const had = customLoaded.get(cp.id);
+    if (had && had[0] === json && CATALOG[cp.id] === had[1]) continue;
+    const entry = { ...loadPiece(customPieceDef(cp)), custom: structuredClone(cp) };
+    customLoaded.set(cp.id, [json, entry]);
+    CATALOG[cp.id] = entry;
+  }
+  for (const id of Object.keys(CATALOG)) {
+    if (id.startsWith('custom-') && !keep.has(id)) { delete CATALOG[id]; customLoaded.delete(id); }
+  }
+}
 
 /** Item dimensions (model mm) that matter for placement: [w, d, h]. */
 export function itemSize(type, p) {

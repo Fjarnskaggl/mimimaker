@@ -137,7 +137,7 @@ test('stickers on a laminated block, a round and a flat find their parts too', (
   assert.ok(top.part, 'the top sticker goes on the top layer');
   const edge = c.stickers.find((s) => s.face === 'front');
   assert.equal(edge.part, null, 'a side of the stack is no one part');
-  assert.ok(c.groups.at(-1).steps.some((st) => /S2/.test(st) && /once/.test(st)), 'it goes on once the stack is glued');
+  assert.ok(c.groups.at(-1).steps.some((st) => st.includes(edge.id) && /once/i.test(st)), 'it goes on once the stack is glued');
 
   const tin = newCustomPiece('round', { label: 'Tea tin', w: 20, d: 20, h: 30 });
   tin.stickers = { side: { image: 'img-label01' }, top: { image: 'img-label01' } };
