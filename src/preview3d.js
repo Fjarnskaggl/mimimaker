@@ -12,6 +12,7 @@
 // version, kept as the reference its tests hold the plane tests to.
 
 import { stickerImageRects } from './export/stickers.js';
+import { STICKER_INSET } from './pieces/custom.js';
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -600,7 +601,9 @@ function stickerFrames(faces, byId) {
       const v = axisV(n0), u = cross(v, n0);
       const pts = list.flatMap((e) => e.f.polys[0]);
       const [u0, u1] = span(pts, u), [v0, v1] = span(pts, v);
-      const fr = { id, u, v, off: [u0, v1], w: u1 - u0, h: v1 - v0 };
+      // a standing flat's face runs on down its tab: its sticker starts at the top and is its own height
+      const sh = vertical ? byId.get(id).h + 2 * STICKER_INSET : 0;
+      const fr = { id, u, v, off: [u0, v1], w: u1 - u0, h: sh > 0 && sh < v1 - v0 - 0.01 ? sh : v1 - v0 };
       for (const e of list) frames.set(e.f, [...(frames.get(e.f) || []), { ...fr, n: e.n }]);
       continue;
     }
@@ -656,6 +659,45 @@ function edgeFrame(d, byId, rings) {
   // P(x, y) = a + u (x - xa) + v (v1 - y - (a·v)): the offset is along u and v from the origin
   const off = [dot(a, u) - xa, v1];
   return [{ id, u, v, off, w: R.len, h: v1 - v0, from: right ? xa : xa - el, to: right ? xa + el : xa, n: o }];
+}
+
+/**
+ * Every sticker's surfaces in 3D, for the Realistic 3D view: { id, item, fr,
+ * n, rings } — the face (or the strip of a stacked round piece's side) it
+ * covers, on the side the sticker is on, with the frame that maps its points
+ * to the sticker (x = p·u − off[0], y = off[1] − p·v, mm from its top left).
+ */
+export function stickerSurfaces(faces, stickers, images) {
+  const byId = new Map((stickers || []).filter((s) => images?.[s.image]).map((s) => [s.id, s]));
+  if (!byId.size) return [];
+  const out = [];
+  for (const [face, list] of stickerFrames(faces, byId)) {
+    for (const fr of list) {
+      const t = dot(fr.n, face.n) < 0 ? face.thickness || 0 : 0; // a board's back is a thickness behind its front
+      out.push({ id: fr.id, item: face.item, fr, n: fr.n, rings: face.polys.map((r) => r.map((p) => shift(p, face.n, -t))) });
+    }
+  }
+  // a stacked round piece's side: strips round its top layer's outline, down the whole stack
+  const sides = new Map();
+  for (const f of faces) if (f.sideSticker && byId.has(f.sideSticker)) { if (!sides.has(f.sideSticker)) sides.set(f.sideSticker, []); sides.get(f.sideSticker).push(f); }
+  const rings = new Map();
+  for (const list of sides.values()) {
+    const v = normalize(list[0].n);
+    const level = (f) => dot(v, f.polys[0][0]);
+    const top = list.reduce((a, b) => (level(b) > level(a) ? b : a));
+    const depth = level(top) - Math.min(...list.map((f) => level(f) - (f.thickness || 0)));
+    const ring = top.polys[0], s = Math.sign(ringTurn(ring, v));
+    if (!s || !(depth > 0)) continue;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length], e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], len = Math.hypot(...e);
+      if (len < 1e-9) continue;
+      const o = cross(e, v).map((x) => (x * s) / len);
+      const pts = [a, b, shift(b, v, -depth), shift(a, v, -depth)];
+      const [fr] = edgeFrame({ face: top, pts, n: o }, byId, rings) || [];
+      if (fr) out.push({ id: fr.id, item: top.item, fr, n: o, rings: [pts] });
+    }
+  }
+  return out;
 }
 
 /** The sticker markup for a scene: defs (pictures once, clip paths) and an overlay per drawn face. */

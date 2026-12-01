@@ -356,6 +356,7 @@ function drawStageOnly(stage, faces, view, kit, stickers) {
       textureOf: (face) => faceTexture(face, kit, look),
       lookKey: JSON.stringify([look, kit?.scale, (kit?.materials || []).map((m) => [m.id, m.kind, m.color, m.name])]),
       scale: kit?.scale,
+      stickers, images: kit?.images, // a custom piece's pictures on its faces
     });
     stage.dataset.renderer = 'webgl';
     stage.dataset.webgl = 'on';

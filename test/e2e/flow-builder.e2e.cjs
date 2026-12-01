@@ -164,3 +164,80 @@ test('flow: a piece can be deleted from the builder, taking its copies out of th
   F.assertClean(page);
   await page.context().close();
 });
+
+test('flow: trace a cutout round a picture with a see-through background and stand it in the room', async () => {
+  const page = await F.openApp(browser, URL);
+  const url = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 400; c.height = 300;
+    const g = c.getContext('2d');
+    g.fillStyle = '#c0392b';
+    g.beginPath(); g.ellipse(200, 150, 150, 110, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#f4d03f'; g.fillRect(150, 110, 100, 80);
+    return c.toDataURL('image/png');
+  });
+  await page.click('#rail-pieces');
+  await page.locator('#drawer .chip', { hasText: 'My pieces' }).click();
+  await page.click('#drawer [data-action=make-piece]');
+  const b = page.locator('#builder');
+  await b.locator('[data-shape=cutout]').click();
+  assert.match(await b.locator('.builder-cutout').innerText(), /picture/i, 'a cutout asks for its picture');
+  await b.locator('#builder-cutout-picture').setInputFiles({ name: 'badge.png', mimeType: 'image/png', buffer: Buffer.from(url.split(',')[1], 'base64') });
+  await b.locator('.builder-cutout svg').waitFor();
+  await b.locator('[data-placement=floor]').click();
+  await b.locator('[data-stand=up]').click();
+  await b.locator('[role=tab]', { hasText: 'Save' }).click();
+  await b.locator('[data-action=save-add]').click();
+
+  const kit = await F.kit(page);
+  const cp = kit.customPieces[0];
+  assert.equal(cp.shape, 'cutout');
+  assert.ok(cp.trace.pts.length > 8, 'traced round the picture');
+  assert.ok(kit.images[cp.image], 'the kit keeps the picture');
+  assert.equal(cp.stickers.front.image, cp.image, 'the picture is its front sticker');
+  // the outline is the 300 × 220 badge with a margin and a foot under it; its width sets its height
+  assert.ok(cp.trace.aspect > 0.75 && cp.trace.aspect < 0.95, `outline aspect ${cp.trace.aspect}`);
+  assert.equal(cp.h, undefined, 'no height of its own to stretch the picture');
+
+  const st = await page.evaluate(() => window.mimimaker.compiled.stickers);
+  assert.ok(st.some((s) => s.face === 'front' && s.crop), 'its sticker is cropped to the outline');
+  assert.equal(await page.getAttribute('#checks', 'data-state'), 'ok', 'it builds cleanly');
+  assert.ok(await page.locator('.stage svg use.sticker').count() > 0, 'the 3D view shows it');
+
+  // changing how it sits traces it again; lying down it keeps its proportions too
+  await page.locator('#sidebar [data-action=edit-piece]').click();
+  await b.locator('[data-stand=lie]').click();
+  await page.locator('.builder-cutout[data-foot=false] svg').waitFor(); // traced again, without the foot
+  await b.locator('[role=tab]', { hasText: 'Save' }).click();
+  await b.locator('[data-action=save]').click();
+  const lying = (await F.kit(page)).customPieces[0];
+  assert.equal(lying.trace.foot, false, 'no foot when it lies down');
+  assert.ok(lying.trace.aspect < cp.trace.aspect, 'the foot is gone from its outline');
+  // and turned into a flat, its sticker is a plain one again
+  await page.locator('#sidebar [data-action=edit-piece]').click();
+  await b.locator('[data-shape=flat]').click();
+  await b.locator('[role=tab]', { hasText: 'Save' }).click();
+  await b.locator('[data-action=save]').click();
+  const flat = (await F.kit(page)).customPieces[0];
+  assert.equal(flat.stickers.front.crop, undefined, 'no crop left over from the cutout');
+  F.assertClean(page);
+  await page.context().close();
+});
+
+test('flow: the Realistic 3D view shows stickers too', async () => {
+  const page = await F.openApp(browser, URL, { webgl: true });
+  const src = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 64; c.height = 40; const g = c.getContext('2d'); g.fillStyle = '#c0392b'; g.fillRect(0, 0, 64, 40); return c.toDataURL('image/png'); });
+  await page.evaluate((src) => {
+    const kit = window.mimimaker.kit;
+    kit.images = { 'img-label': { src, w: 64, h: 40 } };
+    kit.customPieces = [{ id: 'custom-teacrate', label: 'Tea crate', shape: 'block', placement: 'floor', mat: 'board', w: 40, d: 30, h: 25,
+      stickers: { front: { image: 'img-label', fit: 'fill' }, top: { image: 'img-label', fit: 'repeat' } } }];
+    kit.items.push({ type: 'custom-teacrate', params: { w: 40, d: 30, h: 25 }, material: 'chip15', x: 20, y: 20 });
+    window.mimimaker.refresh();
+  }, src);
+  // (opened with Realistic 3D on)
+  await page.waitForFunction(() => document.querySelector('.stage').t6viewer?.shown().stickers >= 2, null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector('.stage').t6viewer.shown().stickersReady, null, { timeout: 10000 });
+  F.assertClean(page);
+  await page.context().close();
+});

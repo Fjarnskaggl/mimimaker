@@ -935,7 +935,7 @@ export function compileKit(kit) {
   // of a laminated stack (no one part) takes its sticker once it is glued.
   function addStickers(def, comps, p, mat, group, itemIndex) {
     const cp = def.custom;
-    const comp = cp.shape === 'flat' ? comps.find((c) => c.kind === 'flat') : comps[0];
+    const comp = cp.shape === 'flat' || cp.shape === 'cutout' ? comps.find((c) => c.kind === 'flat') : comps[0];
     if (!comp?.faceParts) return;
     const flat = [], after = [];
     for (const face of customFaces(cp)) {
@@ -945,7 +945,7 @@ export function compileKit(kit) {
       if (!shape) { warn(`${group.title}: the ${face} is too small for a sticker at this size.`, 'info'); continue; }
       const id = `S${stickers.length + 1}`;
       const part = comp.faceParts[face] ?? null;
-      stickers.push({ id, item: itemIndex, piece: cp.id, group: group.title, face, image: s.image, fit: s.fit, zoom: s.zoom ?? 1, x: s.x ?? 0.5, y: s.y ?? 0.5, ...shape, part });
+      stickers.push({ id, item: itemIndex, piece: cp.id, group: group.title, face, image: s.image, fit: s.fit, zoom: s.zoom ?? 1, x: s.x ?? 0.5, y: s.y ?? 0.5, ...(s.crop ? { crop: s.crop } : {}), ...shape, part });
       const [from, to] = comp.faceRange || [0, 0];
       for (let k = from; k < to; k++) {
         if (faces3d[k].face === face) faces3d[k].sticker = id;

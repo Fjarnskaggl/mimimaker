@@ -5,6 +5,8 @@
 import { cameraDirection, cameraPose, sceneBounds, ledLights, layerOffset, faceThickness, extrudeFace, windowLights } from './scene.js';
 import { textureSVG } from '../textures/index.js';
 import { textureFrame } from '../textures/look.js';
+import { stickerSurfaces } from '../preview3d.js';
+import { stickerImageRects } from '../export/stickers.js';
 
 const FOV = 35;
 const SUN_DIR = [-0.15, -1, 1.4]; // key light from the open front, like a display lamp
@@ -162,6 +164,9 @@ export function createViewer(THREE) {
 
   let faces = null, bounds = sceneBounds([]), view = {}, entries = [], ledData = [];
   let scoreGroups = []; // { face: { item }, mesh: LineSegments, normal }: a piece's score lines, one draw call each
+  let stickerEntries = []; // { face: { item }, mesh }: a custom piece's stickers, a hair off their faces
+  const stickerTextures = new Map(); // sticker look key -> { texture, ready }; kept across rebuilds
+  const stickerPics = new Map(); // picture src -> { img, ready, waiting: [draw…] }
   let lookKey = '';
   let litNight = null; // the lighting the shadow maps were drawn for
   const litStates = new Set(); // day and/or night, once shown: programs worth keeping warm
@@ -216,6 +221,78 @@ export function createViewer(THREE) {
   }
   let size = [0, 0];
 
+  // ------------------------------------------------------------ stickers
+  // A sticker is drawn as it prints (white paper, the picture filled, fitted,
+  // repeated or cropped as on the sheet) on a canvas, and laid on its faces
+  // as a thin mesh whose UVs come from the sticker's frame (preview3d.js).
+  const STICKER_LIFT = 0.12; // mm off the face, as a sticker's thickness
+  function picture(src, draw) {
+    let p = stickerPics.get(src);
+    if (!p) {
+      p = { img: new Image(), ready: false, waiting: [] };
+      stickerPics.set(src, p);
+      pendingImages.add(p.img);
+      p.img.onload = () => { pendingImages.delete(p.img); p.ready = true; if (disposed) return; for (const f of p.waiting.splice(0)) f(p.img); repaintSoon(); };
+      p.img.onerror = () => { pendingImages.delete(p.img); p.ready = true; p.failed = true; for (const f of p.waiting.splice(0)) f(null); repaintSoon(); };
+      p.img.src = src;
+    }
+    if (p.ready) draw(p.failed ? null : p.img); else p.waiting.push(draw);
+    return p;
+  }
+  function stickerTexture(s, im, W, H) {
+    const key = JSON.stringify([s.image, im.src.length, s.fit, s.zoom, s.x, s.y, s.crop, +W.toFixed(2), +H.toFixed(2)]);
+    usedStickers.add(key);
+    if (stickerTextures.has(key)) return stickerTextures.get(key);
+    const k = Math.min(8, 1024 / Math.max(W, H, 1));
+    const cnv = document.createElement('canvas');
+    cnv.width = Math.max(2, Math.round(W * k)); cnv.height = Math.max(2, Math.round(H * k));
+    const g = cnv.getContext('2d');
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, cnv.width, cnv.height);
+    const texture = new THREE.CanvasTexture(cnv);
+    texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const entry = { texture, ready: false };
+    stickerTextures.set(key, entry);
+    picture(im.src, (img) => { // null: it wouldn't load, and the sticker stays plain paper
+      if (img) for (const r of stickerImageRects({ ...s, w: W, h: H }, im)) g.drawImage(img, r.x * k, r.y * k, r.w * k, r.h * k);
+      texture.needsUpdate = true;
+      entry.ready = true;
+    });
+    return entry;
+  }
+  let usedStickers = new Set();
+  function buildStickers(opts) {
+    usedStickers = new Set();
+    const byId = new Map((opts.stickers || []).map((st) => [st.id, st]));
+    for (const sf of stickerSurfaces(faces, opts.stickers, opts.images)) {
+      const st = byId.get(sf.id), im = opts.images[st.image], { u, v, off, w: W, h: H } = sf.fr, n = sf.n;
+      const tex = stickerTexture(st, im, W, H);
+      const flat = (p) => new THREE.Vector2(p[0] * u[0] + p[1] * u[1] + p[2] * u[2], p[0] * v[0] + p[1] * v[1] + p[2] * v[2]);
+      const [outer, ...holes] = sf.rings;
+      const tris = THREE.ShapeUtils.triangulateShape(outer.map(flat), holes.map((r) => r.map(flat)));
+      const all = sf.rings.flat(), positions = [], normals = [], uvs = [];
+      for (const tri of tris) for (const i of tri) {
+        const P = all[i];
+        positions.push(P[0] + n[0] * STICKER_LIFT, P[1] + n[1] * STICKER_LIFT, P[2] + n[2] * STICKER_LIFT);
+        normals.push(...n);
+        const x = P[0] * u[0] + P[1] * u[1] + P[2] * u[2] - off[0], y = off[1] - (P[0] * v[0] + P[1] * v[1] + P[2] * v[2]);
+        uvs.push(x / W, 1 - y / H);
+      }
+      if (!positions.length) continue;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+        map: tex.texture, roughness: 0.6, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+      }));
+      mesh.receiveShadow = true;
+      model.add(mesh);
+      stickerEntries.push({ face: { item: sf.item }, mesh, texture: tex });
+    }
+    for (const [key, t] of stickerTextures) if (!usedStickers.has(key)) { t.texture.dispose(); stickerTextures.delete(key); }
+  }
+
   // Free GPU resources. Freeing a material frees its shader program once no
   // other material uses it, so a rebuild frees the old scene only after the
   // new one has drawn (and so taken over the same programs): recompiling them
@@ -242,16 +319,19 @@ export function createViewer(THREE) {
     retired = [];
   }
   function clear(keepTextures = false) {
-    const old = [...entries.flatMap((e) => [e.mesh, e.ring, e.edge].filter(Boolean)), ...scoreGroups.map((g) => g.mesh), ...windows.children];
+    const old = [...entries.flatMap((e) => [e.mesh, e.ring, e.edge].filter(Boolean)), ...scoreGroups.map((g) => g.mesh), ...stickerEntries.map((e) => e.mesh), ...windows.children];
     if (!keepTextures) {
       for (const t of textures.values()) t.texture.dispose();
       textures.clear();
+      for (const t of stickerTextures.values()) t.texture.dispose();
+      stickerTextures.clear();
     }
     model.clear();
     leds.clear();
     windows.clear();
     entries = [];
     scoreGroups = [];
+    stickerEntries = [];
     return old;
   }
 
@@ -312,6 +392,7 @@ export function createViewer(THREE) {
     retired = retired.filter((o) => !kept.has(o));
     for (const [key, t] of textures) if (!used.has(key)) { t.texture.dispose(); textures.delete(key); }
     scoreGroups = scoreLines(THREE, faces);
+    buildStickers(opts);
     for (const g of scoreGroups) model.add(g.mesh);
     ledData = ledLights(faces);
     // several LEDs share the room: keep the total roughly constant so it doesn't blow out
@@ -452,7 +533,7 @@ export function createViewer(THREE) {
       if (disposed) return;
       const key = opts.lookKey || '';
       if (nextFaces !== faces || key !== lookKey) { lookKey = key; build(nextFaces, opts); }
-      else for (const e of [...entries, ...scoreGroups]) if (e.mesh.position.lengthSq() || e.mesh.rotation.z) { e.mesh.position.set(0, 0, 0); e.mesh.rotation.set(0, 0, 0); } // drop a drag preview
+      else for (const e of [...entries, ...scoreGroups, ...stickerEntries]) if (e.mesh.position.lengthSq() || e.mesh.rotation.z) { e.mesh.position.set(0, 0, 0); e.mesh.rotation.set(0, 0, 0); } // drop a drag preview
       view = { ...nextView };
       selectedItem = view.sel?.kind === 'item' ? view.sel.index : null;
       selectedLed = view.sel?.kind === 'led' ? view.sel.index : null;
@@ -524,7 +605,7 @@ export function createViewer(THREE) {
      */
     previewItem(item, xf) {
       let moved = false;
-      for (const e of [...entries, ...scoreGroups]) {
+      for (const e of [...entries, ...scoreGroups, ...stickerEntries]) {
         if (xf && e.face.item === item) {
           moved = true;
           const th = ((xf.turns || 0) * Math.PI) / 2, c = xf.centre || [0, 0, 0], o = xf.offset || [0, 0, 0];
@@ -543,7 +624,7 @@ export function createViewer(THREE) {
     /** What the viewer last drew with, without rendering (cheap, for tests). */
     shown() {
       const outlined = [...new Set(entries.filter((e) => e.edge?.visible && e.mesh.visible).map((e) => e.face.item))];
-      return { selected: selectedItem, selectedLed, hovered: hoverItem, zoom: view.zoom || 1, night: !!view.night, outlined };
+      return { selected: selectedItem, selectedLed, hovered: hoverItem, zoom: view.zoom || 1, night: !!view.night, outlined, stickers: stickerEntries.length, stickersReady: stickerEntries.every((e) => e.texture.ready) };
     },
     /** Render now and read back the pixels — for tests and thumbnails. */
     sample() {
@@ -568,6 +649,7 @@ export function createViewer(THREE) {
         textures: [...new Set(entries.filter((e) => e.texture).map((e) => e.texture.id))].sort(),
         texturesReady: [...textures.values()].every((t) => t.ready),
         scoreObjects: scoreGroups.length, scoreSegments: scoreGroups.reduce((n, g) => n + g.mesh.geometry.getAttribute('position').count / 2, 0),
+        stickers: stickerEntries.length, stickersReady: stickerEntries.every((e) => e.texture.ready),
         meshes: entries.length, solids: entries.filter((e) => e.solid).length, flat: entries.filter((e) => !e.solid).length, pointLights: leds.visible ? leds.children.length : 0,
         shadows: renderer.shadowMap.enabled && sun.castShadow,
         selected: selectedItem,
