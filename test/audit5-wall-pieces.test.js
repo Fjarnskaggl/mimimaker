@@ -118,5 +118,5 @@ test('the Window button still spaces the windows evenly where that leaves everyt
   kit.lighting.leds = kit.lighting.leds.filter((l) => l.mount !== 'wall');
   assert.deepEqual(addWindow(kit, newWindow()), { spread: true });
   const back = kit.openings.filter((o) => o.wall === 'back').map((o) => o.pos).sort((a, b) => a - b);
-  assert.deepEqual(back, [100, 200]);
+  assert.deepEqual(back, [1, 2].map((k) => Math.round((k * kit.room.width) / 3)), 'a third and two thirds along');
 });

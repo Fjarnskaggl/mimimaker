@@ -190,10 +190,10 @@ test('flow: on the floor plan, snap to pieces and the grid with guides, Snap Off
 
   // a coarser grid: lands on 10 cm
   await page.selectOption('.snap select', '10');
-  // straight toward the front, clear of other pieces: y 167 is 165 on a 5 cm grid, 170 on 10 cm
-  await drag(await planPoint(n.x + 5, n.y + 5), await planPoint(n.x + 5, 167 + 5));
+  // straight toward the front, clear of other pieces: y 247 is 245 on a 5 cm grid, 250 on 10 cm
+  await drag(await planPoint(n.x + 5, n.y + 5), await planPoint(n.x + 5, 247 + 5));
   const ten = await item(page, 2);
-  assert.deepEqual([ten.x, ten.y], [n.x, 170], 'on the 10 cm grid');
+  assert.deepEqual([ten.x, ten.y], [n.x, 250], 'on the 10 cm grid');
 
   // Snap Off: lands exactly where it is dropped, no guides
   await page.selectOption('.snap select', '0');

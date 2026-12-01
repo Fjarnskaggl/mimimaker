@@ -30,7 +30,7 @@ const VARIANTS = [
 ];
 
 const kitWith = (cp, params = {}, material = 'chip15', extra = {}) => {
-  const kit = defaultKit();
+  const kit = { ...defaultKit(), scale: 24 }; // custom pieces are checked at 1:24, where blocks get thin
   kit.openings = [];
   kit.lighting = { ...(kit.lighting || {}), enabled: false, leds: [] };
   kit.room = { ...kit.room, width: 400, depth: 300, height: 300, wallpaper: { ...kit.room.wallpaper, enabled: false }, floor: { ...kit.room.floor, enabled: false } };

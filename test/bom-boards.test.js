@@ -9,7 +9,8 @@ import { billOfMaterials, bomText } from '../src/build/bom.js';
 import { kitMaterialCost } from '../src/export/cost.js';
 import { kitCost } from '../src/ui/t3.js';
 
-const joy = () => ({ ...defaultKit(), machine: 'joy', currency: '$' });
+// the reading nook at 1:24 in its old 300 × 220 × 260 cm room: its chipboard fits a Joy mat in two pieces
+const joy = () => { const k = { ...defaultKit(), scale: 24, machine: 'joy', currency: '$' }; k.room = { ...k.room, width: 300, depth: 220, height: 260 }; return k; };
 
 test('Cricut Joy, default kit: both 108 × 279 chipboard pieces come from one 279 × 279 board', () => {
   const kit = joy();

@@ -74,6 +74,8 @@ test('shell panel: pick an alley, size it to a shelf gap, tune it, and turn it o
 
 test('shell panel: a nook keeps furniture and survives undo', async () => {
   const page = await open();
+  // at 1:24 the reading nook's furniture all fits a book nook (at 1:12 a nook is a 1.3 m wide room)
+  await page.evaluate(() => { window.mimimaker.kit.scale = 24; window.mimimaker.refresh(); });
   const before = await kit(page);
   await panel(page).locator('select[data-shell=type]').selectOption('nook');
   const k = await kit(page);
@@ -94,19 +96,18 @@ test('room box section: a shell locks the size fields, an alley also the overlay
   const state = async () => ({
     width: await field('Width').isDisabled(),
     height: await field('Height').isDisabled(),
-    ceiling: await field('Ceiling').isDisabled(),
     wallpaper: await field('Wallpaper').isDisabled(),
     floor: await field('Floor covering').isDisabled(),
     note: await room.locator('[data-room-lock]').count(),
   });
-  assert.deepEqual(await state(), { width: false, height: false, ceiling: false, wallpaper: false, floor: false, note: 0 });
+  assert.deepEqual(await state(), { width: false, height: false, wallpaper: false, floor: false, note: 0 });
 
   await panel(page).locator('select[data-shell=type]').selectOption('nook');
-  assert.deepEqual(await state(), { width: true, height: true, ceiling: true, wallpaper: false, floor: false, note: 1 });
+  assert.deepEqual(await state(), { width: true, height: true, wallpaper: false, floor: false, note: 1 });
   assert.match(await room.locator('[data-room-lock]').innerText(), /Sized by the shell — change the shelf gap/);
 
   await panel(page).locator('select[data-shell=type]').selectOption('alley');
-  assert.deepEqual(await state(), { width: true, height: true, ceiling: true, wallpaper: true, floor: true, note: 1 });
+  assert.deepEqual(await state(), { width: true, height: true, wallpaper: true, floor: true, note: 1 });
   // shown as off (they are), without forgetting the room's own setting
   assert.equal(await field('Wallpaper').isChecked(), false);
   assert.equal(await field('Floor covering').isChecked(), false);
@@ -114,7 +115,7 @@ test('room box section: a shell locks the size fields, an alley also the overlay
   if (process.env.SHOT_DIR) await page.screenshot({ path: path.join(process.env.SHOT_DIR, 'shell-room-locks.png') });
 
   await panel(page).locator('select[data-shell=type]').selectOption('');
-  assert.deepEqual(await state(), { width: false, height: false, ceiling: false, wallpaper: false, floor: false, note: 0 });
+  assert.deepEqual(await state(), { width: false, height: false, wallpaper: false, floor: false, note: 0 });
   assert.equal(await field('Wallpaper').isChecked(), true, 'wallpaper back on with the room');
   assert.deepEqual(page.errors, []);
   await page.close();

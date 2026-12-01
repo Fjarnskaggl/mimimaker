@@ -13,7 +13,7 @@
 // Wall-placed items hang with their back against the wall; `elev` is the
 // height of their centre above the floor.
 
-import { DEFAULT_MATERIALS } from './materials.js';
+import { DEFAULT_MATERIALS, DEFAULT_SCALE } from './materials.js';
 import { LIBRARY_KIT } from './templates.js';
 import { PIECES } from './pieces/index.js';
 import { loadPiece } from './pieces/load.js';
@@ -76,7 +76,7 @@ export function defaultMaterialFor(def, materials) {
 export function defaultKit() {
   return {
     version: 1,
-    scale: 24,
+    scale: DEFAULT_SCALE,
     machine: 'maker',
     fingerWidth: 0,
     tabWidth: 5,

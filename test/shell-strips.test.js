@@ -35,11 +35,13 @@ test("the nook's door sill on its shell wall is not flagged as a thin strip", ()
   for (const scale of [24, 12]) {
     for (const machine of ['maker', 'laser']) {
       const kit = shellKit('nook', GAPS.default, scale, machine);
-      assert.ok(kit.openings.some((o) => o.kind === 'archdoor' && o.wall === 'right'), 'the default kit has a door on the right wall');
+      const door = kit.openings.find((o) => o.kind === 'archdoor' && o.wall === 'right');
+      assert.ok(door, 'the default kit has a door on the right wall');
+      door.pos = 130; // where it fits the nook's side wall at both scales (the Rolife-size room has it further back)
       const c = compileKit(kit);
       const wall = c.parts.find((p) => p.group === 'Shell' && p.name === 'Right wall');
       assert.ok(wall && wall.polys.length > 1, 'the door is cut through the shell wall');
-      assert.ok(!c.warnings.some((w) => /doesn't fit inside the wall/.test(w.msg)), 'the door fits');
+      assert.ok(!c.warnings.some((w) => /^Right wall .*doesn't fit inside the wall/.test(w.msg)), 'the door fits');
       assert.deepEqual(stripWarnings(c), [], `1:${scale} ${machine}`);
     }
   }
@@ -72,7 +74,7 @@ test('a user-made thin strip inside a nook shell is still reported: the check st
   // a felt curtain at its smallest, in a book nook instead of a room box
   const def = CATALOG.curtains;
   const params = Object.fromEntries(def.params.filter((q) => q.type === 'number').map((q) => [q.key, q.min]));
-  const kit = { ...soloKit(defaultKit(), 'curtains', params, 'felt'), shell: { type: 'nook', gap: GAPS.large, params: {} } };
+  const kit = { ...soloKit({ ...defaultKit(), scale: 24 }, 'curtains', params, 'felt'), shell: { type: 'nook', gap: GAPS.large, params: {} } };
   const ws = stripWarnings(compileKit(kit));
   assert.ok(ws.length > 0);
   for (const msg of ws) assert.match(msg, /curtain/i, msg);

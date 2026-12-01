@@ -48,24 +48,26 @@ test('room size fields keep their minimum: a too-small value is not applied whil
   const width = page.locator('#sidebar details.section', { hasText: 'Room box' }).locator('label.field', { hasText: 'Width' }).locator('input');
   await width.waitFor();
   const start = await page.evaluate(() => window.mimimaker.kit.room.width);
+  const min = Number(await width.getAttribute('min')); // an 8 cm wide finished box at the kit's scale
+  assert.ok(min > 20 && min < start, `minimum ${min} cm`);
 
   await width.fill('5');
   assert.equal(await page.evaluate(() => window.mimimaker.kit.room.width), start, 'a 5 cm room is not built while you type');
   await width.press('Tab');
-  assert.equal(await page.evaluate(() => window.mimimaker.kit.room.width), 20, 'raised to the 20 cm minimum');
-  assert.equal(await width.inputValue(), '20', 'the field shows what was applied');
+  assert.equal(await page.evaluate(() => window.mimimaker.kit.room.width), min, 'raised to the minimum');
+  assert.equal(await width.inputValue(), String(min), 'the field shows what was applied');
 
   await width.fill('-5');
   await width.press('Tab');
-  assert.equal(await page.evaluate(() => window.mimimaker.kit.room.width), 20);
+  assert.equal(await page.evaluate(() => window.mimimaker.kit.room.width), min);
 
-  await width.fill('150');
-  assert.equal(await page.evaluate(() => window.mimimaker.kit.room.width), 150, 'an in-range value applies as you type');
+  await width.fill('250');
+  assert.equal(await page.evaluate(() => window.mimimaker.kit.room.width), 250, 'an in-range value applies as you type');
 
   await width.fill('');
   await width.press('Tab');
-  assert.equal(await page.evaluate(() => window.mimimaker.kit.room.width), 150, 'an empty field keeps the last value');
-  assert.equal(await width.inputValue(), '150');
+  assert.equal(await page.evaluate(() => window.mimimaker.kit.room.width), 250, 'an empty field keeps the last value');
+  assert.equal(await width.inputValue(), '250');
   assert.deepEqual(page.problems(), []);
   await page.context().close();
 });

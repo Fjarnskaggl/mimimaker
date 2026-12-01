@@ -27,6 +27,8 @@ const kit = (page) => page.evaluate(() => JSON.parse(JSON.stringify(window.mimim
 
 test('floor plan: drag moves an item by the distance dragged, on a 5 cm grid', async () => {
   const page = await open();
+  // the bookshelf on its own, so lining up with another piece doesn't pull it off the grid count
+  await page.evaluate(() => { const k = window.mimimaker.kit; k.items = [k.items[0]]; k.lighting.leds = []; window.mimimaker.refresh(); });
   await page.click('[data-view=plan]');
   const cmPerPx = await page.evaluate(() => 1 / document.querySelector('.plan-canvas svg').getScreenCTM().a);
   for (const [dxPx, dyPx] of [[60, 30], [-40, 50], [10, 0]]) {
@@ -138,7 +140,7 @@ test('floor plan: furniture under a ceiling light can still be selected', async 
     k.room.ceiling = true;
     k.lighting.enabled = true;
     const it = k.items[0];
-    k.lighting.leds.push({ name: 'Over it', mount: 'ceiling', x: (it.x ?? 0) + it.params.w / 2 + 6, y: (it.y ?? 0) + it.params.d / 2, color: 'warm' }); // its glow covers the centre, where clicks land; the bulb is beside it
+    k.lighting.leds.push({ name: 'Over it', mount: 'ceiling', x: (it.x ?? 0) + it.params.w / 2 + 15, y: (it.y ?? 0) + it.params.d / 2, color: 'warm' }); // its glow covers the centre, where clicks land; the bulb is beside it
     window.mimimaker.refresh();
   });
   await page.click('[data-view=plan]');

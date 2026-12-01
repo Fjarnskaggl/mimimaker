@@ -25,7 +25,9 @@ export const DECOR = [
     size: ['w * 1.8', 'w', 'h + max(1, leaf * 0.05) + leaf * 0.9'],
     let: { lw: 'w * 1.8', px: '(lw - w) / 2', sw: 'max(mf, w * 0.12)', gap: 'max(1, leaf * 0.05)', slot: 'max(1.5, t + 0.3)' },
     components: [
-      { kind: 'box', name: 'Pot', size: ['w', 'w', 'h'], faces: 'all', at: ['px', 0, 0], holes: { top: [{ rect: ['(w - sw) / 2 - 0.2', '(w + t - slot) / 2', 'sw + 0.4', 'slot'] }] } },
+      { kind: 'box', name: 'Pot', when: '!board || w - sw - 0.4 >= 2 * mf + 0.1', size: ['w', 'w', 'h'], faces: 'all', at: ['px', 0, 0], holes: { top: [{ rect: ['(w - sw) / 2 - 0.2', '(w + t - slot) / 2', 'sw + 0.4', 'slot'] }] } },
+      // a board pot too narrow to keep a cuttable rim round the stem's slot is a laminated block, slot and all
+      { kind: 'box', name: 'Pot', when: 'board && w - sw - 0.4 < 2 * mf + 0.1', solid: true, size: ['w', 'w', 'h'], faces: 'all', at: ['px', 0, 0], holes: { top: [{ rect: ['(w - sw) / 2 - 0.2', '(w + t - slot) / 2', 'sw + 0.4', 'slot'] }] } },
       { kind: 'flat', name: 'Leaves', paint: "'leaf'", polys: [{ plant: ['lw', 'leaf', 3.5, 'sw', 'h - t + gap'] }], plane: { upright: { x: 0, y: 'w / 2', z: 't' } } },
     ],
     note: 'Fold up the pot (its top is the soil), push the stem down through the slot until it stands on the pot floor, and glue it. Dab glue and coffee grounds on top for soil.',
@@ -87,7 +89,7 @@ export const DECOR = [
     // the base is never smaller than the knife can slot (10.4 mm square): the
     // plan size allows for it, and the stand is centred over it
     size: ['max(w, 10.4)', 'max(w * 0.6, 10.4)', 'h'],
-    let: { p: 'max(4, mf, w * 0.1)', b: 'max(w * 0.6, p + 2 * mf + 0.4)', WW: 'max(w, b)', c: 'w / 2', q: 'p / 2', h1: 'h * 0.78', rise: 'w * 0.2', bh: 'max(2 * t, 3, h * 0.03)' },
+    let: { p: 'max(4, mf, w * 0.1)', b: 'max(w * 0.6, p + 2 * mf + 0.4)', WW: 'max(w, b)', c: 'w / 2', q: 'p / 2', h1: 'h * 0.78', rise: 'w * 0.2', bh: 'max(2 * t, round(max(3, h * 0.03) / t) * t)' },
     components: [
       { kind: 'box', name: 'Base', size: ['b', 'b', 'bh'], faces: 'all', at: ['(WW - b) / 2', 0, 0], holes: { top: [{ rect: ['b / 2 - q - 0.2', '(b - t) / 2 - 0.15', 'p + 0.4', 't + 0.3'] }] } },
       {

@@ -64,6 +64,14 @@ export function refitContents(kit, from, to) {
     }
     return best && { led, ...best };
   }).filter(Boolean);
+  // curtains and other window dressing hang over their window on purpose: they go where it goes
+  const dressing = new Map();
+  for (const it of items) {
+    if (!CATALOG[it.type]?.tags?.includes('window') || CATALOG[it.type].placement !== 'wall') continue;
+    const w = sizeOf(it).w;
+    const o = (kit.openings || []).find((q) => q.wall === it.wall && Math.abs((it.pos ?? 0) - q.pos) < (q.width + w) / 2 - EPS);
+    if (o) dressing.set(it, { o, dp: (it.pos ?? 0) - o.pos, de: (it.elev ?? 0) - ((o.kind === 'door' || o.kind === 'archdoor') ? 0 : Number(o.sill) || 0) });
+  }
   const solid = (it) => CATALOG[it.type] && sizeOf(it).h > 0 && CATALOG[it.type].placement === 'floor';
   const before = items.map((it) => footprint(it));
   const keep = [];
@@ -72,6 +80,11 @@ export function refitContents(kit, from, to) {
     const def = CATALOG[it.type];
     if (!def) { keep.push(it); return; }
     const sz = sizeOf(it);
+    if (def.placement === 'wall' && dressing.has(it)) { // placed with its window below
+      if (sz.w > WALL_LEN(it.wall, to) + EPS || sz.h > to.height + EPS) { removed.push(itemName(it)); return; }
+      keep.push(it);
+      return;
+    }
     if (def.placement === 'wall') {
       const L0 = WALL_LEN(it.wall, from), L1 = WALL_LEN(it.wall, to);
       if (sz.w > L1 + EPS || sz.h > to.height + EPS) { removed.push(itemName(it)); return; }
@@ -123,6 +136,19 @@ export function refitContents(kit, from, to) {
   }
   if (kit.openings) kit.openings = kept;
 
+  for (const [it, { o, dp, de }] of dressing) {
+    if (!kit.items?.includes(it)) continue;
+    const sz = sizeOf(it), len = WALL_LEN(it.wall, to);
+    if (!kept.includes(o)) { // its window went: it keeps its share of the wall, like any wall piece
+      touch(it, 'pos', share((it.pos ?? 0) - sz.w / 2, sz.w, WALL_LEN(it.wall, from), len) + sz.w / 2);
+      touch(it, 'elev', share((it.elev ?? 0) - sz.h / 2, sz.h, from.height, to.height) + sz.h / 2);
+      continue;
+    }
+    const sill = (o.kind === 'door' || o.kind === 'archdoor') ? 0 : Number(o.sill) || 0;
+    touch(it, 'pos', clamp(o.pos + dp, sz.w / 2, len - sz.w / 2));
+    touch(it, 'elev', clamp(sill + de, sz.h / 2, to.height - sz.h / 2));
+  }
+
   // a picture or shelf that now hangs over a window or door slides along its wall, or comes down
   const covers = (it, pos, sz) => kept.some((o) => {
     if (o.wall !== it.wall) return false;
@@ -132,7 +158,7 @@ export function refitContents(kit, from, to) {
   });
   if (kit.items) {
     kit.items = kit.items.filter((it) => {
-      if (CATALOG[it.type]?.placement !== 'wall') return true;
+      if (CATALOG[it.type]?.placement !== 'wall' || dressing.has(it)) return true;
       const sz = sizeOf(it);
       if (!covers(it, it.pos, sz)) return true;
       const len = WALL_LEN(it.wall, to);
