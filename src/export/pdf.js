@@ -14,7 +14,7 @@ const num = (v) => {
 
 // Helvetica's built-in encoding is WinAnsi: keep Latin-1, map common
 // typographic characters to ASCII, replace anything else.
-const SUBST = { '–': '-', '—': '-', '−': '-', '×': 'x', '‘': "'", '’': "'", '“': '"', '”': '"', '…': '...', '·': '\xb7', '°': '\xb0' };
+const SUBST = { '→': '->', '–': '-', '—': '-', '−': '-', '×': 'x', '‘': "'", '’': "'", '“': '"', '”': '"', '…': '...', '·': '\xb7', '°': '\xb0' };
 export function pdfString(s) {
   let out = '';
   for (const ch of String(s)) {
@@ -85,7 +85,13 @@ export function pdfDocument(pages, { title = '' } = {}) {
   const kids = [];
   for (const p of pages) {
     const content = add(`<< /Length ${p.content.length} >>\nstream\n${p.content}\nendstream`);
-    kids.push(add(`<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 ${num(p.width * MM)} ${num(p.height * MM)}] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${content} 0 R >>`));
+    // JPEG pictures (stickers): { name, data: binary string, w, h, comps }, drawn with /name Do
+    const xobjects = (p.images || []).map((im) => {
+      const cs = im.comps === 1 ? '/DeviceGray' : im.comps === 4 ? '/DeviceCMYK /Decode [1 0 1 0 1 0 1 0]' : '/DeviceRGB';
+      return `/${im.name} ${add(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace ${cs} /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.data.length} >>\nstream\n${im.data}\nendstream`)} 0 R`;
+    });
+    const xo = xobjects.length ? ` /XObject << ${xobjects.join(' ')} >>` : '';
+    kids.push(add(`<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 ${num(p.width * MM)} ${num(p.height * MM)}] /Resources << /Font << /F1 ${font} 0 R >>${xo} >> /Contents ${content} 0 R >>`));
   }
   objs[catalog - 1] = `<< /Type /Catalog /Pages ${pagesObj} 0 R >>`;
   objs[pagesObj - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;

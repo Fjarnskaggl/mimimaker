@@ -3,7 +3,8 @@
 
 import { buildBox, faceFrame, autoFingerWidth, minJointFeature, FACE_NAMES } from './box.js';
 import { foldNet, tabbedRect } from './fold.js';
-import { CATALOG, itemSize, defaultKit } from './catalog.js';
+import { CATALOG, itemSize, defaultKit, syncCustomPieces } from './catalog.js';
+import { cleanCustomPieces, cleanImages, customFaces, stickerShape } from './pieces/custom.js';
 import { TOOL_NAMES, effectiveSheet, machineFor, materialProblems, SCALES, DEFAULT_MATERIALS, MACHINES, cleanOverrides, withMaterialDefaults } from './materials.js';
 import { packBestCached, SHEET_MARGIN } from './nest.js';
 import { partLabel } from './labels.js';
@@ -216,6 +217,15 @@ function cleanKitInput(kit) {
   }
   if ('currency' in out && !(typeof out.currency === 'string' && out.currency.length <= MAX_CURRENCY)) { bad('currency', `must be text up to ${MAX_CURRENCY} characters`); delete out.currency; }
 
+  if ('stickerPaper' in out && !['a4', 'letter'].includes(out.stickerPaper)) { bad('stickerPaper', 'must be a4 or letter'); out.stickerPaper = 'a4'; }
+  // ------------------------------------------- custom pieces and their pictures
+  // (before the pieces placed in the room, whose settings are checked against them)
+  if ('images' in out || 'customPieces' in out) {
+    out.images = cleanImages(out.images, bad);
+    out.customPieces = cleanCustomPieces(out.customPieces, out.images, bad);
+    syncCustomPieces(out.customPieces, { prune: false });
+  }
+
   // ---------------------------------------------------------------- materials
   if (Array.isArray(out.materials)) {
     out.materials = out.materials.filter((m, i) => {
@@ -391,6 +401,7 @@ export function sanitizeKit(kit) {
 
 
 export function compileKit(kit) {
+  syncCustomPieces(kit.customPieces || [], { prune: false }); // the pieces made in the piece builder, for this kit
   const warnings = [];
   const warn = (msg, level = 'warn') => warnings.push({ level, msg });
   const mats = new Map(kit.materials.map((m) => [m.id, m]));
@@ -399,6 +410,8 @@ export function compileKit(kit) {
   const tabWidth = kit.tabWidth || 5;
   const fingerWidth = kit.fingerWidth || 0;
   const parts = [], groups = [], faces3d = [];
+  const stickers = []; // pictures printed as stickers for custom pieces' faces (see pieces/custom.js)
+  let faceParts = {}; // the cut part on each named face of the component being compiled
   const hardware = []; // bought round stock (dowels, wire, tube) that pieces stand on: not cut, in the bill
   let currentItem = null; // index of the item whose 3D faces are being added
   let nextId = 1;
@@ -455,6 +468,8 @@ export function compileKit(kit) {
       ...(opts.led != null ? { led: opts.led } : {}), // a light's glow: its index in kit.lighting.leds (click to select)
       ...(opts.part != null ? { part: opts.part } : {}), // the cut part this face shows, where the compiler knows it
       ...(opts.paint ? { paint: true } : {}), // painted after cutting: shows its own colour, not the material's
+      ...(opts.face ? { face: opts.face } : {}), // the face of its component it shows (front, top, side…): stickers find their faces by it
+      ...(opts.backFace ? { backFace: opts.backFace } : {}), // and the one on the back of its board (a laminated stack's far side)
       ...scores3d(map, xf, plane, opts),
     });
   };
@@ -840,6 +855,7 @@ export function compileKit(kit) {
       const known = solids.filter(Boolean);
       others.piece = known.length ? [[0, 1, 2].map((i) => Math.min(...known.map((b) => b[0][i])) - at[i]), [0, 1, 2].map((i) => Math.max(...known.map((b) => b[1][i])) - at[i])] : null;
       const paintFrom = faces3d.length, partsFrom = parts.length;
+      faceParts = {};
       if (c.kind === 'rod') addRod(c, mat, group, cxf, title);
       else if (c.kind === 'box') compileBox(c, partMat(c, mat), group, cxf, title, others, { wall: def.placement === 'wall' });
       else if (c.kind === 'prism') compilePrism(c, partMat(c, mat), group, cxf, title);
@@ -847,9 +863,12 @@ export function compileKit(kit) {
         const fmat = partMat(c, mat);
         const plane = c.wall ? wallPlane : flatPlane(c, fmat);
         const pid = addPart(group, c.name, fmat, c.polys, c.scores || []);
-        add3d(c.surface ? 1.5 : 2, c.polys, plane, c.wall ? worldXf : cxf, fmat.color, { cull: false, thickness: c.surface ? undefined : fmat.thickness, material: fmat.id, part: pid, scores: c.scores });
+        add3d(c.surface ? 1.5 : 2, c.polys, plane, c.wall ? worldXf : cxf, fmat.color, { cull: false, thickness: c.surface ? undefined : fmat.thickness, material: fmat.id, part: pid, scores: c.scores, face: 'front' });
+        faceParts = { front: pid, back: pid };
         group.steps.push(`Glue the ${c.name.toLowerCase()} (#${pid}) in place.`);
       }
+      c.faceParts = faceParts; // the cut part on each named face (stickers go on them)
+      c.faceRange = [paintFrom, faces3d.length]; // and the 3D faces it drew
       // a painted part shows its paint in 3D, and the steps say to colour it
       if (c.paint !== undefined && c.kind !== 'rod') {
         const paint = Object.hasOwn(PAINTS, c.paint) ? PAINTS[c.paint] : null;
@@ -865,6 +884,7 @@ export function compileKit(kit) {
         }
       }
     });
+    if (def.custom) addStickers(def, comps, p, mat, group, itemIndex);
     if (paintSteps.length) {
       // one line per colour: "Colour book 1 (#3) navy blue, …"
       const byPaint = new Map();
@@ -909,6 +929,35 @@ export function compileKit(kit) {
     face(hi, k);
   }
 
+  // A custom piece's stickers (see pieces/custom.js): one per face that has a
+  // picture, numbered across the kit, sized to its face and tied to the cut
+  // part it goes on. Parts that are flat take theirs before gluing; the side
+  // of a laminated stack (no one part) takes its sticker once it is glued.
+  function addStickers(def, comps, p, mat, group, itemIndex) {
+    const cp = def.custom;
+    const comp = cp.shape === 'flat' ? comps.find((c) => c.kind === 'flat') : comps[0];
+    if (!comp?.faceParts) return;
+    const flat = [], after = [];
+    for (const face of customFaces(cp)) {
+      const s = cp.stickers?.[face];
+      if (!s || !kit.images || !Object.hasOwn(kit.images, s.image)) continue;
+      const shape = stickerShape(cp, face, p, { t: mat.thickness, mf: minJointFeature(machine, mat) });
+      if (!shape) { warn(`${group.title}: the ${face} is too small for a sticker at this size.`, 'info'); continue; }
+      const id = `S${stickers.length + 1}`;
+      const part = comp.faceParts[face] ?? null;
+      stickers.push({ id, item: itemIndex, piece: cp.id, group: group.title, face, image: s.image, fit: s.fit, zoom: s.zoom ?? 1, x: s.x ?? 0.5, y: s.y ?? 0.5, ...shape, part });
+      const [from, to] = comp.faceRange || [0, 0];
+      for (let k = from; k < to; k++) {
+        if (faces3d[k].face === face) faces3d[k].sticker = id;
+        if (faces3d[k].backFace === face) faces3d[k].backSticker = id;
+      }
+      const where = face === 'side' ? 'side' : face;
+      (part != null ? flat : after).push(part != null ? `${id} (${where}) on #${part}` : `${id} on the ${where}`);
+    }
+    if (flat.length) group.steps.unshift(`Stick on the stickers while the parts are flat: ${flat.join('; ')}. Peel each one and line it up with its part's edges; the joints close over them.`);
+    if (after.length) group.steps.push(`Once it is glued, stick ${after.join(' and ')}.`);
+  }
+
   // A bought rod (dowel, wire, tube), cut to length: drawn as an eight-sided
   // prism from c.from to c.to, listed in compiled.hardware, never on a sheet.
   function addRod(c, mat, group, xf, title) {
@@ -942,10 +991,11 @@ export function compileKit(kit) {
       for (let i = 0; i < k; i++) {
         const pid = addPart(group, `${c.name} layer ${i + 1}`, mat, [c.outline]);
         if (k > 1) parts.at(-1).build = { unit: `${group.title}/${c.name}`, role: 'layer' };
-        add3d(2, [c.outline], { o: [0, 0, (i + 1) * mt], U: [1, 0, 0], V: [0, 1, 0], n: [0, 0, 1] }, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid });
+        add3d(2, [c.outline], { o: [0, 0, (i + 1) * mt], U: [1, 0, 0], V: [0, 1, 0], n: [0, 0, 1] }, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid, face: i === k - 1 ? 'top' : undefined });
         ids.push(pid);
       }
       group.steps.push(k > 1 ? `${c.name}: glue layers ${fmtIds(ids)} into a stack, edges flush, and press it flat under a book while it sets.` : `${c.name} (${fmtIds(ids)}) is a single layer: glue it in place.`);
+      faceParts = { top: ids.at(-1), bottom: ids[0], side: null };
       return;
     }
     const [sw, sh] = effectiveSheet(mat, machine).map((v) => v - 2 * SHEET_MARGIN);
@@ -956,8 +1006,10 @@ export function compileKit(kit) {
     const capIds = ['top', 'bottom'].map((cap) => { const id = addPart(group, `${c.name} ${cap}`, mat, [c.outline]); parts.at(-1).build = { unit, role: 'cap' }; return id; });
     for (const f of prismFaces(c.outline, c.h)) {
       const pid = f.cap ? capIds[f.cap === 'top' ? 0 : 1] : sideIds[Math.max(0, strips.findIndex((st) => f.at < st.to - 1e-6))];
-      add3d(2, f.polys, f.plane, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid });
+      add3d(2, f.polys, f.plane, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid, face: f.cap || 'side' });
     }
+    // a side cut in several lengths takes its one long wrap once it is curled round
+    faceParts = { side: sideIds.length === 1 ? sideIds[0] : null, top: capIds[0], bottom: capIds[1] };
     group.steps.push(`${c.name}: crease the fold lines on ${fmtIds(sideIds)}, curl ${sideIds.length > 1 ? 'the lengths into a ring, each end tab under the next length' : 'it into a ring and glue the end tab inside the other end'}, fold the edge tabs in and glue caps ${fmtIds(capIds)} onto them.`);
   }
 
@@ -1056,10 +1108,11 @@ export function compileKit(kit) {
         parts.at(-1).build = { unit: `${group.title}/${c.name}`, role: 'layer' }; // T4: one block, glued up in a stack
         // a stack's layers face the near side across x and y, the far (top) side across z
         const [front, back] = ax === 2 ? [i === k - 1 ? scores[farFace] : null, i === 0 ? scores[nearFace] : null] : [i === 0 ? scores[nearFace] : null, i === k - 1 ? scores[farFace] : null];
-        add3d(2, polys, plane, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid, scores: front, backScores: back });
+        add3d(2, polys, plane, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid, scores: front, backScores: back, face: (ax === 2 ? i === k - 1 : i === 0) ? (ax === 2 ? farFace : nearFace) : undefined, backFace: (ax === 2 ? i === 0 : i === k - 1) ? (ax === 2 ? nearFace : farFace) : undefined });
         ids.push(pid);
       }
       group.steps.push(`${c.name}: glue layers ${fmtIds(ids)} into a stack, edges flush, and press it flat under a book while it sets.`);
+      faceParts = { [nearFace]: ids[0], [farFace]: ids.at(-1) };
       return;
     }
     if (mat.kind === 'board') {
@@ -1069,7 +1122,8 @@ export function compileKit(kit) {
       checkFingers(res.minFinger, mat, title);
       const ids = res.panels.map((pn) => {
         const pid = addPart(group, `${c.name} ${pn.face}`, mat, [pn.outline, ...pn.holes], pn.scores);
-        add3d(2, [pn.outline, ...pn.holes], faceFrame(pn.face, bw, bd, bh), xf, mat.color, { cull: closed, thickness: mt, material: mat.id, part: pid, scores: pn.scores });
+        add3d(2, [pn.outline, ...pn.holes], faceFrame(pn.face, bw, bd, bh), xf, mat.color, { cull: closed, thickness: mt, material: mat.id, part: pid, scores: pn.scores, face: pn.face });
+        faceParts[pn.face] = pid;
         return pid;
       });
       const shelfIds = res.shelves.map((sp, k) => {
@@ -1091,7 +1145,8 @@ export function compileKit(kit) {
     for (const f of c.faces) {
       const [a, b] = f === 'bottom' || f === 'top' ? [bw, bd] : f === 'front' || f === 'back' ? [bw, bh] : [bd, bh];
       const k = net.pieces.findIndex((pc) => pc.faces.includes(f));
-      add3d(2, [rectPoly(0, 0, a, b), ...((c.holes || {})[f] || [])], faceFrame(f, bw, bd, bh), xf, mat.color, { cull: c.faces.length === 6, thickness: mt, material: mat.id, part: ids[k >= 0 ? k : 0], scores: (c.scores || {})[f] });
+      add3d(2, [rectPoly(0, 0, a, b), ...((c.holes || {})[f] || [])], faceFrame(f, bw, bd, bh), xf, mat.color, { cull: c.faces.length === 6, thickness: mt, material: mat.id, part: ids[k >= 0 ? k : 0], scores: (c.scores || {})[f], face: f });
+      faceParts[f] = ids[k >= 0 ? k : 0];
     }
     const shelfIds = (c.shelves || []).map((z, k) => {
       const y0 = c.faces.includes('front') ? mt : 0;
@@ -1195,7 +1250,7 @@ export function compileKit(kit) {
   }
 
   return {
-    parts, groups, faces3d, sheets, warnings, usedMats, machine, hardware,
+    parts, groups, faces3d, sheets, warnings, usedMats, machine, hardware, stickers,
     dims: { W, D, H, Wi, Di, Hi, t }, lighting, openings, ceiling: !!room.ceiling,
     shell, // T2 shells: { type, dims, joints (by part id), lights } or null
   };
