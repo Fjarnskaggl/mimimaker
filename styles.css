@@ -258,6 +258,16 @@ button:disabled, .mm-btn:disabled { opacity: .45; cursor: not-allowed; backgroun
   box-shadow: var(--panel-edge), var(--shadow-float);
   overflow-y: auto; padding: var(--space-4); display: grid; align-content: start; gap: var(--space-3);
 }
+/* on a wide screen (narrower ones would squeeze the view to a strip) the open drawer takes a column beside the view instead of covering it:
+   the view switch and the piece just added stay in sight */
+@media (min-width: 1200px) {
+  .workspace[data-step="design"]:has(> .drawer:not([hidden])) {
+    grid-template-columns: var(--rail-w) var(--drawer-w) minmax(0, 1fr) var(--inspector-w);
+    grid-template-areas: "rail drawer view side";
+    column-gap: var(--space-3);
+  }
+  .workspace[data-step="design"] > .drawer:not([hidden]) { grid-area: drawer; position: relative; inset: auto; width: auto; max-width: none; min-height: 0; }
+}
 .drawer-head { display: flex; align-items: center; justify-content: space-between; }
 .drawer-head h2 { margin: 0; font: 700 20px/26px var(--font-display); letter-spacing: -.01em; }
 
@@ -350,6 +360,8 @@ button:disabled, .mm-btn:disabled { opacity: .45; cursor: not-allowed; backgroun
 .mm-chip--danger { background: var(--danger-soft); color: var(--danger); }
 .calibrated, .uncal { display: inline-flex; align-items: center; height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-cut-sm); font: 600 12px/1 var(--font-sans); }
 .stage-bar .mm-chip, .stage-foot .mm-chip { background: var(--surface); color: var(--ink-muted); }
+/* the hint wraps rather than running out of a narrow stage */
+.stage-foot [data-stage-hint] { white-space: normal; height: auto; min-height: 24px; padding: 4px var(--space-2); line-height: 16px; max-width: 100%; flex: 0 1 auto; }
 
 /* ------------------------------------------------------------ inspector */
 .inspector {
@@ -624,6 +636,11 @@ dialog.start::backdrop { background: rgba(23, 14, 6, .5); }
   .top-right { order: 2; flex: none; }
   .steps-nav { order: 3; flex: 1 1 100%; overflow-x: auto; scrollbar-width: none; }
   .steps-nav::-webkit-scrollbar { display: none; }
+  /* all four steps fit across a phone: no separators, the buttons share the width */
+  .mm-steps { gap: 2px; }
+  .mm-steps .sep { display: none; }
+  .mm-steps li:not(.sep) { flex: 1 1 0; min-width: 0; }
+  .mm-steps button { width: 100%; justify-content: center; padding: 0 6px; gap: 6px; font-size: 13px; }
   .summary { display: none; }
   .kit-name { font-size: 18px; height: 36px; }
   #btn-share .label, #btn-file .label { display: none; }
@@ -649,6 +666,10 @@ dialog.start::backdrop { background: rgba(23, 14, 6, .5); }
   .mat-settings { margin-left: 0; }
   .make-setup .field { width: 100%; }
   .page-head h2, .guide-tools h2 { font-size: 26px; line-height: 30px; }
+}
+/* the narrowest phones: the step names alone, the current step keeps its number */
+@media (max-width: 380px) {
+  .mm-steps button:not([aria-current="step"]) .n { display: none; }
 }
 
 /* T7 remix credit, under the room inspector's heading */

@@ -349,15 +349,21 @@ function build3d(bar) {
     h('span', { class: 'mm-chip', 'data-stage-hint': '' }, stageHint()),
     h('div', { class: 'orbit' }, h('label', {}, 'Rotate', yaw), h('label', {}, 'Tilt', pitch)));
   let drag = null;
-  stage.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, yaw: view.yaw, pitch: view.pitch }; stage.setPointerCapture(e.pointerId); });
+  const touching = new Set();
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') touching.add(e.pointerId);
+    // a second finger is a pinch (zoom, src/ui/t6.js), not an orbit: the room stays put
+    drag = touching.size > 1 ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, yaw: view.yaw, pitch: view.pitch };
+    stage.setPointerCapture(e.pointerId);
+  });
   stage.addEventListener('pointermove', (e) => {
-    if (!drag) return;
+    if (!drag || e.pointerId !== drag.id) return;
     view.yaw = Math.max(-80, Math.min(80, drag.yaw + (e.clientX - drag.x) * 0.4));
     view.pitch = Math.max(5, Math.min(80, drag.pitch + (e.clientY - drag.y) * 0.3));
     yaw.value = view.yaw; pitch.value = view.pitch;
     drawScene();
   });
-  const end = () => { drag = null; };
+  const end = (e) => { touching.delete(e.pointerId); drag = null; };
   stage.addEventListener('pointerup', end);
   stage.addEventListener('pointercancel', end);
   // T6: click a piece (Design) or a light (Light) to select it
@@ -407,8 +413,14 @@ window.addEventListener('resize', () => { if (view.tab === 'preview') drawScene(
 const stageSize = new ResizeObserver((entries) => requestAnimationFrame(() => { for (const en of entries) if (en.target.isConnected) drawHandles(en.target); }));
 onStageDrawn((stage) => { if (!stage.t6sizeWatched) { stage.t6sizeWatched = true; stageSize.observe(stage); } });
 
-/** What the 3D view's hint says; it follows the room (no pieces, no lights, lights off). */
+/** What the 3D view's hint says; it follows the room (no pieces, no lights, lights off) and the hand (a finger can't scroll or press keys). */
 function stageHint() {
+  const text = mouseHint();
+  if (!globalThis.matchMedia?.('(pointer: coarse)').matches) return text;
+  return text.replace(' (Alt: no snap) · R turn · D duplicate · Del remove', '')
+    .replace('scroll to zoom', 'pinch to zoom').replace(/\bclick\b/g, 'tap');
+}
+function mouseHint() {
   if (view.step === 'light') {
     const lit = compiled?.lighting;
     if (!kit.lighting.leds.length && !shellWiresLights(kit)) return 'No lights yet: add one in the panel · drag to orbit';
