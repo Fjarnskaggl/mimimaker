@@ -234,7 +234,8 @@ export function appendRoofControls(kit, sectionEl, ui) {
     roof ? tag(numberField('Roof pitch', roof.pitch, (v) => { roof.pitch = Math.max(20, Math.min(60, v)); changed(); },
       { min: 20, max: 60, step: 5, unit: '°' }), 'data-room-roof', 'pitch') : h('span'));
   // the room always has a top: under a roof it can be left open up to the roof instead of a flat ceiling
-  const ceiling = roof ? tag(checkField('Flat ceiling under the roof', kit.room.ceiling !== false, (v) => { kit.room.ceiling = v; changed(); }), 'data-room-roof', 'ceiling') : null;
+  const board = kit.materials?.find((m) => m.id === kit.room.material)?.kind === 'board'; // card boxes have no roof, so keep their ceiling
+  const ceiling = roof && board ? tag(checkField('Flat ceiling under the roof', kit.room.ceiling !== false, (v) => { kit.room.ceiling = v; changed(); }), 'data-room-roof', 'ceiling') : null;
   const body = sectionEl.querySelector('.section-body') || sectionEl;
   const hint = body.querySelector(':scope > p.hint:last-child');
   for (const el of [row, ceiling]) if (el) hint ? body.insertBefore(el, hint) : body.append(el);

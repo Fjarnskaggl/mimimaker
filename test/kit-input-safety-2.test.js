@@ -193,7 +193,7 @@ const hostileNumbers = () => ({
 test('numbers: strings where numbers go are replaced, and nothing compiles to NaN', () => {
   const base = defaultKit();
   const kit = normalizeKit(hostileNumbers());
-  assert.equal(kit.scale, 24);
+  assert.equal(kit.scale, defaultKit().scale, 'the default scale');
   assert.equal(kit.fingerWidth, 0);
   assert.equal(kit.tabWidth, 5);
   assert.equal(kit.room.width, base.room.width);

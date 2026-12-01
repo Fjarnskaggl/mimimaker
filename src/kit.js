@@ -6,7 +6,7 @@ import { foldNet, tabbedRect } from './fold.js';
 import { CATALOG, itemSize, defaultKit, syncCustomPieces } from './catalog.js';
 import { cleanCustomPieces, cleanImages, cleanItemStickers, customFaces, stickerShape } from './pieces/custom.js';
 import { faceSticker } from './stickerface.js';
-import { TOOL_NAMES, effectiveSheet, machineFor, materialProblems, SCALES, DEFAULT_MATERIALS, MACHINES, cleanOverrides, withMaterialDefaults } from './materials.js';
+import { TOOL_NAMES, effectiveSheet, machineFor, materialProblems, SCALES, DEFAULT_SCALE, DEFAULT_MATERIALS, MACHINES, cleanOverrides, withMaterialDefaults } from './materials.js';
 import { packBestCached, SHEET_MARGIN } from './nest.js';
 import { partLabel } from './labels.js';
 import { planLighting, cleanLighting, LED_COLORS, POWER_KINDS, MAX_LEDS } from './lighting.js';
@@ -172,7 +172,7 @@ const inRange = (v, [lo, hi]) => isNum(v) && v >= lo && v <= hi;
 export function shellPlaces(kit) {
   const spec = kit?.shell;
   if (!isObj(spec) || !Object.hasOwn(SHELLS, spec.type) || !isObj(spec.gap)) return null;
-  const scale = SCALES.includes(kit.scale) ? kit.scale : 24;
+  const scale = SCALES.includes(kit.scale) ? kit.scale : DEFAULT_SCALE;
   const mats = (Array.isArray(kit.materials) ? kit.materials : []).filter((m) => isObj(m) && typeof m.id === 'string').map(withMaterialDefaults);
   const gap = Object.fromEntries(['w', 'h', 'd'].map((k) => [k, inRange(spec.gap[k], SHELL_GAP_RANGE) ? spec.gap[k] : DEFAULT_GAP[k]]));
   let room = null;
@@ -205,7 +205,7 @@ function cleanKitInput(kit) {
 
   // ---------------------------------------------------------------- top level
   if ('name' in out && typeof out.name !== 'string') { bad('name', 'must be text'); out.name = 'My room'; }
-  if ('scale' in out && !SCALES.includes(out.scale)) { bad('scale', `must be one of ${SCALES.join(', ')}`); out.scale = 24; }
+  if ('scale' in out && !SCALES.includes(out.scale)) { bad('scale', `must be one of ${SCALES.join(', ')}`); out.scale = DEFAULT_SCALE; }
   ranged(out, 'fingerWidth', FINGER_RANGE, 0, 'fingerWidth', 'a number of mm');
   ranged(out, 'tabWidth', TAB_RANGE, 5, 'tabWidth', 'a number of mm');
   // own machine names only: 'constructor' and '__proto__' are on every object

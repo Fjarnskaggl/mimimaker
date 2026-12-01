@@ -153,3 +153,23 @@ test('a new book nook is a standard book nook size', () => {
   const nook = ROOM_PRESETS.find((p) => p.id === 'nook');
   assert.ok(Math.abs(W - nook.w) <= 5 && Math.abs(D - nook.d) <= 5 && Math.abs(H - nook.h) <= 15, `${W} × ${D} × ${H}`);
 });
+
+test('a room type is laid out at the scale its standard size is for, whatever the kit had', () => {
+  const kit = applyRoomType({ ...defaultKit(), scale: 24 }, 'bedroom');
+  assert.equal(kit.scale, 12);
+  assert.equal(currentPreset(kit)?.id, 'large');
+});
+
+test('a room open up to its gable roof has no ceiling board in its finished height', () => {
+  const kit = defaultKit();
+  kit.room = { ...kit.room, roof: { type: 'gable', pitch: 40 }, ceiling: false };
+  applyPreset(kit, 'standard');
+  const c = compileKit(kit);
+  assert.ok(Math.abs(c.dims.H - 180) < 0.1, `box ${c.dims.H} mm tall`);
+  assert.equal(currentPreset(kit)?.id, 'standard');
+});
+
+test('an invalid or missing scale falls back to the default scale', async () => {
+  const { sanitizeKit } = await import('../src/kit.js');
+  assert.equal(sanitizeKit({ ...defaultKit(), scale: 30 }).scale, defaultKit().scale);
+});

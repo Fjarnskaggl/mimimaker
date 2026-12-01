@@ -32,18 +32,24 @@ function boardOf(kit) {
   return kit.materials?.find((m) => m.id === kit.room?.material)?.thickness ?? 2;
 }
 
-/** Walls each way: two sides across, the back wall in depth, floor and ceiling up (the room always has a top). */
-const walls = (t) => ({ w: 2 * t, d: t, h: 2 * t });
+/** Is the room open up to its gable roof, with no ceiling? (as compileKit decides) */
+export function openToRoof(kit) {
+  const m = kit.materials?.find((x) => x.id === kit.room?.material);
+  return !kit.shell && kit.room?.ceiling === false && kit.room?.roof?.type === 'gable' && m?.kind === 'board';
+}
 
-/** The finished outside size (mm) of the kit's room box: { w, d, h }. */
+/** Boards each way: two sides across, the back wall in depth, the floor and the ceiling up (no ceiling under an open roof). */
+const walls = (kit, t) => ({ w: 2 * t, d: t, h: openToRoof(kit) ? t : 2 * t });
+
+/** The finished outside size (mm) of the kit's room box, roof aside: { w, d, h }. */
 export function finishedSize(kit) {
-  const s = 10 / kit.scale, t = boardOf(kit), add = walls(t);
+  const s = 10 / kit.scale, t = boardOf(kit), add = walls(kit, t);
   return Object.fromEntries(KEYS.map(([k, rk]) => [k, kit.room[rk] * s + add[k]]));
 }
 
 /** The room (real cm: { width, depth, height }) that makes a box of outside size `mm` ({ w, d, h }). */
 export function roomForSize(kit, mm) {
-  const per = kit.scale / 10, t = boardOf(kit), add = walls(t);
+  const per = kit.scale / 10, t = boardOf(kit), add = walls(kit, t);
   return Object.fromEntries(KEYS.map(([k, rk]) => [rk, Math.min(ROOM_RANGE[1], Math.max(ROOM_RANGE[0], round1((mm[k] - add[k]) * per)))]));
 }
 
@@ -63,9 +69,9 @@ export function currentPreset(kit) {
 /**
  * Resize `kit`'s room (in place) to `to` (real cm { width, depth, height }),
  * bringing its contents along. Across and in depth pieces keep their share of
- * the free floor; up the walls windows, shelves and lights keep their height
- * from the floor while there is room for it, so a taller room doesn't lift
- * them. Returns { removed: [names], moved }.
+ * the free floor. A taller room leaves windows, shelves and lights at their
+ * height from the floor; a lower one brings them down with it, each keeping
+ * its share of the wall. Returns { removed: [names], moved }.
  */
 export function resizeRoom(kit, to) {
   const from = { width: kit.room.width, depth: kit.room.depth, height: kit.room.height };

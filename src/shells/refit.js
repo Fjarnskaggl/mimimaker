@@ -80,6 +80,11 @@ export function refitContents(kit, from, to) {
     const def = CATALOG[it.type];
     if (!def) { keep.push(it); return; }
     const sz = sizeOf(it);
+    if (def.placement === 'wall' && dressing.has(it)) { // placed with its window below
+      if (sz.w > WALL_LEN(it.wall, to) + EPS || sz.h > to.height + EPS) { removed.push(itemName(it)); return; }
+      keep.push(it);
+      return;
+    }
     if (def.placement === 'wall') {
       const L0 = WALL_LEN(it.wall, from), L1 = WALL_LEN(it.wall, to);
       if (sz.w > L1 + EPS || sz.h > to.height + EPS) { removed.push(itemName(it)); return; }
@@ -132,9 +137,14 @@ export function refitContents(kit, from, to) {
   if (kit.openings) kit.openings = kept;
 
   for (const [it, { o, dp, de }] of dressing) {
-    if (!kept.includes(o) || !kit.items?.includes(it)) continue;
+    if (!kit.items?.includes(it)) continue;
     const sz = sizeOf(it), len = WALL_LEN(it.wall, to);
-    const sill = (o.kind === 'door' || o.kind === 'archdoor') ? 0 : o.sill;
+    if (!kept.includes(o)) { // its window went: it keeps its share of the wall, like any wall piece
+      touch(it, 'pos', share((it.pos ?? 0) - sz.w / 2, sz.w, WALL_LEN(it.wall, from), len) + sz.w / 2);
+      touch(it, 'elev', share((it.elev ?? 0) - sz.h / 2, sz.h, from.height, to.height) + sz.h / 2);
+      continue;
+    }
+    const sill = (o.kind === 'door' || o.kind === 'archdoor') ? 0 : Number(o.sill) || 0;
     touch(it, 'pos', clamp(o.pos + dp, sz.w / 2, len - sz.w / 2));
     touch(it, 'elev', clamp(sill + de, sz.h / 2, to.height - sz.h / 2));
   }

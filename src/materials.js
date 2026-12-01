@@ -281,3 +281,5 @@ export function effectiveSheet(material, machine) {
 }
 
 export const SCALES = [6, 12, 24, 48, 87];
+/** A new kit's scale: room types are laid out so their finished box is a standard kit size at 1:12 (roomsizes.js). */
+export const DEFAULT_SCALE = 12;

@@ -12,6 +12,7 @@
 // checks every reference (tests run it on all room types).
 
 import { expandItem } from './pieces/rooms.js';
+import { DEFAULT_SCALE } from './materials.js';
 
 const lights = (power, leds) => ({ enabled: true, holeDiameter: 3, power, leds });
 
@@ -316,12 +317,17 @@ export function expandKit(kit) {
 
 export const LIBRARY_KIT = expandKit(ROOM_TYPES[0].kit);
 
-/** A copy of `kit` laid out as room type `id`, keeping the scale, machine and materials. */
+/**
+ * A copy of `kit` laid out as room type `id`, keeping the machine and materials.
+ * The scale becomes the one room types are laid out at, so the box is the
+ * standard kit size the room type names (its `size`).
+ */
 export function applyRoomType(kit, id) {
   const type = ROOM_TYPES.find((r) => r.id === id);
   if (!type) return kit;
   const next = { ...kit, ...expandKit(type.kit) };
   delete next.shell; // a room type is a plain room: a book nook shell would hide it and keep its own size
+  next.scale = DEFAULT_SCALE;
   next.roomType = id; // remembered so the room's look survives renames and share links (T6)
   next.materials = kit.materials.map((m) => (type.colors?.[m.id] ? { ...m, color: type.colors[m.id] } : { ...m }));
   return next;
