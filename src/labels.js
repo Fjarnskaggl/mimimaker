@@ -20,6 +20,8 @@ export const labelWork = { edgeTests: 0 };
  */
 export function labelAnchor(part, text = String(part.id)) {
   const segs = edgeList(part.polys);
+  // a part with thousands of edges (a facade full of windows): look only at the edges near each point
+  const index = segs.length / 4 > INDEX_FROM ? segIndex(segs, part.w, part.h) : null;
   const N = 13;
   const xs = Array.from({ length: N }, (_, i) => ((i + 0.5) / N) * part.w);
   const ys = Array.from({ length: N }, (_, j) => ((j + 0.5) / N) * part.h);
@@ -31,7 +33,7 @@ export function labelAnchor(part, text = String(part.id)) {
     const p = [xs[Math.floor(k / N)], ys[k % N]];
     const centrePull = 0.001 * Math.hypot(p[0] - cx, p[1] - cy);
     // score = d - centrePull; ties go to the earlier point in row order
-    const d = distAtLeast(p, segs, best ? best.score + centrePull : -Infinity);
+    const d = (index ? distIndexed : distAtLeast)(p, index || segs, best ? best.score + centrePull : -Infinity);
     if (d < 0) continue;
     const score = d - centrePull;
     if (!best || score > best.score || (score === best.score && k < best.k)) best = { x: p[0], y: p[1], d, score, k };
@@ -185,6 +187,74 @@ function distAtLeast([px, py], segs, floor) {
     if (segDist2(px, py, segs[o], segs[o + 1], segs[o + 2], segs[o + 3]) <= near) {
       d = Math.min(d, distToSegment([px, py], [segs[o], segs[o + 1]], [segs[o + 2], segs[o + 3]]));
     }
+  }
+  return d;
+}
+
+const INDEX_FROM = 1500; // edges
+
+/** The edges in a uniform grid of cells (about four edges a cell), each in every cell its box touches. */
+function segIndex(segs, W, H) {
+  const n = segs.length / 4;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let o = 0; o < segs.length; o += 2) {
+    x0 = Math.min(x0, segs[o]); x1 = Math.max(x1, segs[o]);
+    y0 = Math.min(y0, segs[o + 1]); y1 = Math.max(y1, segs[o + 1]);
+  }
+  const w = Math.max(x1 - x0, W, 1e-6), h = Math.max(y1 - y0, H, 1e-6);
+  const cs = Math.max(Math.sqrt((w * h * 4) / n), Math.max(w, h) / 1024);
+  const nx = Math.floor(w / cs) + 1, ny = Math.floor(h / cs) + 1;
+  const cells = Array.from({ length: nx * ny }, () => []);
+  const cx = (x) => Math.max(0, Math.min(nx - 1, Math.floor((x - x0) / cs)));
+  const cy = (y) => Math.max(0, Math.min(ny - 1, Math.floor((y - y0) / cs)));
+  for (let o = 0; o < segs.length; o += 4) {
+    for (let j = cy(Math.min(segs[o + 1], segs[o + 3])), j1 = cy(Math.max(segs[o + 1], segs[o + 3])); j <= j1; j++) {
+      for (let i = cx(Math.min(segs[o], segs[o + 2])), i1 = cx(Math.max(segs[o], segs[o + 2])); i <= i1; i++) cells[j * nx + i].push(o);
+    }
+  }
+  return { segs, cells, nx, ny, cs, cx, cy, seen: new Int32Array(n).fill(-1), stamp: 0 };
+}
+
+/**
+ * distAtLeast over the edges near p only: rings of cells round p's cell, out
+ * until no edge further out could be nearer. The same answer, exactly.
+ */
+function distIndexed([px, py], ix, floor) {
+  const { segs, cells, nx, ny, cs, cx, cy, seen } = ix;
+  const me = ++ix.stamp;
+  const stop = floor > 0 ? floor * floor * (1 - 1e-9) : -1;
+  const ci = cx(px), cj = cy(py);
+  const maxR = Math.max(ci, nx - 1 - ci, cj, ny - 1 - cj);
+  let min2 = Infinity, tests = 0;
+  const near = [];
+  for (let r = 0; r <= maxR; r++) {
+    for (let j = cj - r; j <= cj + r; j++) {
+      if (j < 0 || j >= ny) continue;
+      const edge = j === cj - r || j === cj + r;
+      for (let i = ci - r; i <= ci + r; i += edge ? 1 : 2 * r || 1) {
+        if (i < 0 || i >= nx) continue;
+        for (const o of cells[j * nx + i]) {
+          if (seen[o / 4] === me) continue;
+          seen[o / 4] = me;
+          tests++;
+          const d2 = segDist2(px, py, segs[o], segs[o + 1], segs[o + 2], segs[o + 3]);
+          near.push(o, d2);
+          if (d2 < min2) {
+            min2 = d2;
+            if (min2 < stop) { labelWork.edgeTests += tests; return -1; }
+          }
+        }
+      }
+    }
+    // anything in a further ring is at least r cells away
+    const reach = r * cs;
+    if (min2 < Infinity && Math.sqrt(min2) * (1 + 1e-6) < reach) break;
+  }
+  labelWork.edgeTests += tests * 2;
+  let d = Infinity;
+  const nearest = min2 * (1 + 1e-9) + 1e-300;
+  for (let k = 0; k < near.length; k += 2) {
+    if (near[k + 1] <= nearest) { const o = near[k]; d = Math.min(d, distToSegment([px, py], [segs[o], segs[o + 1]], [segs[o + 2], segs[o + 3]])); }
   }
   return d;
 }

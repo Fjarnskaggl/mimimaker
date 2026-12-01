@@ -10,7 +10,7 @@ import { packBestCached, SHEET_MARGIN } from './nest.js';
 import { partLabel } from './labels.js';
 import { planLighting, cleanLighting, LED_COLORS, POWER_KINDS, MAX_LEDS } from './lighting.js';
 import { checkTextureSpec } from './textures/look.js';
-import { archPoly, ellipsePoly, rectPoly, bbox, translatePolys, narrowestStrip } from './geometry.js';
+import { archPoly, ellipsePoly, rectPoly, bbox, translatePolys, narrowestStrip, shapeKey } from './geometry.js';
 // T2 shells
 import { prepareShell, compileShell, compileRoof, shellLighting, shellRoom } from './shells/kit.js';
 import { SHELLS } from './shells/index.js';
@@ -1206,7 +1206,7 @@ export function compileKit(kit) {
     // even a big part can hide a thin strip between holes, so every part
     // shape is measured, once: repeats in this kit share one warning, and
     // shapes unchanged since the last compile come from the cache
-    const shape = JSON.stringify(part.polys);
+    const shape = shapeKey(part.polys); // a hash: spelling out a facade's 100 000 points as text cost more than measuring it
     const key = `${m.id}|${shape}`;
     if (stripSeen.has(key)) continue;
     stripSeen.set(key, true);
