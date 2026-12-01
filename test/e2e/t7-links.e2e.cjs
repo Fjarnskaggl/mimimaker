@@ -31,6 +31,7 @@ async function open(viewport = { width: 1400, height: 900 }) {
 }
 
 async function share(page) {
+  await page.evaluate(() => { for (const id of ['btn-share', 'btn-bundle']) document.getElementById(id).hidden = false; }); // sharing is on hold: hidden in the UI
   await page.click('#btn-share');
   await page.waitForFunction(() => document.querySelector('#share-url').value.includes('#kit='), null, { timeout: 5000 });
   return page.locator('#share-url').inputValue();
@@ -52,7 +53,7 @@ test('share box: one-line summary, no warning for a normal design, and the link 
   await ctx.close();
 });
 
-test('share box: a very long link gets a warning that points to Save as a file', async () => {
+test('share box: a very long link gets a warning that points to Export project', async () => {
   const { ctx, page } = await open();
   await page.evaluate(() => {
     const k = window.mimimaker.kit;
@@ -64,7 +65,7 @@ test('share box: a very long link gets a warning that points to Save as a file',
   assert.ok(link.length > 2000, `link is ${link.length}`);
   const warn = page.locator('#share-pop .share-warn');
   assert.equal(await warn.count(), 1);
-  assert.match(await warn.innerText(), /long.*Save as a file/s);
+  assert.match(await warn.innerText(), /long.*Export project/s);
   await shot(page, 'long');
   await ctx.close();
 });

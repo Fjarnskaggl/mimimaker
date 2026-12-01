@@ -48,14 +48,18 @@
         <div id="file-menu" class="mm-popover menu" role="menu" hidden>
           <button id="btn-new" type="button" role="menuitem" tabindex="-1" data-icon="plus">New kit…</button>
           <label class="menuitem" for="file-open" role="menuitem" tabindex="-1" data-icon="sheets">Open a file…</label>
-          <button id="btn-save" type="button" role="menuitem" tabindex="-1" data-icon="download">Save as a file</button>
+          <label class="menuitem" for="folder-open" role="menuitem" tabindex="-1" data-icon="sheets">Open a folder…</label>
+          <button id="btn-save" type="button" role="menuitem" tabindex="-1" data-icon="download">Export project (.zip)</button>
           <!-- On hold: outsiders can't open pull requests while the repo is locked down. Remove `hidden` to bring it back. -->
           <button id="btn-submit" type="button" role="menuitem" tabindex="-1" data-icon="link" hidden>Submit to the gallery…</button>
-          <button id="btn-bundle" type="button" role="menuitem" tabindex="-1" data-icon="download">Creator bundle…</button>
+          <!-- On hold with sharing (Fjarn, 2026-12-01): remove `hidden` to bring it back. -->
+          <button id="btn-bundle" type="button" role="menuitem" tabindex="-1" data-icon="download" hidden>Creator bundle…</button>
         </div>
-        <input id="file-open" type="file" accept=".json,application/json" hidden>
+        <input id="file-open" type="file" accept=".zip,application/zip,.json,application/json" hidden>
+        <input id="folder-open" type="file" webkitdirectory hidden>
       </div>
-      <button id="btn-share" type="button" class="mm-btn" data-icon="link" aria-label="Share"><span class="label">Share</span></button>
+      <!-- Sharing is on hold until it is planned (Fjarn, 2026-12-01). Share links people already have still open. Remove `hidden` to bring it back. -->
+      <button id="btn-share" type="button" class="mm-btn" data-icon="link" aria-label="Share" hidden><span class="label">Share</span></button>
     </div>
     <div id="share-pop" class="share-pop" hidden role="dialog" aria-label="Share link">
       <label for="share-url">Share this design: free, no account needed</label>

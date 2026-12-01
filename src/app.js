@@ -12,7 +12,6 @@ import { createBuilderWiring } from './app/builder.js';
 import { applyRoomType } from './templates.js';
 import { rotateItem, snap, placeNewItem, addWindow } from './plan.js';
 import { estimateCutMinutes, formatMinutes } from './make.js';
-import { unwrapKitFile } from './share.js';
 import { renderScene } from './preview3d.js';
 import { makeZip } from './zip.js';
 import { icon, MARK } from './ui/art.js';
@@ -32,14 +31,16 @@ import { h } from './ui/dom.js';
 import { ic } from './ui/icons.js';
 import { createInspector } from './views/inspector.js';
 import { createPlanEditor } from './views/plan.js';
-import { download, slug } from './app/files.js';
+import { download } from './app/files.js';
 import { renderWiring } from './views/wiring.js';
 import { renderBuild } from './views/build.js';
 import { createMakeView } from './views/make.js';
 import { createStart } from './views/start.js';
 import { createSharing } from './app/share.js';
+import { projectZip } from './app/project.js';
+import { createProjectOpening } from './app/open.js';
 import { toast } from './ui/toast.js';
-import { normalizeKit, loadKit, saveKit, NOT_A_KIT } from './app/kitio.js';
+import { normalizeKit, loadKit, saveKit } from './app/kitio.js';
 import { createHistory } from './app/history.js';
 import { keepFocus } from './ui/focus.js';
 
@@ -75,7 +76,7 @@ function update({ sidebar = false } = {}) {
   // pictures are big: when the kit won't fit, keep it without them, and say so once
   if (!saveKit(kit) && Object.keys(kit.images || {}).length && saveKit(withoutImages(kit)) && !storageWarned) {
     storageWarned = true;
-    toast('This browser has no room for your pictures: it keeps the kit without them. Use File → Save as a file to keep them.');
+    toast('This browser has no room for your pictures: it keeps the kit without them. Use File → Export project to keep them.');
   }
   if (sidebar) {
     if (view.step === 'make') $('#view').dataset.key = ''; // rebuild Make's controls too
@@ -536,21 +537,12 @@ async function init() {
   $('#btn-new').addEventListener('click', openStart);
   $('#btn-submit').addEventListener('click', () => { closePops(); openSubmitDialog($('#submit'), kit, { h, download, ic }); }); // T7
   $('#btn-bundle').addEventListener('click', () => { closePops(); openBundleDialog($('#bundle'), kit, { h, download, ic, bundle: creatorBundle, zip: makeZip }); }); // T7
-  $('#btn-save').addEventListener('click', () => { closePops(); download(`${slug(kit.name)}.json`, JSON.stringify(kit, null, 2), 'application/json'); });
-  $('#file-open').addEventListener('change', async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    closePops();
-    try {
-      const raw = unwrapKitFile(JSON.parse(await file.text())); // T7: kits/ files open too
-      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { toast(NOT_A_KIT, 'error'); e.target.value = ''; return; }
-      // a saved kit is the same room again: it keeps its id, and so its build progress
-      replaceKit(normalizeKit(raw), `Opened ${file.name}.`, { keepId: typeof raw?.id === 'string' && !!raw.id });
-    } catch (err) {
-      toast(`That file couldn't be opened: ${err.message}`, 'error');
-    }
-    e.target.value = '';
-  });
+  // Export project: one zip with kit.json and the pictures as image files (app/project.js)
+  $('#btn-save').addEventListener('click', () => { closePops(); const z = projectZip(kit); download(z.name, z.data, 'application/zip'); });
+  const openProject = createProjectOpening({ closePops, replaceKit });
+  // Open: the exported zip, its unzipped folder (or that folder zipped again), or an older .json kit
+  $('#file-open').addEventListener('change', (e) => openProject(e.target, [...e.target.files].slice(0, 1)));
+  $('#folder-open').addEventListener('change', (e) => openProject(e.target, [...e.target.files]));
   syncTab();
   update({ sidebar: true });
 }

@@ -99,6 +99,7 @@ test('a focus that fell to body from a sidebar rebuild does not drive the 3D sho
 
 test('closing the Start and Creator bundle dialogs returns focus to File', async () => {
   const page = await F.openApp(browser, URL);
+  await F.unhideSharing(page);
   for (const item of ['#btn-new', '#btn-bundle']) {
     await page.focus('#btn-file');
     await page.keyboard.press('Enter');
@@ -126,6 +127,7 @@ test('closing the Start and Creator bundle dialogs returns focus to File', async
 
 test('Escape on the Share popover returns focus to Share', async () => {
   const page = await F.openApp(browser, URL);
+  await F.unhideSharing(page);
   await page.focus('#btn-share');
   await page.keyboard.press('Enter');
   await page.locator('#share-pop').waitFor({ state: 'visible' });

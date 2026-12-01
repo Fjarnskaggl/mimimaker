@@ -57,6 +57,7 @@ test('sharing a remix passes the credit on', async () => {
   const ctx = await browser.newContext();
   const page = await openShared(ctx, kitchenHash);
   await page.evaluate(() => { window.mimimaker.kit.name = 'My Kitchen'; window.mimimaker.refresh(); });
+  await page.evaluate(() => { for (const id of ['btn-share', 'btn-bundle']) document.getElementById(id).hidden = false; }); // sharing is on hold: hidden in the UI
   await page.click('#btn-share');
   await page.waitForFunction(() => document.querySelector('#share-url').value.includes('#kit='), null, { timeout: 5000 });
   const link = await page.locator('#share-url').inputValue();
