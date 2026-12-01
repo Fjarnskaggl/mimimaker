@@ -287,6 +287,18 @@ export function chainSegments(segs) {
  * the all-pairs one. `stats`, when given, gets the work done: { edges,
  * pairs (ray–edge tests), insideSteps (edge crossings tested) }.
  */
+/**
+ * A short key for a part's outline: two 32-bit FNV-1a hashes over its
+ * coordinates (to 1e-6 mm) and the loop lengths. Equal outlines get equal
+ * keys; different ones the same key about once in 2^64.
+ */
+export function shapeKey(polys) {
+  let h = 0x811c9dc5, g = 0x01000193, n = 0;
+  const mix = (v) => { const w = Math.round(v * 1e6) | 0, f = Math.floor(v * 1e6 / 4294967296) | 0; h = Math.imul(h ^ w, 16777619); h = Math.imul(h ^ f, 16777619); g = Math.imul(g ^ w, 0x5bd1e995) ^ (g >>> 15); g = Math.imul(g ^ f, 0x5bd1e995) ^ (g >>> 15); };
+  for (const poly of polys) { mix(poly.length); for (const p of poly) { mix(p[0]); mix(p[1]); n++; } }
+  return `${polys.length}:${n}:${(h >>> 0).toString(36)}:${(g >>> 0).toString(36)}`;
+}
+
 export function narrowestStrip(polys, stats) {
   const edges = polys.flatMap((poly) => poly.map((p, i) => [p, poly[(i + 1) % poly.length]]));
   const work = stats || {};
@@ -298,8 +310,10 @@ export function narrowestStrip(polys, stats) {
   }
   const W = x1 - x0, H = y1 - y0;
   if (edges.length < 64 || !(W > 0 && H > 0 && Number.isFinite(W) && Number.isFinite(H))) return stripAllPairs(polys, edges, work);
-  return stripGrid(edges, { x0, y0, W, H }, work);
+  const loops = polys.map((poly, k) => ({ k, n: poly.length, ccw: signedArea(poly) > 0 }));
+  return stripGrid(edges, { x0, y0, W, H }, work, loops);
 }
+const signedArea = (poly) => poly.reduce((s, p, i) => { const q = poly[(i + 1) % poly.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
 
 // how far a ray from edge (a, b) at m along (nx, ny) runs before edge (c, d)
 function rayHit(m, nx, ny, c, d) {
@@ -317,9 +331,38 @@ function stripRay(a, b, inside) {
   if (L < 0.5) return null;
   const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   let nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L;
-  if (!inside([m[0] + nx * 0.01, m[1] + ny * 0.01])) { nx = -nx; ny = -ny; }
+  let right = false; // the material is to the right of a → b
+  if (!inside([m[0] + nx * 0.01, m[1] + ny * 0.01])) { nx = -nx; ny = -ny; right = true; }
   if (!inside([m[0] + nx * 0.01, m[1] + ny * 0.01])) return null;
-  return { L, m, nx, ny };
+  return { L, m, nx, ny, right };
+}
+
+// do segments a–b and c–d touch or cross (end points included)?
+function segsMeet(a, b, c, d) {
+  const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  const on = (p, q, r) => Math.min(p[0], q[0]) <= r[0] && r[0] <= Math.max(p[0], q[0]) && Math.min(p[1], q[1]) <= r[1] && r[1] <= Math.max(p[1], q[1]);
+  const d1 = o(a, b, c), d2 = o(a, b, d), d3 = o(c, d, a), d4 = o(c, d, b);
+  if (d1 * d2 < 0 && d3 * d4 < 0) return true;
+  return (d1 === 0 && on(a, b, c)) || (d2 === 0 && on(a, b, d)) || (d3 === 0 && on(c, d, a)) || (d4 === 0 && on(c, d, b));
+}
+
+/** Do any two edges in the grid meet, other than neighbours along one loop? */
+function edgesMeet(edges, cells, loopOf, loops) {
+  const start = new Int32Array(loops.length);
+  for (let k = 1; k < loops.length; k++) start[k] = start[k - 1] + loops[k - 1].n;
+  const neighbours = (e, f) => {
+    if (loopOf[e] !== loopOf[f]) return false;
+    const k = loopOf[e], n = loops[k].n, i = e - start[k], j = f - start[k];
+    return Math.abs(i - j) === 1 || Math.abs(i - j) === n - 1 || i === j;
+  };
+  for (const cell of cells) {
+    for (let x = 0; x < cell.length; x++) for (let y = x + 1; y < cell.length; y++) {
+      const e = cell[x], f = cell[y]; // a pair sharing several cells is tested in each: cheaper than remembering
+      if (neighbours(e, f)) continue;
+      if (segsMeet(edges[e][0], edges[e][1], edges[f][0], edges[f][1])) return true;
+    }
+  }
+  return false;
 }
 
 function stripAllPairs(polys, edges, work) {
@@ -341,7 +384,7 @@ function stripAllPairs(polys, edges, work) {
   return best;
 }
 
-function stripGrid(edges, { x0, y0, W, H }, work) {
+function stripGrid(edges, { x0, y0, W, H }, work, loops) {
   const N = edges.length;
   // about one edge per cell, at most 4096 cells a side
   const cs = Math.max(Math.sqrt((W * H) / N), Math.max(W, H) / 4096);
@@ -368,28 +411,66 @@ function stripGrid(edges, { x0, y0, W, H }, work) {
   });
   const seen = new Int32Array(N).fill(-1);
   let stamp = 0;
-  // the crossings of a ray to the right of q, as pointInPolygon counts them per loop
+  // the crossings of a ray to the right of q, as pointInPolygon counts them
+  // per loop. A closed loop crosses the row an even number of times, so the
+  // crossings at or left of q have the same parity: count whichever side is shorter.
   const inside = (q) => {
     const [x, y] = q;
     if (!(y >= y0 && y <= y0 + H)) return false;
     const me = ++stamp;
     let c = false;
-    const row = cy(y) * nx;
-    for (let i = cx(x); i < nx; i++) {
+    const row = cy(y) * nx, at = cx(x), toLeft = at < nx / 2;
+    for (let i = at; toLeft ? i >= 0 : i < nx; toLeft ? i-- : i++) {
       for (const e of cells[row + i]) {
         if (seen[e] === me) continue;
         seen[e] = me;
         work.insideSteps++;
         const [[xj, yj], [xi, yi]] = edges[e];
-        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+        if (yi > y !== yj > y && (x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) !== toLeft) c = !c;
       }
     }
     return c;
   };
+  // A loop has material on the same side all the way round, so the inside
+  // test (a scan across the grid) runs once per loop, on its first edge long
+  // enough to measure, and the loop's winding gives the side of the rest.
+  // 1: material on the left of a → b, -1: on the right, 0: on neither.
+  // That holds only while no two edges meet (other than neighbours in a
+  // loop): overlapping holes, say, flip the side part way round. Any meeting
+  // and every edge gets its own inside test, as before.
+  const loopOf = new Int32Array(N), sideOf = new Map();
+  for (let e = 0, k = 0; k < loops.length; k++) for (let i = 0; i < loops[k].n; i++) loopOf[e++] = k;
+  const simple = loops && !edgesMeet(edges, cells, loopOf, loops);
+  const side = (e) => {
+    if (!simple) return null;
+    const k = loopOf[e];
+    if (!sideOf.has(k)) {
+      sideOf.set(k, null); // no edge long enough yet
+      for (let f = e; f < N && loopOf[f] === k; f++) {
+        const [a, b] = edges[f];
+        const ray = stripRay(a, b, inside);
+        if (!ray && Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.5) continue;
+        if (!ray) { sideOf.set(k, 0); break; }
+        // 1: the material is on the loop's inside (its left when it winds anticlockwise), -1: outside
+        sideOf.set(k, !ray.right === loops[k].ccw ? 1 : -1);
+        break;
+      }
+    }
+    const v = sideOf.get(k);
+    return v ? (loops[k].ccw ? v : -v) : v;
+  };
+  const rayOf = (a, b, e) => {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 0.5) return null;
+    const s = side(e);
+    if (s === null) return stripRay(a, b, inside); // a loop with no edge to measure from
+    if (!s) return null;
+    return { L, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], nx: (-(b[1] - a[1]) / L) * s, ny: ((b[0] - a[0]) / L) * s };
+  };
   const span = Math.max(W, H) + cs;
   let best = Infinity;
-  edges.forEach(([a, b]) => {
-    const ray = stripRay(a, b, inside);
+  edges.forEach(([a, b], e) => {
+    const ray = rayOf(a, b, e);
     if (!ray) return;
     const { m } = ray;
     // a hit nearer than r lies within r of m (in x and in y), so once the
