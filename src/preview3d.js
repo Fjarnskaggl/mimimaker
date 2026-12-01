@@ -661,6 +661,45 @@ function edgeFrame(d, byId, rings) {
   return [{ id, u, v, off, w: R.len, h: v1 - v0, from: right ? xa : xa - el, to: right ? xa + el : xa, n: o }];
 }
 
+/**
+ * Every sticker's surfaces in 3D, for the Realistic 3D view: { id, item, fr,
+ * n, rings } — the face (or the strip of a stacked round piece's side) it
+ * covers, on the side the sticker is on, with the frame that maps its points
+ * to the sticker (x = p·u − off[0], y = off[1] − p·v, mm from its top left).
+ */
+export function stickerSurfaces(faces, stickers, images) {
+  const byId = new Map((stickers || []).filter((s) => images?.[s.image]).map((s) => [s.id, s]));
+  if (!byId.size) return [];
+  const out = [];
+  for (const [face, list] of stickerFrames(faces, byId)) {
+    for (const fr of list) {
+      const t = dot(fr.n, face.n) < 0 ? face.thickness || 0 : 0; // a board's back is a thickness behind its front
+      out.push({ id: fr.id, item: face.item, fr, n: fr.n, rings: face.polys.map((r) => r.map((p) => shift(p, face.n, -t))) });
+    }
+  }
+  // a stacked round piece's side: strips round its top layer's outline, down the whole stack
+  const sides = new Map();
+  for (const f of faces) if (f.sideSticker && byId.has(f.sideSticker)) { if (!sides.has(f.sideSticker)) sides.set(f.sideSticker, []); sides.get(f.sideSticker).push(f); }
+  const rings = new Map();
+  for (const list of sides.values()) {
+    const v = normalize(list[0].n);
+    const level = (f) => dot(v, f.polys[0][0]);
+    const top = list.reduce((a, b) => (level(b) > level(a) ? b : a));
+    const depth = level(top) - Math.min(...list.map((f) => level(f) - (f.thickness || 0)));
+    const ring = top.polys[0], s = Math.sign(ringTurn(ring, v));
+    if (!s || !(depth > 0)) continue;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length], e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], len = Math.hypot(...e);
+      if (len < 1e-9) continue;
+      const o = cross(e, v).map((x) => (x * s) / len);
+      const pts = [a, b, shift(b, v, -depth), shift(a, v, -depth)];
+      const [fr] = edgeFrame({ face: top, pts, n: o }, byId, rings) || [];
+      if (fr) out.push({ id: fr.id, item: top.item, fr, n: o, rings: [pts] });
+    }
+  }
+  return out;
+}
+
 /** The sticker markup for a scene: defs (pictures once, clip paths) and an overlay per drawn face. */
 function stickerLayer(drawn, faces, { stickers, images, proj, cam }) {
   const byId = new Map((stickers || []).filter((s) => images?.[s.image]).map((s) => [s.id, s]));

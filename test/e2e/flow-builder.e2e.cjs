@@ -217,8 +217,7 @@ test('flow: the Realistic 3D view shows stickers too', async () => {
     kit.items.push({ type: 'custom-teacrate', params: { w: 40, d: 30, h: 25 }, material: 'chip15', x: 20, y: 20 });
     window.mimimaker.refresh();
   }, src);
-  await page.click('#renderer-toggle');
-  await page.waitForSelector('.stage[data-renderer=webgl] canvas', { timeout: 15000 });
+  // (opened with Realistic 3D on)
   await page.waitForFunction(() => document.querySelector('.stage').t6viewer?.shown().stickers >= 2, null, { timeout: 10000 });
   await page.waitForFunction(() => document.querySelector('.stage').t6viewer.shown().stickersReady, null, { timeout: 10000 });
   F.assertClean(page);
