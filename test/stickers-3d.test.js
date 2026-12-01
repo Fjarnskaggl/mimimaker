@@ -61,3 +61,29 @@ test('two renders on one page never share clip ids', () => {
   assert.ok(ids(a).length);
   assert.ok(!ids(a).some((id) => ids(b).includes(id)));
 });
+
+test('stickerSurfaces gives the Realistic 3D view each sticker\'s faces with their frames', async () => {
+  const { stickerSurfaces } = await import('../src/preview3d.js');
+  const box = newCustomPiece('block');
+  box.stickers.front = sticker();
+  box.stickers.back = sticker();
+  let { c } = scene(box);
+  let surf = stickerSurfaces(c.faces3d, c.stickers, IMAGES);
+  assert.deepEqual([...new Set(surf.map((s) => s.id))].sort(), c.stickers.map((s) => s.id).sort(), 'every sticker has a surface');
+  for (const s of surf) {
+    assert.ok(s.rings[0].length >= 3 && s.fr.w > 0 && s.fr.h > 0);
+    // the surface lies in its frame's plane, facing the way the sticker does
+    const d = (p) => p[0] * s.n[0] + p[1] * s.n[1] + p[2] * s.n[2];
+    for (const p of s.rings[0]) assert.ok(Math.abs(d(p) - d(s.rings[0][0])) < 1e-6);
+  }
+  // a stacked round piece's side: one strip per edge of its outline, round the side
+  const tin = newCustomPiece('round');
+  tin.stickers.side = sticker();
+  ({ c } = scene(tin));
+  surf = stickerSurfaces(c.faces3d, c.stickers, IMAGES);
+  assert.ok(surf.length >= 40, `${surf.length} side strips`);
+  const total = surf[0].fr.w;
+  const covered = surf.reduce((t, s) => t + (s.fr.to - s.fr.from), 0);
+  assert.ok(Math.abs(covered - total) < 1e-6, 'the strips cover the side once');
+  assert.deepEqual(stickerSurfaces(c.faces3d, [], IMAGES), []);
+});

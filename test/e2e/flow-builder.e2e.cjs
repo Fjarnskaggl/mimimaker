@@ -195,11 +195,32 @@ test('flow: trace a cutout round a picture with a see-through background and sta
   assert.ok(cp.trace.pts.length > 8, 'traced round the picture');
   assert.ok(kit.images[cp.image], 'the kit keeps the picture');
   assert.equal(cp.stickers.front.image, cp.image, 'the picture is its front sticker');
-  assert.ok(Math.abs(cp.h / cp.w - 220 / 300) < 0.15, `its height follows the picture (${cp.w} × ${cp.h})`);
+  // the outline is the 300 × 220 badge with a margin and a foot under it; the panel is 88 % of the height (the rest is its base)
+  assert.ok(cp.trace.aspect > 0.75 && cp.trace.aspect < 0.95, `outline aspect ${cp.trace.aspect}`);
+  assert.ok(Math.abs((cp.h * 0.88) / cp.w - cp.trace.aspect) < 0.05, `its height follows the picture (${cp.w} × ${cp.h})`);
   const st = await page.evaluate(() => window.mimimaker.compiled.stickers);
   assert.ok(st.some((s) => s.face === 'front' && s.crop), 'its sticker is cropped to the outline');
   assert.equal(await page.getAttribute('#checks', 'data-state'), 'ok', 'it builds cleanly');
   assert.ok(await page.locator('.stage svg use.sticker').count() > 0, 'the 3D view shows it');
+  F.assertClean(page);
+  await page.context().close();
+});
+
+test('flow: the Realistic 3D view shows stickers too', async () => {
+  const page = await F.openApp(browser, URL, { webgl: true });
+  const src = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 64; c.height = 40; const g = c.getContext('2d'); g.fillStyle = '#c0392b'; g.fillRect(0, 0, 64, 40); return c.toDataURL('image/png'); });
+  await page.evaluate((src) => {
+    const kit = window.mimimaker.kit;
+    kit.images = { 'img-label': { src, w: 64, h: 40 } };
+    kit.customPieces = [{ id: 'custom-teacrate', label: 'Tea crate', shape: 'block', placement: 'floor', mat: 'board', w: 40, d: 30, h: 25,
+      stickers: { front: { image: 'img-label', fit: 'fill' }, top: { image: 'img-label', fit: 'repeat' } } }];
+    kit.items.push({ type: 'custom-teacrate', params: { w: 40, d: 30, h: 25 }, material: 'chip15', x: 20, y: 20 });
+    window.mimimaker.refresh();
+  }, src);
+  await page.click('#renderer-toggle');
+  await page.waitForSelector('.stage[data-renderer=webgl] canvas', { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelector('.stage').t6viewer?.shown().stickers >= 2, null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector('.stage').t6viewer.shown().stickersReady, null, { timeout: 10000 });
   F.assertClean(page);
   await page.context().close();
 });
