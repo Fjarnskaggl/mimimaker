@@ -170,8 +170,11 @@ be printed as hand-cut templates on A4 or US Letter.
 - **True-shape nesting** packs parts by their outlines, so small parts drop
   into window cut-outs.
 - **Cut-time estimates** and the matching machine setting for every sheet.
-- **Share links** put the whole design in the link, so anyone can open their
-  own copy, with no account and no server.
+- **Saving.** Your design saves itself in this browser as you work.
+  **File → Export project** downloads it as one `.zip`: a folder with
+  `kit.json` and your custom pieces' pictures as image files. **File → Open a
+  file…** opens that zip (or an older `.json` kit), and **File → Open a
+  folder…** opens the folder after you unzip it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/divider-dark.png">
@@ -236,7 +239,7 @@ trapezoid glue tab on the face that folds last.
 ```
 index.html, styles.css   UI shell
 src/app.js               UI controller: state, recompiling, the header, piece drawer and 3D stage, start-up
-src/app/                 kit loading, saving and cleaning; undo history; share links; downloads
+src/app/                 kit loading, saving and cleaning; project zips; undo history; share links (on hold); downloads
 src/views/               the inspector, floor plan editor, Wiring, Make, Build and Start screens
 src/kit.js               compiles a kit → parts, 3D faces, steps, sheets, warnings
 src/catalog.js           themed furniture and decor pieces
@@ -251,7 +254,7 @@ src/preview3d.js         sketch 3D preview (SVG)
 src/guide.js             printable assembly guide
 src/materials.js         materials and machines
 src/make.js              cut-time estimates and machine settings
-src/share.js             share links
+src/share.js             share links (on hold: hidden in the app until sharing is planned)
 src/pieces/              piece definitions by theme (see its README)
 src/shells/              book nook shells
 src/export/              machine files, hand-cut and print-then-cut PDFs, nesting, cost
