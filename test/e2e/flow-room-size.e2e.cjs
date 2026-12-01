@@ -80,3 +80,22 @@ test('flow: the room always has a top, in the plan and in the cut parts, unless 
   F.assertClean(page, 'the room top');
   await page.context().close();
 });
+
+test('flow: picking 1:12 in Make keeps the standard box, so every part still cuts; undo brings 1:24 back', async () => {
+  const page = await F.openApp(browser, URL);
+  const before = await F.kit(page);
+  await page.click('[data-step=make]');
+  const scale = page.locator('label.field', { hasText: 'Scale' }).locator('select');
+  await scale.selectOption('12');
+  await page.waitForFunction(() => window.mimimaker.kit.scale === 12);
+  await page.locator('.mm-toast', { hasText: /Kept the standard room box at 1:12/ }).first().waitFor({ timeout: 5000 });
+  const errors = await page.evaluate(() => window.mimimaker.compiled.warnings.filter((w) => w.level === 'error').map((w) => w.msg));
+  assert.deepEqual(errors, [], 'every part fits its sheet');
+  const after = await F.kit(page);
+  assert.ok(after.room.width < before.room.width, 'the room is smaller in real cm, the box the same');
+  await page.locator('.page.make h2').first().click();
+  await page.keyboard.press('Control+z');
+  await page.waitForFunction((w) => window.mimimaker.kit.scale === 24 && window.mimimaker.kit.room.width === w, before.room.width);
+  F.assertClean(page, 'changing the scale');
+  await page.context().close();
+});

@@ -173,3 +173,33 @@ test('an invalid or missing scale falls back to the default scale', async () => 
   const { sanitizeKit } = await import('../src/kit.js');
   assert.equal(sanitizeKit({ ...defaultKit(), scale: 30 }).scale, defaultKit().scale);
 });
+
+test('picking a larger scale keeps a standard size box to that kit size, so it still cuts', async () => {
+  const { setScale } = await import('../src/roomsizes.js');
+  const kit = defaultKit();
+  const items = kit.items.length;
+  const r = setScale(kit, 12);
+  assert.equal(kit.scale, 12);
+  assert.equal(currentPreset(kit)?.id, 'standard', 'still the standard box, now at 1:12');
+  assert.equal(r.kept, 'standard');
+  assert.ok(r.removed.length >= items - kit.items.length, 'whatever no longer fits is named');
+  assert.ok(!compileKit(kit).warnings.some((w) => w.level === 'error' && /larger than/.test(w.msg)), 'every part fits its sheet');
+  // back to 1:24: the box still fits the limits, so the room is left as it is
+  const room = { ...kit.room };
+  assert.equal(setScale(kit, 24).kept, null);
+  assert.deepEqual({ ...kit.room }, room);
+});
+
+test('a custom room too big for the limits at a new scale is brought down to the largest box', async () => {
+  const { setScale } = await import('../src/roomsizes.js');
+  const kit = defaultKit();
+  Object.assign(kit.room, roomForSize(kit, { w: 280, d: 200, h: 200 }));
+  setScale(kit, 12);
+  const f = finishedSize(kit);
+  for (const k of ['w', 'd', 'h']) assert.ok(f[k] <= SIZE_LIMITS[k][1] + 0.1, `${k} ${f[k]}`);
+  // a smaller scale only makes the box smaller: nothing changes but the scale
+  const k2 = defaultKit();
+  const room = { ...k2.room };
+  setScale(k2, 48);
+  assert.deepEqual({ ...k2.room }, room);
+});

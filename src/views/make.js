@@ -16,6 +16,8 @@ import { checkField, numberField, section, selectField } from '../ui/fields.js';
 import { ic } from '../ui/icons.js';
 import { allMachinesField, handCutButton, kitCost, machineBedFields, materialLibrary, printCutButton, sheetDownloadButtons, sheetLegend, sheetSettings, updatePrintCutButton } from '../ui/t3.js';
 import { toast } from '../ui/toast.js';
+import { ROOM_PRESETS, setScale } from '../roomsizes.js';
+import { listNames } from '../shells/refit.js';
 import { makeZip } from '../zip.js';
 import { download, slug } from '../app/files.js';
 import { stickerCard, stickerZipFiles } from '../ui/stickers.js';
@@ -60,6 +62,13 @@ export function createMakeView({ getKit, getCompiled, changed, restructured }) {
     return matLib;
   }
 
+  /** The Scale field: a scale that makes the box too big to cut shrinks the room, which can take pieces out (only Undo brings them back). */
+  function scaleField(field) {
+    field.className = 'field narrow';
+    field.querySelector('select')?.setAttribute('data-lossy', '');
+    return field;
+  }
+
   function renderMake(el) {
     if (el.dataset.key !== 'make' || !el.querySelector('.page.make')) {
       el.dataset.key = 'make';
@@ -73,7 +82,11 @@ export function createMakeView({ getKit, getCompiled, changed, restructured }) {
           h('button', { id: 'btn-zip', type: 'button', class: 'mm-btn mm-btn--primary', onclick: exportZip }, ic('download'), 'Download kit')),
         h('div', { class: 'make-setup' },
           selectField('Cutting machine', getKit().machine, Object.entries(MACHINES).map(([k, m]) => [k, m.name]), (v) => { getKit().machine = v; changed(); }),
-          Object.assign(selectField('Scale', getKit().scale, SCALES.map((sc) => [sc, `1:${sc}`]), (v) => { getKit().scale = Number(v); changed(); }), { className: 'field narrow' }),
+          scaleField(selectField('Scale', getKit().scale, SCALES.map((sc) => [sc, `1:${sc}`]), (v) => {
+            const { removed, kept } = setScale(getKit(), Number(v));
+            if (kept || removed.length) toast(`${kept ? `Kept the ${ROOM_PRESETS.find((p) => p.id === kept).name.toLowerCase()} at 1:${v}` : `Brought the room box down to the largest that cuts at 1:${v}`}${removed.length ? `, and took out ${listNames(removed)}: no room for it` : ''}.`);
+            changed();
+          })),
           allMachinesField(() => getKit(), changed)), // T3: changed() so the toggle is an undo step
         h('div', { id: 'make-calib' }),
         h('section', { class: 'calib' }, h('h3', {}, 'Sheets'), h('div', { id: 'make-legend' }), h('div', { id: 'make-sheets', class: 'sheets-grid' })),

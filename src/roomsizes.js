@@ -89,3 +89,21 @@ export function applyPreset(kit, id) {
   if (!p) return { removed: [], moved: 0 };
   return resizeRoom(kit, roomForSize(kit, p));
 }
+
+/**
+ * Set `kit`'s scale (in place). Where the room box would then be bigger than
+ * the resize limits (too big to cut), it is brought back: a standard size box
+ * stays that kit size at the new scale, any other room comes down to the
+ * largest box allowed, its contents brought along. A shell sizes its own room,
+ * so it is left alone. Returns { removed: [names], kept: preset id or null }.
+ */
+export function setScale(kit, scale) {
+  const was = kit.shell ? null : currentPreset(kit);
+  kit.scale = scale;
+  if (kit.shell) return { removed: [], kept: null };
+  const now = finishedSize(kit);
+  if (KEYS.every(([k]) => now[k] <= SIZE_LIMITS[k][1] + 0.5)) return { removed: [], kept: null };
+  const target = was || Object.fromEntries(KEYS.map(([k]) => [k, Math.min(now[k], SIZE_LIMITS[k][1])]));
+  const { removed } = resizeRoom(kit, roomForSize(kit, target));
+  return { removed, kept: was?.id ?? null };
+}
