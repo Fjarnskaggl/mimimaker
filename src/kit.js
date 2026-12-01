@@ -223,7 +223,7 @@ function cleanKitInput(kit) {
   if ('images' in out || 'customPieces' in out) {
     out.images = cleanImages(out.images, bad);
     out.customPieces = cleanCustomPieces(out.customPieces, out.images, bad);
-    syncCustomPieces(out.customPieces);
+    syncCustomPieces(out.customPieces, { prune: false });
   }
 
   // ---------------------------------------------------------------- materials
@@ -401,7 +401,7 @@ export function sanitizeKit(kit) {
 
 
 export function compileKit(kit) {
-  syncCustomPieces(kit.customPieces || []); // the pieces made in the piece builder, for this kit
+  syncCustomPieces(kit.customPieces || [], { prune: false }); // the pieces made in the piece builder, for this kit
   const warnings = [];
   const warn = (msg, level = 'warn') => warnings.push({ level, msg });
   const mats = new Map(kit.materials.map((m) => [m.id, m]));

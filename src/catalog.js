@@ -32,8 +32,13 @@ const sizeWDH = (p) => [p.w, p.d, p.h];
 // type finds them. Loading is cached by the piece's data.
 const customLoaded = new Map(); // id -> [json, entry]
 
-/** Put exactly these custom pieces in the catalogue (others made earlier leave it). */
-export function syncCustomPieces(list = []) {
+/**
+ * Put these custom pieces in the catalogue. With prune (the default) others
+ * made earlier leave it; compiling or cleaning some other kit (a thumbnail, a
+ * part count, a room type) only adds, so it never takes the open kit's
+ * pieces away.
+ */
+export function syncCustomPieces(list = [], { prune = true } = {}) {
   const keep = new Set();
   for (const cp of Array.isArray(list) ? list : []) {
     if (!cp || typeof cp.id !== 'string' || !cp.id.startsWith('custom-')) continue;
@@ -45,7 +50,7 @@ export function syncCustomPieces(list = []) {
     customLoaded.set(cp.id, [json, entry]);
     CATALOG[cp.id] = entry;
   }
-  for (const id of Object.keys(CATALOG)) {
+  if (prune) for (const id of Object.keys(CATALOG)) {
     if (id.startsWith('custom-') && !keep.has(id)) { delete CATALOG[id]; customLoaded.delete(id); }
   }
 }
