@@ -12,6 +12,7 @@
 // version, kept as the reference its tests hold the plane tests to.
 
 import { stickerImageRects } from './export/stickers.js';
+import { STICKER_INSET } from './pieces/custom.js';
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -600,7 +601,9 @@ function stickerFrames(faces, byId) {
       const v = axisV(n0), u = cross(v, n0);
       const pts = list.flatMap((e) => e.f.polys[0]);
       const [u0, u1] = span(pts, u), [v0, v1] = span(pts, v);
-      const fr = { id, u, v, off: [u0, v1], w: u1 - u0, h: v1 - v0 };
+      // a standing flat's face runs on down its tab: its sticker starts at the top and is its own height
+      const sh = byId.get(id).h + 2 * STICKER_INSET;
+      const fr = { id, u, v, off: [u0, v1], w: u1 - u0, h: sh > 0 && sh < v1 - v0 - 0.01 ? sh : v1 - v0 };
       for (const e of list) frames.set(e.f, [...(frames.get(e.f) || []), { ...fr, n: e.n }]);
       continue;
     }

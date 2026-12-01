@@ -83,6 +83,11 @@ export function stickerSheets(compiled, { paper = 'a4', mode = 'hand' } = {}) {
 export function stickerImageRects(s, image) {
   const zoom = s.zoom || 1, px = s.x ?? 0.5, py = s.y ?? 0.5;
   if (!(image?.w > 0 && image?.h > 0)) return [];
+  if (s.crop) {
+    // a cutout: the part of the picture inside its outline's frame covers the sticker
+    const [c0, c1, c2, c3] = s.crop, kx = s.w / ((c2 - c0) * image.w), ky = s.h / ((c3 - c1) * image.h);
+    return [{ x: -c0 * image.w * kx + 0, y: -c1 * image.h * ky + 0, w: image.w * kx, h: image.h * ky }];
+  }
   if (s.fit === 'repeat') {
     const k = (Math.min(s.w / image.w, s.h / image.h) * zoom) / 3;
     const tw = image.w * k, th = image.h * k;

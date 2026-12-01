@@ -8,7 +8,7 @@ import { h } from './dom.js';
 import { numberField } from './fields.js';
 import {
   CUSTOM_SHAPES, OUTLINES, STICKER_FITS, SIZE_RANGE, customFaces, customNet, customSizeKeys, newCustomPiece,
-  stickerDpi, stickerShape, dpiVerdict, imageIdFor, MAX_IMAGE_CHARS,
+  stickerDpi, stickerShape, dpiVerdict, imageIdFor, MAX_IMAGE_CHARS, traceAlpha, fitCutout, cutoutPair,
 } from '../pieces/custom.js';
 import { stickerImageRects } from '../export/stickers.js';
 
@@ -16,6 +16,7 @@ const SHAPES = {
   flat: ['Flat', 'A sign, picture, rug or cut-out: one layer of card.'],
   block: ['Block', 'A box with six faces: crates, cabinets, books.'],
   round: ['Round', 'A tin, pot or stool: a strip of card round two caps.'],
+  cutout: ['Cutout', 'Cut round a picture: a standee, a plant, a pet.'],
 };
 const OUTLINE_NAMES = { rect: 'Rectangle', arch: 'Arch', oval: 'Oval' };
 const FIT_NAMES = { fill: 'Fill', fit: 'Fit', repeat: 'Repeat' };
@@ -58,6 +59,30 @@ export async function readPicture(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 
+/** A picture's alpha channel, shrunk to `max` cells on its long side, for traceAlpha. */
+export async function pictureAlpha(src, max = 160) {
+  const img = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => reject(new Error("That picture couldn't be opened.")); i.src = src; });
+  const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.max(1, Math.round(img.naturalWidth * k)), hgt = Math.max(1, Math.round(img.naturalHeight * k));
+  const c = document.createElement('canvas');
+  c.width = w; c.height = hgt;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0, w, hgt);
+  const px = g.getImageData(0, 0, w, hgt).data, alpha = new Uint8Array(w * hgt);
+  for (let i = 0; i < alpha.length; i++) alpha[i] = px[i * 4 + 3];
+  return { alpha, w, h: hgt };
+}
+
+/** A cutout's picture with its traced outline over it, as SVG markup. */
+function cutoutSVG(cp, im) {
+  const t = cp.trace, [c0, c1, c2, c3] = t.crop;
+  const W = 100, H = 100 * t.aspect;
+  const kx = W / (c2 - c0), ky = H / (c3 - c1);
+  const d = `M${t.pts.map(([u, v]) => `${r2(u * W)} ${r2((1 - v) * H)}`).join('L')}Z`;
+  return `<svg viewBox="-4 -4 ${W + 8} ${r2(H + 8)}" role="img" aria-label="The outline it is cut along"><path class="cut-fill" d="${d}"/>`
+    + `<image href="${im.src}" x="${r2(-c0 * kx)}" y="${r2(-c1 * ky)}" width="${r2(kx)}" height="${r2(ky)}" preserveAspectRatio="none"/><path class="cut-line" d="${d}"/></svg>`;
+}
+
 /** The unfolded net as SVG markup: every face, its sticker clipped to it, the selected one ringed. */
 export function netSVG(cp, images, selected) {
   const net = customNet(cp);
@@ -97,6 +122,7 @@ export function pieceBuilder({ kit, piece = null, size = null, check, preview, o
   if (size) for (const k of customSizeKeys(draft)) if (Number.isFinite(size[k])) draft[k] = size[k];
   const pics = { ...(kit.images || {}) }; // the kit's pictures and any added here
   let tab = 'shape', face = customFaces(draft)[0], pick = Object.values(draft.stickers)[0]?.image || null, error = '';
+  const alphas = new Map(); // picture id -> its alpha channel, for tracing a cutout again
 
   const root = h('div', { id: 'builder', class: 'builder' });
   const tabs = ['shape', 'stickers', 'save'];
@@ -108,12 +134,30 @@ export function pieceBuilder({ kit, piece = null, size = null, check, preview, o
 
   /** Change the shape or where it sits, keeping the name, sizes that still apply and stickers on faces it still has. */
   function reshape(shape, opts = {}) {
-    const next = newCustomPiece(shape, { id: draft.id, label: draft.label, mat: shape === draft.shape ? draft.mat : undefined, outline: draft.outline, placement: draft.placement, stand: draft.stand, ...opts });
+    const keep = shape === 'cutout' && draft.shape === 'cutout' ? { image: draft.image, trace: draft.trace } : {};
+    const next = newCustomPiece(shape, { id: draft.id, label: draft.label, mat: shape === draft.shape ? draft.mat : undefined, outline: draft.outline, placement: draft.placement, stand: draft.stand, ...keep, ...opts });
     for (const k of customSizeKeys(next)) if (Number.isFinite(draft[k])) next[k] = draft[k];
     const faces = customFaces(next);
     for (const [f, s] of Object.entries(draft.stickers)) if (faces.includes(f)) next.stickers[f] = s;
     draft = next;
     if (!faces.includes(face)) face = faces[0];
+    render();
+    if (draft.shape === 'cutout' && draft.image && pics[draft.image] && !!draft.trace?.foot !== standsUp()) retrace();
+  }
+  const standsUp = () => draft.placement === 'floor' && draft.stand === 'up';
+
+  /** Trace the cutout round its picture again (a standing one gets a foot for its tab). */
+  async function retrace(sizeFrom = null) {
+    const id = draft.image;
+    try {
+      if (!alphas.has(id)) alphas.set(id, await pictureAlpha(pics[id].src));
+      const a = alphas.get(id), t = traceAlpha(a.alpha, a.w, a.h, { foot: standsUp() });
+      if (!t || draft.image !== id) return;
+      draft.trace = t;
+      if (sizeFrom) fitCutout(draft, sizeFrom);
+      draft.stickers.front = { image: id, fit: 'fill', zoom: 1, x: 0.5, y: 0.5, crop: t.crop };
+      error = '';
+    } catch (err) { error = err.message; }
     render();
   }
 
@@ -125,15 +169,52 @@ export function pieceBuilder({ kit, piece = null, size = null, check, preview, o
         onclick: () => { if (draft.shape !== s) reshape(s); },
       }, h('b', {}, SHAPES[s][0]), h('small', {}, SHAPES[s][1])))),
       h('label', { class: 'field' }, 'Name', h('input', { id: 'builder-name', type: 'text', maxlength: '60', value: draft.label, oninput: (e) => { draft.label = e.target.value; } })),
-      draft.shape === 'flat' ? [
-        chips('Where it goes', [['wall', 'On a wall'], ['floor', 'On the floor']], draft.placement, (v) => reshape('flat', { placement: v }), 'data-placement'),
-        draft.placement === 'floor' ? chips('How it sits', [['up', 'Stands up'], ['lie', 'Lies flat']], draft.stand, (v) => reshape('flat', { stand: v }), 'data-stand') : null,
-        chips('Outline', OUTLINES.map((o) => [o, OUTLINE_NAMES[o]]), draft.outline, (v) => { draft.outline = v; render(); }, 'data-outline'),
+      draft.shape === 'cutout' ? cutoutSection() : null,
+      draft.shape === 'flat' || draft.shape === 'cutout' ? [
+        chips('Where it goes', [['wall', 'On a wall'], ['floor', 'On the floor']], draft.placement, (v) => reshape(draft.shape, { placement: v }), 'data-placement'),
+        draft.placement === 'floor' ? chips('How it sits', [['up', 'Stands up'], ['lie', 'Lies flat']], draft.stand, (v) => reshape(draft.shape, { stand: v }), 'data-stand') : null,
+        draft.shape === 'flat' ? chips('Outline', OUTLINES.map((o) => [o, OUTLINE_NAMES[o]]), draft.outline, (v) => { draft.outline = v; render(); }, 'data-outline') : null,
       ] : null,
       chips('Material', [['card', 'Card'], ['board', 'Board']], draft.mat, (v) => { draft.mat = v; render(); }, 'data-mat'),
-      h('div', { class: sizeKeys.length >= 3 ? 'grid3' : 'grid2' }, sizeKeys.map((k) => numberField(SIZE_NAMES[k], draft[k], (v) => { draft[k] = v; refreshModel(); }, { min: SIZE_RANGE[0], max: SIZE_RANGE[1], step: 1, unit: 'cm' }))),
+      h('div', { class: sizeKeys.length >= 3 ? 'grid3' : 'grid2' }, sizeKeys.map((k) => {
+        const field = numberField(SIZE_NAMES[k], draft[k], (v) => {
+          draft[k] = v;
+          // a cutout keeps its picture's proportions: its width and height move together
+          if (draft.shape === 'cutout' && (k === 'w' || k === cutoutPair(draft))) {
+            fitCutout(draft, k);
+            for (const other of ['w', cutoutPair(draft)]) { const inp = root.querySelector(`[data-size="${other}"] input`); if (other !== k && inp) inp.value = draft[other]; }
+          }
+          refreshModel();
+        }, { min: SIZE_RANGE[0], max: SIZE_RANGE[1], step: 1, unit: 'cm' });
+        field.dataset.size = k;
+        return field;
+      })),
       h('p', { class: 'hint builder-model' }, modelLine()),
     ];
+  }
+  function cutoutSection() {
+    const input = h('input', {
+      id: 'builder-cutout-picture', type: 'file', accept: 'image/png,image/webp,image/jpeg', class: 'sr-only',
+      onchange: async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const p = await readPicture(file);
+          pics[p.id] = { src: p.src, w: p.w, h: p.h, name: p.name };
+          draft.image = p.id;
+          if (/^My (cut-out|box|sign|tin|piece)$/.test(draft.label.trim()) && p.name) { draft.label = p.name.slice(0, 60); const n = root.querySelector('#builder-name'); if (n) n.value = draft.label; }
+          await retrace('w');
+          if (!/^data:image\/png/.test(p.src)) error = 'This picture has no see-through background, so it is cut as a rectangle. A PNG cut out from its background traces round the shape.';
+        } catch (err) { error = err.message; }
+        render();
+      },
+    });
+    const im = draft.image && pics[draft.image];
+    return h('div', { class: 'builder-cutout' },
+      im && draft.trace ? h('div', { class: 'builder-cutout-pic', html: cutoutSVG(draft, im) }) : null,
+      h('p', { class: 'hint' }, im ? 'Cut along the dashed line. Pick another picture to change it.' : 'Pick a picture with a see-through background: the piece is cut round it, and the picture is printed as its sticker.'),
+      h('label', { class: 'mm-btn mm-btn--sm' }, input, im ? 'Change picture' : 'Pick a picture'),
+      error ? h('p', { class: 'hint warn', role: 'alert' }, error) : null);
   }
   const modelLine = () => `Real size, in cm. Cut at 1:${kit.scale}, it is ${customSizeKeys(draft).map((k) => mm(draft[k])).join(' × ')} mm.`;
   function refreshModel() {
@@ -154,7 +235,8 @@ export function pieceBuilder({ kit, piece = null, size = null, check, preview, o
 
   function putSticker(f, image) {
     const old = draft.stickers[f];
-    draft.stickers[f] = { image, fit: old?.fit || 'fill', zoom: old?.zoom ?? 1, x: old?.x ?? 0.5, y: old?.y ?? 0.5 };
+    const own = draft.shape === 'cutout' && f === 'front' && image === draft.image && draft.trace; // its own picture lines up with its outline
+    draft.stickers[f] = own ? { image, fit: 'fill', zoom: 1, x: 0.5, y: 0.5, crop: draft.trace.crop } : { image, fit: old?.fit || 'fill', zoom: old?.zoom ?? 1, x: old?.x ?? 0.5, y: old?.y ?? 0.5 };
   }
 
   function stickersTab() {
@@ -231,7 +313,7 @@ export function pieceBuilder({ kit, piece = null, size = null, check, preview, o
         editing ? h('button', { type: 'button', class: 'mm-btn mm-btn--sm mm-btn--danger', 'data-action': 'delete-piece', onclick: () => onDelete(draft.id) }, 'Delete piece') : null),
     ];
   }
-  const usedPics = () => Object.fromEntries(Object.values(draft.stickers).map((s) => [s.image, pics[s.image]]).filter(([, v]) => v));
+  const usedPics = () => Object.fromEntries([...Object.values(draft.stickers).map((s) => s.image), draft.image].filter((id) => id && pics[id]).map((id) => [id, pics[id]]));
   function save(add) {
     draft.label = draft.label.trim().replace(/[<>]/g, '') || 'My piece';
     onSave(structuredClone(draft), usedPics(), { add });

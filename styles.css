@@ -647,7 +647,12 @@ dialog.start::backdrop { background: rgba(23, 14, 6, .5); }
 .builder-tabs [role=tab] { flex: 1; height: var(--control-h-sm); border: 0; border-bottom: 3px solid transparent; background: transparent; font: 600 13px/1 var(--font-sans); color: var(--ink-muted); }
 .builder-tabs [role=tab][aria-selected=true] { color: var(--ink); border-bottom-color: var(--caramel-edge); }
 .builder-panel { display: grid; gap: var(--space-3); align-content: start; }
-.builder-shapes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.builder-shapes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.builder-cutout { display: grid; gap: var(--space-2); justify-items: start; }
+.builder-cutout-pic { justify-self: stretch; padding: var(--space-2); border-radius: var(--radius-cut-md); background: var(--stage); }
+.builder-cutout-pic svg { display: block; width: 100%; max-height: 200px; }
+.builder-cutout .cut-fill { fill: var(--surface); }
+.builder-cutout .cut-line { fill: none; stroke: var(--ink); stroke-width: .8; stroke-dasharray: 3 2; }
 .builder-shape { display: grid; gap: 2px; align-content: start; padding: var(--space-2); height: auto; text-align: left; border: 1.5px solid var(--line-control); border-radius: var(--radius-cut-md); background: transparent; white-space: normal; }
 .builder-shape b { font: 700 13px/17px var(--font-sans); }
 .builder-shape small { font: 500 11px/14px var(--font-sans); color: var(--ink-muted); }

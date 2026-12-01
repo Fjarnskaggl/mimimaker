@@ -8,7 +8,7 @@
 // id such as "img-3f9a…". A sticker names a picture and how it fills its face.
 
 /** What the builder can make. */
-export const CUSTOM_SHAPES = ['flat', 'block', 'round'];
+export const CUSTOM_SHAPES = ['flat', 'block', 'round', 'cutout'];
 /** Outlines of a flat. */
 export const OUTLINES = ['rect', 'arch', 'oval'];
 /** How a flat on the floor sits: stood up in a little base, or lying down like a rug. */
@@ -41,6 +41,12 @@ export function customFaces(cp) {
   if (cp.shape === 'round') return ['side', 'top'];
   return cp.placement === 'wall' ? ['front'] : ['front', 'back']; // a wall flat's back is glued to the wall
 }
+/** A flat or a cutout: one layer of card, on a wall, standing in a base or lying down. */
+const flatLike = (cp) => cp.shape === 'flat' || cp.shape === 'cutout';
+/** The size that follows a cutout's picture: its height, or its depth when it lies down. */
+export const cutoutPair = (cp) => (cp.placement === 'floor' && cp.stand === 'lie' ? 'd' : 'h');
+/** How much of a standing flat's height is the panel (the rest is its base). */
+const PANEL_SHARE = 0.88;
 
 const DEFAULT_SIZE = {
   block: { w: 40, d: 30, h: 25 },
@@ -49,7 +55,7 @@ const DEFAULT_SIZE = {
   'flat-up': { w: 30, d: 10, h: 40 },
   'flat-lie': { w: 60, d: 40 },
 };
-const sizeKey = (cp) => (cp.shape === 'flat' ? `flat-${cp.placement === 'wall' ? 'wall' : cp.stand}` : cp.shape);
+const sizeKey = (cp) => (flatLike(cp) ? `flat-${cp.placement === 'wall' ? 'wall' : cp.stand}` : cp.shape);
 /** The size settings (cm) a custom piece has: w, d, h, or fewer for a flat. */
 export const customSizeKeys = (cp) => Object.keys(DEFAULT_SIZE[sizeKey(cp)]);
 
@@ -61,18 +67,215 @@ function randomId() {
 export function newCustomPiece(shape = 'block', opts = {}) {
   const cp = {
     id: opts.id ?? `custom-${randomId()}`,
-    label: opts.label ?? ({ flat: 'My sign', block: 'My box', round: 'My tin' }[shape] || 'My piece'),
+    label: opts.label ?? ({ flat: 'My sign', block: 'My box', round: 'My tin', cutout: 'My cut-out' }[shape] || 'My piece'),
     shape: CUSTOM_SHAPES.includes(shape) ? shape : 'block',
     placement: shape === 'round' ? 'floor' : opts.placement === 'wall' ? 'wall' : opts.placement === 'floor' ? 'floor' : shape === 'flat' ? 'wall' : 'floor',
-    mat: opts.mat === 'card' || opts.mat === 'board' ? opts.mat : shape === 'flat' ? 'card' : 'board',
+    mat: opts.mat === 'card' || opts.mat === 'board' ? opts.mat : shape === 'flat' || shape === 'cutout' ? 'card' : 'board',
     stickers: {},
   };
-  if (cp.shape === 'flat') {
-    cp.outline = OUTLINES.includes(opts.outline) ? opts.outline : 'rect';
-    if (cp.placement === 'floor') cp.stand = STANDS.includes(opts.stand) ? opts.stand : 'up';
+  if (cp.shape === 'flat') cp.outline = OUTLINES.includes(opts.outline) ? opts.outline : 'rect';
+  if (flatLike(cp) && cp.placement === 'floor') cp.stand = STANDS.includes(opts.stand) ? opts.stand : 'up';
+  if (cp.shape === 'cutout') {
+    // traced round its picture's see-through background (traceAlpha); a fresh one gets a round blob
+    if (typeof opts.image === 'string' && IMAGE_ID_RE.test(opts.image)) cp.image = opts.image;
+    const trace = opts.trace === undefined ? defaultTrace(cp.placement === 'floor' && cp.stand === 'up') : opts.trace;
+    if (validTrace(trace)) cp.trace = structuredClone(trace);
   }
   for (const [k, v] of Object.entries(DEFAULT_SIZE[sizeKey(cp)])) cp[k] = isNum(opts[k]) ? clamp(opts[k], ...SIZE_RANGE) : v;
+  if (cp.shape === 'cutout' && cp.trace && !isNum(opts[cutoutPair(cp)])) fitCutout(cp, 'w');
+  if (cp.shape === 'cutout' && cp.image) cp.stickers.front = { image: cp.image, fit: 'fill', zoom: 1, x: 0.5, y: 0.5, ...(cp.trace ? { crop: cp.trace.crop } : {}) };
   return cp;
+}
+
+/** Keep a cutout's picture in proportion: set the other size from `from` ('w', or its height or depth). */
+export function fitCutout(cp, from = 'w') {
+  const pair = cutoutPair(cp), share = pair === 'h' && cp.placement === 'floor' ? PANEL_SHARE : 1;
+  const a = cp.trace?.aspect;
+  if (!(a > 0)) return cp;
+  if (from === 'w') cp[pair] = Math.round(clamp((cp.w * a) / share, ...SIZE_RANGE));
+  else cp.w = Math.round(clamp((cp[pair] * share) / a, ...SIZE_RANGE));
+  return cp;
+}
+
+/** A trace as stored: { pts: [[u, v]…] in [0, 1] (v up), crop: [x0, y0, x1, y1] of the picture, aspect, foot }. */
+function validTrace(t) {
+  if (!isObj(t) || !Array.isArray(t.pts) || t.pts.length < 3 || t.pts.length > MAX_TRACE_POINTS) return false;
+  if (!t.pts.every((q) => Array.isArray(q) && q.length === 2 && q.every((v) => isNum(v) && v >= 0 && v <= 1))) return false;
+  if (!Array.isArray(t.crop) || t.crop.length !== 4 || !t.crop.every((v) => isNum(v) && v >= -1 && v <= 2) || !(t.crop[2] > t.crop[0] && t.crop[3] > t.crop[1])) return false;
+  return isNum(t.aspect) && t.aspect > 0.01 && t.aspect < 100 && (t.foot === undefined || typeof t.foot === 'boolean');
+}
+
+let defaultTraces = null;
+function defaultTrace(foot) {
+  defaultTraces ||= [false, true].map((f) => {
+    const n = 48, a = new Uint8Array(n * n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) a[y * n + x] = Math.hypot((x + 0.5 - 24) / 20, (y + 0.5 - 24) / 16) <= 1 ? 255 : 0;
+    return traceAlpha(a, n, n, { foot: f });
+  });
+  return defaultTraces[foot ? 1 : 0];
+}
+
+// ------------------------------------------------------------ tracing
+/** At most this many corners in a traced outline. */
+export const MAX_TRACE_POINTS = 200;
+
+/**
+ * Trace round the opaque part of a picture: `alpha` is its alpha channel
+ * (0–255, w × h, row by row, a small copy of the picture). The outline goes
+ * a little outside the picture (a margin, as a sticker's white border),
+ * fills its holes and keeps its biggest island. With `foot`, a bar is added
+ * under the middle half, so the outline has a flat bottom there for a
+ * standing piece's tab. Returns { pts (v up, 0–1 over the outline's frame),
+ * crop (the frame as fractions of the picture), aspect (frame height ÷
+ * width), foot }, or null when the picture has nothing opaque.
+ */
+export function traceAlpha(alpha, w, h, { foot = false, margin = null } = {}) {
+  const r = margin ?? Math.max(1, Math.round(0.02 * Math.max(w, h)));
+  const P = r + 1, extra = foot ? Math.max(4, Math.round(0.1 * h)) : 0;
+  const W = w + 2 * P, H = h + 2 * P + extra;
+  const at = (x, y) => y * W + x;
+  let g = new Uint8Array(W * H);
+  let any = false;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (alpha[y * w + x] > 127) { g[at(x + P, y + P)] = 1; any = true; }
+  if (!any) return null;
+  // margin: grow by r cells (round)
+  const disk = [];
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dy * dy <= r * r + r) disk.push([dx, dy]);
+  const grown = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!g[at(x, y)]) continue;
+    for (const [dx, dy] of disk) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < W && Y < H) grown[at(X, Y)] = 1; }
+  }
+  g = grown;
+  const flood = (start, ok) => { // cells reached from `start` over cells where ok()
+    const seen = new Uint8Array(W * H), stack = [...start];
+    for (const i of start) seen[i] = 1;
+    while (stack.length) {
+      const i = stack.pop(), x = i % W, y = (i - x) / W;
+      for (const [X, Y] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+        if (X < 0 || Y < 0 || X >= W || Y >= H) continue;
+        const j = at(X, Y);
+        if (!seen[j] && ok(j)) { seen[j] = 1; stack.push(j); }
+      }
+    }
+    return seen;
+  };
+  // fill holes: whatever the outside can't reach is inside
+  const border = [];
+  for (let x = 0; x < W; x++) { if (!g[at(x, 0)]) border.push(at(x, 0)); if (!g[at(x, H - 1)]) border.push(at(x, H - 1)); }
+  for (let y = 0; y < H; y++) { if (!g[at(0, y)]) border.push(at(0, y)); if (!g[at(W - 1, y)]) border.push(at(W - 1, y)); }
+  const outside = flood(border, (j) => !g[j]);
+  for (let i = 0; i < g.length; i++) g[i] = outside[i] ? 0 : 1;
+  // the biggest island
+  const keepBiggest = () => {
+    const done = new Uint8Array(W * H);
+    let best = null, bestN = 0;
+    for (let i = 0; i < g.length; i++) {
+      if (!g[i] || done[i]) continue;
+      const isl = flood([i], (j) => g[j] === 1);
+      let n = 0;
+      for (let j = 0; j < isl.length; j++) if (isl[j]) { done[j] = 1; n++; }
+      if (n > bestN) { bestN = n; best = isl; }
+    }
+    for (let i = 0; i < g.length; i++) g[i] = best[i] ? 1 : 0;
+  };
+  keepBiggest();
+  const box = () => {
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (g[at(x, y)]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    return [x0, y0, x1, y1];
+  };
+  let [x0, y0, x1, y1] = box();
+  let bottom = null;
+  if (foot) {
+    // a bar under the middle half, joined up to the shape above it
+    const bw = x1 - x0 + 1, cA = x0 + Math.floor(0.25 * bw), cB = x0 + Math.ceil(0.75 * bw) - 1;
+    const rows = Math.max(3, Math.round(0.08 * (y1 - y0 + 1)));
+    for (let x = cA; x <= cB; x++) {
+      for (let y = y1 + 1; y <= Math.min(H - 1, y1 + rows); y++) g[at(x, y)] = 1;
+      let y = y1;
+      while (y >= y0 && !g[at(x, y)]) y--;
+      if (y >= y0) for (let k = y + 1; k <= y1; k++) g[at(x, k)] = 1;
+    }
+    keepBiggest();
+    [x0, y0, x1, y1] = box();
+    bottom = y1 + 1; // the bar's flat bottom, in corner coordinates
+  }
+  // the outline: cell edges with the shape on their right (clockwise, y down), followed round
+  const out = new Map();
+  const edge = (a, b) => { const k = `${a[0]},${a[1]}`; if (!out.has(k)) out.set(k, []); out.get(k).push([a, b]); };
+  const on = (x, y) => x >= 0 && y >= 0 && x < W && y < H && g[at(x, y)] === 1;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    if (!on(x, y)) continue;
+    if (!on(x, y - 1)) edge([x, y], [x + 1, y]);
+    if (!on(x + 1, y)) edge([x + 1, y], [x + 1, y + 1]);
+    if (!on(x, y + 1)) edge([x + 1, y + 1], [x, y + 1]);
+    if (!on(x - 1, y)) edge([x, y + 1], [x, y]);
+  }
+  let first = null;
+  for (const list of out.values()) { first = list[0]; break; }
+  const loop = [];
+  let e = first;
+  for (let guard = 0; e && guard < 4 * W * H; guard++) {
+    loop.push(e[0]);
+    const list = out.get(`${e[1][0]},${e[1][1]}`);
+    if (!list?.length) break;
+    // at a pinch, turn right: it keeps an island's outline to itself
+    const d = [e[1][0] - e[0][0], e[1][1] - e[0][1]], right = [-d[1], d[0]];
+    let k = list.findIndex((n) => n[1][0] - n[0][0] === right[0] && n[1][1] - n[0][1] === right[1]);
+    if (k < 0) k = list.findIndex((n) => n[1][0] - n[0][0] === d[0] && n[1][1] - n[0][1] === d[1]);
+    if (k < 0) k = 0;
+    const next = list.splice(k, 1)[0];
+    if (next === first) break;
+    e = next;
+  }
+  // corners only
+  let pts = loop.filter((p, i) => {
+    const a = loop[(i + loop.length - 1) % loop.length], b = loop[(i + 1) % loop.length];
+    return (p[0] - a[0]) * (b[1] - p[1]) - (p[1] - a[1]) * (b[0] - p[0]) !== 0;
+  });
+  // simplify, keeping the foot's bottom corners where they are
+  for (let eps = 0.75; ; eps *= 1.4) {
+    const s = simplifyRing(pts, eps, bottom == null ? () => false : (p) => p[1] === bottom);
+    if (s.length <= MAX_TRACE_POINTS || eps > 50) { pts = s; break; }
+  }
+  const fw = x1 + 1 - x0, fh = y1 + 1 - y0;
+  const round4 = (v) => Math.round(v * 1e4) / 1e4;
+  return {
+    pts: pts.map(([x, y]) => [round4((x - x0) / fw), round4((y1 + 1 - y) / fh)]),
+    crop: [(x0 - P) / w, (y0 - P) / h, (x1 + 1 - P) / w, (y1 + 1 - P) / h].map(round4),
+    aspect: round4(fh / fw),
+    foot,
+  };
+}
+
+/** Douglas–Peucker round a closed ring; anchor(p) points are always kept. */
+function simplifyRing(pts, eps, anchor) {
+  if (pts.length <= 4) return pts;
+  let keep = pts.map((p) => anchor(p));
+  if (!keep.some(Boolean)) {
+    // split at the first point and the one farthest from it
+    let far = 0, fd = -1;
+    pts.forEach((p, i) => { const d = Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]); if (d > fd) { fd = d; far = i; } });
+    keep[0] = true; keep[far] = true;
+  }
+  const n = pts.length, idx = keep.map((k, i) => (k ? i : -1)).filter((i) => i >= 0);
+  const mark = new Array(n).fill(false);
+  idx.forEach((i) => { mark[i] = true; });
+  const dp = (a, b) => { // indexes round the ring from a to b
+    const A = pts[a % n], B = pts[b % n];
+    let best = -1, bd = eps;
+    for (let i = a + 1; i < b; i++) {
+      const p = pts[i % n], L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      const d = L ? Math.abs((B[0] - A[0]) * (A[1] - p[1]) - (A[0] - p[0]) * (B[1] - A[1])) / L : Math.hypot(p[0] - A[0], p[1] - A[1]);
+      if (d > bd) { bd = d; best = i; }
+    }
+    if (best < 0) return;
+    mark[best % n] = true;
+    dp(a, best); dp(best, b);
+  };
+  idx.forEach((a, k) => { const b = k + 1 < idx.length ? idx[k + 1] : idx[0] + n; dp(a, b); });
+  return pts.filter((_, i) => mark[i]);
 }
 
 // ------------------------------------------------------------ piece data
@@ -113,6 +316,33 @@ function standingOutline(outline) {
   return { poly: pts };
 }
 
+/** A flat's outline over [0, W] × [0, H]: its outline, or a cutout's trace. */
+function shapeOf(cp, W, H) {
+  if (cp.shape !== 'cutout') return outlineShape(cp.outline, W, H);
+  if (!cp.trace) return outlineShape('rect', W, H);
+  return { poly: cp.trace.pts.map(([u, v]) => [`${f(u)} * ${W}`, `${f(v)} * ${H}`]) };
+}
+
+/**
+ * A standing cutout's trace with the tab under it: the trace's foot has a
+ * flat bottom across its middle half, and the tab drops from there. A trace
+ * without one stands as a rectangle.
+ */
+function standingTrace(trace) {
+  const pts = trace?.pts || [];
+  const k = pts.findIndex((p, i) => { const q = pts[(i + 1) % pts.length]; return p[1] === 0 && q[1] === 0 && Math.min(p[0], q[0]) <= 0.25 + 1e-9 && Math.max(p[0], q[0]) >= 0.75 - 1e-9; });
+  if (!trace?.foot || k < 0) return standingOutline('rect');
+  const L = '(W - tw) / 2', R = '(W + tw) / 2';
+  const out = [];
+  pts.forEach(([u, v], i) => {
+    out.push([`${f(u)} * W`, `sh + ${f(v)} * H`]);
+    if (i !== k) return;
+    const ltr = pts[(k + 1) % pts.length][0] > u;
+    out.push(...(ltr ? [[L, 'sh'], [L, 0], [R, 0], [R, 'sh']] : [[R, 'sh'], [R, 0], [L, 0], [L, 'sh']]));
+  });
+  return { poly: out };
+}
+
 /** The declarative piece data for a custom piece (see README.md). */
 export function customPieceDef(cp) {
   const keys = customSizeKeys(cp);
@@ -131,10 +361,10 @@ export function customPieceDef(cp) {
     def.components = [{ kind: 'prism', name, outline: { ellipse: ['w / 2', 'd / 2', 'w / 2', 'd / 2', 48] }, h: 'h' }];
   } else if (cp.placement === 'wall') {
     def.size = ['w', 0, 'h'];
-    def.components = [{ kind: 'flat', name, wall: true, surface: true, polys: [outlineShape(cp.outline, 'w', 'h')] }];
+    def.components = [{ kind: 'flat', name, wall: true, surface: true, polys: [shapeOf(cp, 'w', 'h')] }];
   } else if (cp.stand === 'lie') {
     def.size = ['w', 'd', 0];
-    def.components = [{ kind: 'flat', name, plane: { floor: { z: 0.05 } }, surface: true, polys: [outlineShape(cp.outline, 'w', 'd')] }];
+    def.components = [{ kind: 'flat', name, plane: { floor: { z: 0.05 } }, surface: true, polys: [shapeOf(cp, 'w', 'd')] }];
   } else {
     // stood up in a little base box: a tab under the panel drops through a
     // slot in the base's top and rests on its bottom
@@ -146,10 +376,10 @@ export function customPieceDef(cp) {
     };
     def.components = [
       { kind: 'box', name: 'Base', size: ['W', 'B', 'bh'], faces: 'all', holes: { top: [{ rect: ['(W - tw) / 2 - 0.2', '(B - slot) / 2', 'tw + 0.4', 'slot'] }] } },
-      { kind: 'flat', name, plane: { upright: { y: '(B - t) / 2', z: 't' } }, polys: [standingOutline(cp.outline)] },
+      { kind: 'flat', name, plane: { upright: { y: '(B - t) / 2', z: 't' } }, polys: [cp.shape === 'cutout' ? standingTrace(cp.trace) : standingOutline(cp.outline)] },
     ];
   }
-  if (cp.shape === 'flat' && cp.placement === 'wall') def.note = 'Glue it flat to the wall with a glue stick.';
+  if (flatLike(cp) && cp.placement === 'wall') def.note = 'Glue it flat to the wall with a glue stick.';
   return def;
 }
 
@@ -175,6 +405,7 @@ function cleanSticker(s, faceOk) {
   out.zoom = isNum(s.zoom) ? clamp(s.zoom, 1, 8) : 1;
   out.x = isNum(s.x) ? clamp(s.x, 0, 1) : 0.5;
   out.y = isNum(s.y) ? clamp(s.y, 0, 1) : 0.5;
+  if (Array.isArray(s.crop) && s.crop.length === 4 && s.crop.every((v) => isNum(v) && v >= -1 && v <= 2) && s.crop[2] > s.crop[0] && s.crop[3] > s.crop[1]) out.crop = s.crop.slice();
   return out;
 }
 
@@ -197,7 +428,12 @@ export function cleanCustomPieces(raw, images, bad = () => {}) {
     let label = typeof cp.label === 'string' ? cp.label.replace(/[<>]/g, '').trim() : '';
     if (label.length > LABEL_MAX) { bad(at('label'), `is longer than ${LABEL_MAX} characters`); label = label.slice(0, LABEL_MAX); }
     if (cp.outline !== undefined && !OUTLINES.includes(cp.outline)) bad(at('outline'), `must be one of ${OUTLINES.join(', ')}`);
-    const c = newCustomPiece(cp.shape, { ...cp, label: label || 'My piece', w: undefined, d: undefined, h: undefined });
+    const c = newCustomPiece(cp.shape, { ...cp, label: label || 'My piece', w: undefined, d: undefined, h: undefined, image: undefined, trace: cp.shape === 'cutout' ? (cp.trace ?? null) : undefined });
+    if (cp.shape === 'cutout') {
+      if (cp.trace !== undefined && !c.trace) bad(at('trace'), 'is not an outline; the cutout is cut as a rectangle');
+      if (typeof cp.image === 'string' && Object.hasOwn(images, cp.image)) c.image = cp.image;
+      else if (cp.image !== undefined) bad(at('image'), 'needs a picture the kit has');
+    }
     for (const k of customSizeKeys(c)) {
       if (!(k in cp)) continue;
       if (!isNum(cp[k])) bad(at(k), 'must be a number of cm');
@@ -222,7 +458,8 @@ export function cleanCustomPieces(raw, images, bad = () => {}) {
 export function stickerDpi(sticker, image) {
   if (!image?.w || !image?.h || !(sticker.w > 0) || !(sticker.h > 0)) return 0;
   const zoom = sticker.zoom || 1;
-  const across = image.w / (sticker.w / 25.4), down = image.h / (sticker.h / 25.4);
+  const c = sticker.crop || [0, 0, 1, 1]; // a cutout's sticker shows only its outline's part of the picture
+  const across = (image.w * (c[2] - c[0])) / (sticker.w / 25.4), down = (image.h * (c[3] - c[1])) / (sticker.h / 25.4);
   // fill covers the face (the picture is cropped): the direction it is
   // stretched most in sets it; fit and repeat show the whole picture
   return (sticker.fit === 'fill' ? Math.min(across, down) : Math.max(across, down)) / zoom;
@@ -252,7 +489,7 @@ export function stickerShape(cp, face, p, { t = 1.5, mf = 3 } = {}) {
       H = p.h;
     } else { [W, H] = [p.w, p.d]; outline = 'oval'; }
   } else {
-    outline = cp.outline;
+    outline = cp.shape === 'cutout' ? (cp.trace ? 'trace' : 'rect') : cp.outline;
     if (cp.placement === 'wall') [W, H] = [p.w, p.h];
     else if (cp.stand === 'lie') [W, H] = [p.w, p.d];
     else {
@@ -263,6 +500,7 @@ export function stickerShape(cp, face, p, { t = 1.5, mf = 3 } = {}) {
   }
   const w = W - 2 * STICKER_INSET, h = H - 2 * STICKER_INSET;
   if (!(w > 0.5 && h > 0.5)) return null;
+  if (outline === 'trace') return { w, h, polys: [cp.trace.pts.map(([u, v]) => [u * w, v * h])] };
   const poly = outline === 'oval' ? ellipsePoly(w / 2, h / 2, w / 2, h / 2, 48) : outline === 'arch' ? archPoly(0, 0, w, h) : rectPoly(0, 0, w, h);
   return { w, h, polys: [poly] };
 }
@@ -272,6 +510,7 @@ export function stickerShape(cp, face, p, { t = 1.5, mf = 3 } = {}) {
 export function usedImages(pieces = [], pool = {}) {
   const out = {};
   for (const cp of pieces) {
+    if (typeof cp?.image === 'string' && Object.hasOwn(pool, cp.image)) out[cp.image] = pool[cp.image]; // a cutout's own picture
     for (const s of Object.values(cp?.stickers || {})) {
       if (s && typeof s.image === 'string' && Object.hasOwn(pool, s.image)) out[s.image] = pool[s.image];
     }
