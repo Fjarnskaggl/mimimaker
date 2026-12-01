@@ -23,3 +23,9 @@ test('the File menu exports the project as a zip and opens a zip, a folder or a 
   assert.match(tag('folder-open'), /webkitdirectory/);
   assert.match(html, /for="folder-open"[^>]*>[^<]*Open a folder/);
 });
+
+test('messages point to File → Export project, not the old Save as a file', () => {
+  for (const f of ['../src/app.js', '../src/share.js']) {
+    assert.doesNotMatch(readFileSync(new URL(f, import.meta.url), 'utf8'), /Save as a file/, f);
+  }
+});

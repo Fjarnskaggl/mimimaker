@@ -21,7 +21,7 @@ function kitWithPictures() {
   cp.stickers.front = { image: 'img-front', fit: 'fill', zoom: 1, x: 0.5, y: 0.5 };
   cp.stickers.top = { image: 'img-top', fit: 'fit', zoom: 1, x: 0.5, y: 0.5 };
   kit.images = {
-    'img-front': { src: `data:image/png;base64,${PNG_B64}`, w: 1, h: 1 },
+    'img-front': { src: `data:image/png;base64,${PNG_B64}`, w: 1, h: 1, name: "Grandma's cat" },
     'img-top': { src: `data:image/jpeg;base64,${JPG_B64}`, w: 2, h: 3 },
   };
   kit.customPieces = [cp];
@@ -42,7 +42,7 @@ test('projectZip: a folder named after the room, with kit.json and each picture 
   assert.ok(files['tiny-caf/README.txt'], 'a note on how to open it again');
   const saved = JSON.parse(new TextDecoder().decode(files['tiny-caf/kit.json']));
   // kit.json names the picture files instead of holding the pictures
-  assert.deepEqual(saved.images['img-front'], { file: 'pictures/img-front.png', w: 1, h: 1 });
+  assert.deepEqual(saved.images['img-front'], { file: 'pictures/img-front.png', w: 1, h: 1, name: "Grandma's cat" });
   assert.equal(JSON.stringify(saved).includes('base64'), false);
   // the kit on screen is untouched
   assert.match(kit.images['img-front'].src, /^data:image\/png;base64,/);
@@ -140,3 +140,39 @@ function crc32(b) {
   for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; }
   return ~c >>> 0;
 }
+
+test('a picture keeps its name through export and open', async () => {
+  const kit = kitWithPictures();
+  const opened = normalizeKit(kitFromProjectFiles(await readZip(projectZip(kit).data)).kit);
+  assert.equal(opened.images['img-front'].name, "Grandma's cat");
+});
+
+test('a folder or zip without kit.json does not open some other JSON as a blank room', async () => {
+  const json = (o) => new TextEncoder().encode(JSON.stringify(o));
+  assert.throws(() => kitFromProjectFiles([
+    { name: 'app/package.json', data: json({ name: 'app', version: '1.0.0' }) },
+    { name: 'app/tsconfig.json', data: json({ compilerOptions: {} }) },
+  ]), /no mimimaker kit/i);
+  // a kit saved under another name still opens when it looks like a kit
+  const kit = kitWithPictures();
+  const found = kitFromProjectFiles([
+    { name: 'stuff/package.json', data: json({ name: 'x' }) },
+    { name: 'stuff/my-room.json', data: json(kit) },
+  ]);
+  assert.equal(found.kit.name, 'Tiny Café');
+});
+
+test('pictures go back into a gallery file only when it is the gallery format', async () => {
+  const kit = kitWithPictures();
+  const files = await readZip(projectZip(kit).data);
+  const j = files.find((f) => f.name.endsWith('kit.json'));
+  const inner = JSON.parse(new TextDecoder().decode(j.data));
+  j.data = new TextEncoder().encode(JSON.stringify({ format: 'mimimaker-kit', version: 1, meta: {}, kit: inner }));
+  const { kit: raw, missing } = kitFromProjectFiles(files);
+  assert.deepEqual(missing, []);
+  assert.match(raw.kit.images['img-front'].src, /^data:image\/png/);
+  // some other wrapper is not unwrapped: its pictures are its own business
+  j.data = new TextEncoder().encode(JSON.stringify({ format: 'other', kit: inner, room: {} }));
+  const other = kitFromProjectFiles(files).kit;
+  assert.equal(other.kit.images['img-front'].src, undefined);
+});

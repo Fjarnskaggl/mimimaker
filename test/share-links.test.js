@@ -40,11 +40,11 @@ test('links made before this change still open', async () => {
   assert.deepEqual(await decodeKit(await oldLink(kit)), kit);
 });
 
-test('linkSizeNote warns only for long links and points to Save as a file', () => {
+test('linkSizeNote warns only for long links and points to Export project', () => {
   assert.equal(linkSizeNote(LONG_LINK), null);
   const note = linkSizeNote(LONG_LINK + 1);
   assert.match(note, /long/i);
-  assert.match(note, /Save as a file/);
+  assert.match(note, /Export project/);
   assert.match(note, new RegExp(String(LONG_LINK + 1).replace(/\B(?=(\d{3})+$)/g, ',')));
 });
 
