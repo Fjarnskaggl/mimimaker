@@ -125,12 +125,31 @@ test('flow: a piece can be deleted from the builder, taking its copies out of th
   await page.locator('#drawer .chip', { hasText: 'My pieces' }).click();
   await page.click('#drawer [data-action=make-piece]');
   await page.locator('#builder [data-shape=flat]').click();
+  await page.locator('#builder [data-placement=wall]').click();
   await page.locator('#builder [data-outline=arch]').click();
   await page.locator('#builder [role=tab]', { hasText: 'Save' }).click();
   await page.locator('#builder [data-action=save-add]').click();
   let kit = await F.kit(page);
   const n = kit.items.length;
   assert.equal(kit.customPieces[0].outline, 'arch');
+
+  // moved from the wall to the floor: the copy in the room is placed again, on the floor
+  assert.ok(kit.items.at(-1).wall, 'a wall piece starts on a wall');
+  await page.locator('#sidebar [data-action=edit-piece]').click();
+  await page.locator('#builder [data-placement=floor]').click();
+  await page.locator('#builder [role=tab]', { hasText: 'Save' }).click();
+  await page.locator('#builder [data-action=save]').click();
+  kit = await F.kit(page);
+  const moved = kit.items.at(-1);
+  assert.equal(kit.customPieces[0].placement, 'floor');
+  assert.ok(Number.isFinite(moved.x) && Number.isFinite(moved.y) && moved.wall === undefined, `placed on the floor: ${JSON.stringify(moved)}`);
+  assert.ok(moved.x > 0 || moved.y > 0, 'not dropped in the corner');
+
+  // undo while the builder is open closes it, so it can't save over the older kit
+  await page.locator('#sidebar [data-action=edit-piece]').click();
+  await page.click('#btn-undo');
+  assert.equal(await page.locator('#builder').count(), 0, 'undo closes the builder');
+  await page.click('#btn-redo');
 
   await page.locator('#sidebar [data-action=edit-piece]').click();
   await page.locator('#builder [role=tab]', { hasText: 'Save' }).click();
