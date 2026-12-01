@@ -9,6 +9,7 @@
 
 import { makeZip } from '../zip.js';
 import { slug } from './files.js';
+import { FORMAT } from '../share.js';
 
 const EXT = { png: 'png', jpeg: 'jpg', webp: 'webp' };
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
@@ -47,7 +48,7 @@ export function projectZip(kit) {
     if (!m) continue;
     const file = `pictures/${id}.${EXT[m[1]]}`;
     files.push({ name: `${folder}/${file}`, data: b64ToBytes(m[2]) });
-    images[id] = { file, w: img.w, h: img.h };
+    images[id] = { file, w: img.w, h: img.h, ...(typeof img.name === 'string' ? { name: img.name } : {}) };
   }
   const saved = { ...kit };
   if ('images' in kit) saved.images = images;
@@ -58,8 +59,16 @@ export function projectZip(kit) {
   return { name: `${folder}.zip`, data: makeZip(files) };
 }
 
+/** Limits on what a zip may unpack to, so a wrong pick can't freeze the tab. */
+export const ZIP_MAX_FILES = 2000;
+export const ZIP_MAX_BYTES = 300 * 1024 * 1024;
+
 async function inflateRaw(bytes) {
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  let ds;
+  try { ds = new DecompressionStream('deflate-raw'); } catch {
+    throw new Error("this browser can't unpack compressed zips. Unzip it and use File → Open a folder… instead.");
+  }
+  const stream = new Blob([bytes]).stream().pipeThrough(ds);
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
@@ -72,6 +81,8 @@ export async function readZip(bytes) {
   while (eocd >= stop && dv.getUint32(eocd, true) !== 0x06054b50) eocd--;
   if (eocd < stop || buf.length < 22) throw new Error("That's not a zip file.");
   const count = dv.getUint16(eocd + 10, true);
+  if (count > ZIP_MAX_FILES) throw new Error(`That zip holds more than ${ZIP_MAX_FILES} files, so it isn't a mimimaker project.`);
+  let total = 0;
   let p = dv.getUint32(eocd + 16, true);
   const dec = new TextDecoder();
   const out = [];
@@ -87,13 +98,16 @@ export async function readZip(bytes) {
     if (local + 30 > buf.length || dv.getUint32(local, true) !== 0x04034b50) throw new Error('That zip file is damaged.');
     const start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
     const raw = buf.subarray(start, start + compSize);
-    if (method === 0) out.push({ name, data: raw.slice() });
-    else if (method === 8) out.push({ name, data: await inflateRaw(raw) });
-    else throw new Error(`${name} in that zip is packed in a way mimimaker can't read.`);
+    if (method !== 0 && method !== 8) throw new Error(`${name} in that zip is packed in a way mimimaker can't read.`);
+    const data = method === 0 ? raw.slice() : await inflateRaw(raw);
+    total += data.length;
+    if (total > ZIP_MAX_BYTES) throw new Error("That zip is too big to be a mimimaker project.");
+    out.push({ name, data });
   }
   return out;
 }
 
+const looksLikeKit = (j) => j.format === FORMAT || isObj(j.room) || Array.isArray(j.items);
 const depth = (name) => name.split('/').length;
 const dirOf = (name) => name.slice(0, name.lastIndexOf('/') + 1);
 
@@ -101,22 +115,25 @@ const dirOf = (name) => name.slice(0, name.lastIndexOf('/') + 1);
  * Find the kit in a project's files ({ name, data } with '/' paths) and put
  * its pictures back into it. Returns { kit (raw, to normalize), name (of the
  * file it came from), missing (picture files not found) }. Throws when no
- * file holds a kit.
+ * file holds a kit. `single`: one .json the person picked on its own, opened
+ * as a kit whatever it holds (as before projects were zips).
  */
-export function kitFromProjectFiles(files) {
+export function kitFromProjectFiles(files, { single = false } = {}) {
   const dec = new TextDecoder();
-  const jsons = files.filter((f) => /\.json$/i.test(f.name))
+  const jsons = files.filter((f) => single || /\.json$/i.test(f.name))
     .sort((a, b) => (/(^|\/)kit\.json$/i.test(b.name) - /(^|\/)kit\.json$/i.test(a.name)) || depth(a.name) - depth(b.name));
   let found = null, bad = null;
   for (const f of jsons) {
     try {
       const json = JSON.parse(dec.decode(f.data));
-      if (isObj(json)) { found = { file: f, json }; break; }
+      // kit.json, or a file that looks like a kit (another JSON in a folder isn't one);
+      // a single .json picked on its own opens as before
+      if (isObj(json) && (single || /(^|\/)kit\.json$/i.test(f.name) || looksLikeKit(json))) { found = { file: f, json }; break; }
       bad ??= new Error("That file isn't a mimimaker kit.");
     } catch (err) { bad ??= err; }
   }
   if (!found) {
-    if (bad && files.length === 1) throw bad;
+    if (bad && single) throw bad;
     throw new Error('There is no mimimaker kit (kit.json) in there.');
   }
   const { file, json } = found;
@@ -124,7 +141,7 @@ export function kitFromProjectFiles(files) {
   const byPath = new Map(files.map((f) => [f.name, f]));
   const missing = [];
   // a gallery file keeps its kit under .kit
-  const kit = json.format && isObj(json.kit) ? json.kit : json;
+  const kit = json.format === FORMAT && isObj(json.kit) ? json.kit : json;
   if (isObj(kit.images)) {
     const images = {};
     for (const [id, img] of Object.entries(kit.images)) {
@@ -134,7 +151,7 @@ export function kitFromProjectFiles(files) {
       const safe = !rel.startsWith('/') && !rel.split(/[\\/]/).includes('..');
       const pic = safe && MIME[ext] ? byPath.get(base + rel) : null;
       if (!pic) { missing.push(rel); continue; }
-      images[id] = { src: `data:${MIME[ext]};base64,${bytesToB64(pic.data)}`, w: img.w, h: img.h };
+      images[id] = { src: `data:${MIME[ext]};base64,${bytesToB64(pic.data)}`, w: img.w, h: img.h, ...(typeof img.name === 'string' ? { name: img.name } : {}) };
     }
     kit.images = images;
   }

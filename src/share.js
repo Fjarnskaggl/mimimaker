@@ -156,7 +156,7 @@ export const LONG_LINK = 2000;
 /** A warning for a long share link, or null. */
 export function linkSizeNote(length) {
   if (length <= LONG_LINK) return null;
-  return `This link is long (${length.toLocaleString('en-US')} characters), so some apps may cut it off. If it won't open, send the design as a file instead: File → Save as a file.`;
+  return `This link is long (${length.toLocaleString('en-US')} characters), so some apps may cut it off. If it won't open, send the design as a file instead: File → Export project.`;
 }
 
 /** One line describing the design, for the share box and messages. */

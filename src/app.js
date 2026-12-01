@@ -76,7 +76,7 @@ function update({ sidebar = false } = {}) {
   // pictures are big: when the kit won't fit, keep it without them, and say so once
   if (!saveKit(kit) && Object.keys(kit.images || {}).length && saveKit(withoutImages(kit)) && !storageWarned) {
     storageWarned = true;
-    toast('This browser has no room for your pictures: it keeps the kit without them. Use File → Save as a file to keep them.');
+    toast('This browser has no room for your pictures: it keeps the kit without them. Use File → Export project to keep them.');
   }
   if (sidebar) {
     if (view.step === 'make') $('#view').dataset.key = ''; // rebuild Make's controls too

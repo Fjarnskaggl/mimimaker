@@ -13,19 +13,23 @@ export function createProjectOpening({ closePops, replaceKit }) {
   async function openProject(input, files) {
     if (!files.length) return;
     closePops();
-    const label = files.length === 1 ? files[0].name : (files[0].webkitRelativePath || files[0].name).split('/')[0];
+    // a folder pick gives each file its path inside the folder; a file pick doesn't
+    const folder = !!files[0].webkitRelativePath;
+    const label = folder ? files[0].webkitRelativePath.split('/')[0] : files[0].name;
     try {
-      let entries;
-      const one = files.length === 1 ? new Uint8Array(await files[0].arrayBuffer()) : null;
-      // a zip by its first bytes (PK), whatever the file is called
-      if (one && one[0] === 0x50 && one[1] === 0x4b) entries = await readZip(one);
-      else if (one) entries = [{ name: /\.json$/i.test(files[0].name) ? files[0].name : 'kit.json', data: one }];
-      else {
-        // a folder: only the files a project can use (kit JSON and pictures), so a big folder stays quick
-        const wanted = files.filter((f) => /\.(json|png|jpe?g|webp)$/i.test(f.name));
-        entries = await Promise.all(wanted.map(async (f) => ({ name: f.webkitRelativePath || f.name, data: new Uint8Array(await f.arrayBuffer()) })));
+      let entries, single = false;
+      if (!folder) {
+        const one = new Uint8Array(await files[0].arrayBuffer());
+        // a zip by its first bytes (PK), whatever the file is called
+        single = !(one[0] === 0x50 && one[1] === 0x4b);
+        entries = single ? [{ name: files[0].name, data: one }] : await readZip(one);
+      } else {
+        // a folder: only kit JSON and the pictures under a pictures/ folder, within limits, so a wrong pick stays quick
+        const wanted = files.filter((f) => (/\.json$/i.test(f.name) && f.size <= 20e6)
+          || (/\/pictures\/[^/]+\.(png|jpe?g|webp)$/i.test(f.webkitRelativePath) && f.size <= 4e6)).slice(0, 400);
+        entries = await Promise.all(wanted.map(async (f) => ({ name: f.webkitRelativePath, data: new Uint8Array(await f.arrayBuffer()) })));
       }
-      const { kit: found, missing } = kitFromProjectFiles(entries);
+      const { kit: found, missing } = kitFromProjectFiles(entries, { single });
       const raw = unwrapKitFile(found); // T7: kits/ files open too
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) { toast(NOT_A_KIT, 'error'); input.value = ''; return; }
       // a saved kit is the same room again: it keeps its id, and so its build progress
