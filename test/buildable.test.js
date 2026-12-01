@@ -26,7 +26,7 @@ const PENDING_STRIPS = new Set([]);
 /** Floor pieces that can't yet stand up on their own, waiting for their fix. */
 const PENDING_STAND = new Set([]);
 
-// pieces are checked at 1:24, where the thinnest parts are; the cut check below runs at the 1:12 default too
+// pieces are checked at 1:24 (the default), where the thinnest parts are; the cut check below runs at 1:12 too
 const base = { ...defaultKit(), scale: 24 };
 const sizes = (def) => [
   ['default', {}],

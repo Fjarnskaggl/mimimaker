@@ -35,7 +35,7 @@ test('a share link with markup in its lighting and numbers runs nothing, and the
   const kit = await F.kit(page);
   assert.equal(kit.lighting.power.wall, 'back');
   assert.equal(kit.lighting.leds[0].mount, 'wall');
-  assert.equal(kit.scale, 12, 'a broken scale falls back to the default 1:12');
+  assert.equal(kit.scale, 24);
   assert.ok(Number.isFinite(kit.room.width));
   await page.click('[data-view=plan]');
   await page.locator('.plan-canvas svg, #view svg').first().waitFor();

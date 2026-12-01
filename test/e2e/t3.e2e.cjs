@@ -249,7 +249,7 @@ test('kit zip: "All machines" adds every machine’s cut files and a file list',
 
 test('machine bed: edit the mat size and the sheets follow; reset restores it', async () => {
   const page = await open();
-  await page.evaluate(() => { window.mimimaker.kit.scale = 24; window.mimimaker.refresh(); }); // every part fits a 150 mm bed at 1:24
+  await page.evaluate(() => { Object.assign(window.mimimaker.kit.room, { width: 300, depth: 220, height: 260 }); window.mimimaker.refresh(); }); // a small room: every part fits a 150 mm bed
   await chooseMachine(page, 'Laser cutter (generic)');
   await page.locator('details.more summary', { hasText: 'Advanced' }).click();
   const before = await page.locator('.sheet-card').count();

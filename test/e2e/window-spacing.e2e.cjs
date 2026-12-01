@@ -37,6 +37,15 @@ test('two windows added to an empty back wall sit at a third and two thirds of i
 
 test('a window the even spacing would hang over a picture goes on clear wall instead', async () => {
   const page = await F.openApp(browser, URL);
+  // a 3 m back wall with the arch at a quarter and a picture at three quarters, where even spacing would put a window
+  await page.evaluate(() => {
+    const k = window.mimimaker.kit;
+    k.room.width = 300;
+    k.openings.find((o) => o.wall === 'back').pos = 75;
+    Object.assign(k.items.find((it) => it.type === 'frame'), { wall: 'back', pos: 225 });
+    k.lighting.leds = k.lighting.leds.filter((l) => l.mount !== 'wall' || l.wall !== 'back');
+    window.mimimaker.refresh();
+  });
   await page.click('#rail-window');
   await page.click('#rail-window');
   await page.locator('.mm-toast', { hasText: /Added a window to the (back|left|right) wall/ }).first().waitFor({ timeout: 5000 });

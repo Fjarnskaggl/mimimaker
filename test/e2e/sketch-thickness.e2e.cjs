@@ -14,9 +14,6 @@ after(async () => { await browser?.close(); server?.close(); });
 test('sketch view: the default kit\'s armchair is drawn as solid boards', async () => {
   const page = await F.openApp(browser, URL);
   await page.waitForSelector('.stage svg.scene-svg path[data-item]');
-  // at 1:24, where the armchair's arms are thin enough to be laminated layers
-  await page.evaluate(() => { window.mimimaker.kit.scale = 24; window.mimimaker.refresh(); });
-  await F.frames(page, 3);
   const got = await page.evaluate(() => {
     const m = window.mimimaker;
     const i = m.kit.items.findIndex((it) => it.type === 'armchair');

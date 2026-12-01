@@ -23,7 +23,6 @@ test('the 501st piece and a duplicate at 500 are refused with a message; undo, r
   // 499 tables (one shape, so cheap to compile), recorded as one step
   await page.evaluate(() => {
     const k = window.mimimaker.kit;
-    k.scale = 24; // tables at 1:24 are three parts each, so 500 of them stay quick to compile
     k.items = Array.from({ length: 499 }, (_, i) => ({ type: 'table', params: {}, material: 'card110', x: 10 + (i % 20) * 4, y: 10 + Math.floor(i / 20) * 2, rot: 0 }));
     window.mimimaker.refresh();
   });

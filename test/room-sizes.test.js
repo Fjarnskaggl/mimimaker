@@ -77,14 +77,14 @@ test('the finished box counts the walls, floor and ceiling it is cut from', () =
   assert.deepEqual([c.dims.W, c.dims.D, c.dims.H].map((v) => Math.round(v * 10) / 10), [204, 152, 184], 'as compileKit builds it');
 });
 
-test('room types build a standard size box at 1:12, the default scale', () => {
-  assert.equal(defaultKit().scale, 12);
-  assert.equal(currentPreset(defaultKit())?.id, 'large');
+test('room types build a standard size box at 1:24, Rolife’s scale and the default', () => {
+  assert.equal(defaultKit().scale, 24);
+  assert.equal(currentPreset(defaultKit())?.id, 'standard');
   for (const rt of ROOM_TYPES) {
     const kit = applyRoomType(defaultKit(), rt.id);
     assert.equal(currentPreset(kit)?.id, rt.size, rt.id);
     const { w, d, h } = finishedSize(kit);
-    assert.ok(w >= 200 && d >= 180 && h >= 180, `${rt.id}: ${w} × ${d} × ${h} mm is kit-sized, not the old ~13 × 9 × 11 cm`);
+    assert.ok(w >= 150 && d >= 145 && h >= 145, `${rt.id}: ${w} × ${d} × ${h} mm is kit-sized, not the old ~13 × 9 × 11 cm`);
   }
 });
 
@@ -154,10 +154,10 @@ test('a new book nook is a standard book nook size', () => {
   assert.ok(Math.abs(W - nook.w) <= 5 && Math.abs(D - nook.d) <= 5 && Math.abs(H - nook.h) <= 15, `${W} × ${D} × ${H}`);
 });
 
-test('a room type is laid out at the scale its standard size is for, whatever the kit had', () => {
-  const kit = applyRoomType({ ...defaultKit(), scale: 24 }, 'bedroom');
-  assert.equal(kit.scale, 12);
-  assert.equal(currentPreset(kit)?.id, 'large');
+test('a room type is laid out at 1:24, the scale its standard size is for, whatever the kit had', () => {
+  const kit = applyRoomType({ ...defaultKit(), scale: 12 }, 'bedroom');
+  assert.equal(kit.scale, 24);
+  assert.equal(currentPreset(kit)?.id, 'standard');
 });
 
 test('a room open up to its gable roof has no ceiling board in its finished height', () => {

@@ -22,22 +22,22 @@ test('flow: pick a standard kit size, undo it, and resize within the limits', as
   const room = roomSection(page);
   const size = room.locator('select[data-room-size]');
   const finished = room.locator('[data-room-finished]');
-  assert.equal(await size.inputValue(), 'large', 'a new kit is a standard kit size');
-  assert.match(await finished.innerText(), /Finished box: 24\.5 × 19 × 19 cm/);
+  assert.equal(await size.inputValue(), 'standard', 'a new kit is a standard kit size');
+  assert.match(await finished.innerText(), /Finished box: 21 × 18\.5 × 18 cm/);
   assert.match(await finished.innerText(), /Rolife/);
 
   const before = await F.kit(page);
-  await F.expectRedraw(page, STAGE, () => size.selectOption('standard'), 'picking the standard size');
+  await F.expectRedraw(page, STAGE, () => size.selectOption('compact'), 'picking the compact size');
   const after = await F.kit(page);
   assert.ok(after.room.width < before.room.width, 'the room got narrower');
   assert.equal(after.items.length, before.items.length, 'everything came along');
-  assert.match(await roomSection(page).locator('[data-room-finished]').innerText(), /Finished box: 21 × 18\.5 × 18 cm/);
+  assert.match(await roomSection(page).locator('[data-room-finished]').innerText(), /Finished box: 16 × 16 × 15 cm/);
 
   // undo brings the size back
   await page.locator(STAGE).click({ position: { x: 10, y: 10 } });
   await page.keyboard.press('Control+z');
   await page.waitForFunction((w) => window.mimimaker.kit.room.width === w, before.room.width);
-  assert.equal(await roomSection(page).locator('select[data-room-size]').inputValue(), 'large');
+  assert.equal(await roomSection(page).locator('select[data-room-size]').inputValue(), 'standard');
 
   // typing a width makes it a custom size, held to the limits
   const width = roomSection(page).locator('label.field', { hasText: 'Width' }).locator('input');

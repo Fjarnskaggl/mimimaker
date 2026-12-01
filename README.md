@@ -128,7 +128,7 @@ table. mimimaker follows your device's light or dark setting.
 - **Standard kit sizes**: pick a finished box size taken from real DIY
   miniature kits (small, standard and large room boxes, a shop front, a tall
   loft, a book nook), or resize it from 8 to 30 cm each way. Room types build
-  a standard size box at 1:12.
+  a standard size box at 1:24, Rolife's scale.
 - Sizes are entered in real-world centimetres and scaled from 1:6 to 1:87.
 
 ### Pieces

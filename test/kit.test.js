@@ -37,7 +37,7 @@ test('every catalog item builds in board and card materials', () => {
 
 test('placement warnings fire for items outside the room', () => {
   const kit = defaultKit();
-  kit.items[0].x = 290;
+  kit.items[0].x = kit.room.width - 10;
   const r = compileKit(kit);
   assert.ok(r.warnings.some((w) => /sticks out/.test(w.msg)));
 });
