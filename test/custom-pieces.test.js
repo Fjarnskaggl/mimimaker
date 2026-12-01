@@ -67,6 +67,12 @@ test('custom pieces register in the catalogue and leave it again', () => {
   assert.ok(CATALOG.sofa, 'catalogue pieces stay');
   syncCustomPieces([]);
   assert.equal(CATALOG[b.id], undefined);
+  // compiling some other kit (a thumbnail, a part count) never takes the open kit's pieces away
+  syncCustomPieces([a]);
+  compileKit(defaultKit());
+  sanitizeKit({ ...defaultKit(), customPieces: [] });
+  assert.ok(CATALOG[a.id], 'still there');
+  syncCustomPieces([]);
 });
 
 test('every custom shape is held together and stands up, at every size, in every board and card', () => {
