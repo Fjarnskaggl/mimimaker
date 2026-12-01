@@ -76,3 +76,14 @@ test('every room type with a window added on the back wall still wires its light
     assert.deepEqual(after, [], `${rt.id} with another back window`);
   }
 });
+
+test('a detour keeps a few millimetres clear of the window it goes round', () => {
+  const dims = { W: 100, D: 60, H: 80 };
+  const a = { face: 'back', p: netPoint('back', 20, 10, dims) };
+  const b = { face: 'back', p: netPoint('back', 80, 70, dims) };
+  const w = { x0: 15, y0: 30, x1: 85, y1: 50 };
+  const grown = { x0: w.x0 - 2.9, y0: w.y0 - 2.9, x1: w.x1 + 2.9, y1: w.y1 + 2.9 };
+  const r = routeWire(a, b, dims, [w]);
+  assert.equal(r.crossesOpening, false);
+  assert.ok(!hits(r.points, grown), `the route keeps 3 mm off the window: ${JSON.stringify(r.points)}`);
+});
