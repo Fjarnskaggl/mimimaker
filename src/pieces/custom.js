@@ -266,3 +266,62 @@ export function stickerShape(cp, face, p, { t = 1.5, mf = 3 } = {}) {
   const poly = outline === 'oval' ? ellipsePoly(w / 2, h / 2, w / 2, h / 2, 48) : outline === 'arch' ? archPoly(0, 0, w, h) : rectPoly(0, 0, w, h);
   return { w, h, polys: [poly] };
 }
+
+// --------------------------------------------------------- builder helpers
+/** The pictures in `pool` that some piece in `pieces` has a sticker of. */
+export function usedImages(pieces = [], pool = {}) {
+  const out = {};
+  for (const cp of pieces) {
+    for (const s of Object.values(cp?.stickers || {})) {
+      if (s && typeof s.image === 'string' && Object.hasOwn(pool, s.image)) out[s.image] = pool[s.image];
+    }
+  }
+  return out;
+}
+
+/** A picture's id, from its data URL: the same picture always gets the same id. */
+export function imageIdFor(src) {
+  // two FNV-1a hashes with different seeds, and the length
+  let a = 0x811c9dc5, b = 0x01000193 ^ 0x5bd1e995;
+  for (let i = 0; i < src.length; i++) {
+    const c = src.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193) >>> 0;
+    b = Math.imul(b ^ c, 0x01000197) >>> 0;
+  }
+  return `img-${a.toString(36)}${b.toString(36)}${src.length.toString(36)}`;
+}
+
+/** A copy of a kit without its pictures (an undo step needn't repeat them). */
+export function withoutImages(kit) {
+  const rest = { ...kit };
+  delete rest.images;
+  return rest;
+}
+
+/**
+ * The faces of a custom piece unfolded flat, as the Stickers tab draws them:
+ * { w, h, faces: [{ face, x, y, w, h }] } in the piece's real-world cm, y down.
+ * A block unfolds to a cross, a round piece to its unrolled side above its top.
+ */
+export function customNet(cp) {
+  const { w = 0, d = 0, h = 0 } = cp;
+  if (cp.shape === 'block') {
+    const faces = [
+      { face: 'top', x: d, y: 0, w, h: d },
+      { face: 'left', x: 0, y: d, w: d, h },
+      { face: 'front', x: d, y: d, w, h },
+      { face: 'right', x: d + w, y: d, w: d, h },
+      { face: 'back', x: 2 * d + w, y: d, w, h },
+      { face: 'bottom', x: d, y: d + h, w, h: d },
+    ];
+    return { w: 2 * (w + d), h: h + 2 * d, faces };
+  }
+  if (cp.shape === 'round') {
+    const ring = ellipsePoly(w / 2, d / 2, w / 2, d / 2, 48);
+    const around = ring.reduce((sum, q, i) => { const r = ring[(i + 1) % ring.length]; return sum + Math.hypot(r[0] - q[0], r[1] - q[1]); }, 0);
+    return { w: Math.max(around, w), h: h + d, faces: [{ face: 'side', x: 0, y: 0, w: around, h }, { face: 'top', x: 0, y: h, w, h: d }] };
+  }
+  const [W, H] = cp.placement === 'floor' && cp.stand === 'lie' ? [w, d] : [w, h];
+  const faces = customFaces(cp).map((face, i) => ({ face, x: i * W, y: 0, w: W, h: H }));
+  return { w: faces.length * W, h: H, faces };
+}

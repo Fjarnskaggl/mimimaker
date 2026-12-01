@@ -70,6 +70,7 @@ test('flow: make a piece with a sticker, add it to the room, edit it, undo, make
   assert.equal(kit.items.at(-1).type, cp.id);
   assert.ok(await page.evaluate(() => window.mimimaker.compiled.stickers.length) >= 1, 'it compiles with a sticker');
   assert.equal(await F.inspectorTitle(page), 'Toy chest');
+  assert.ok(await page.locator('.stage svg use.sticker').count() > 0, 'the 3D view shows its sticker');
 
   // the shelf lists it now
   await page.click('#rail-pieces');

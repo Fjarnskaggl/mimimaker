@@ -6,7 +6,9 @@
 // the piece library in a drawer; room types in a Start dialog.
 
 import { compileKit, kitFull } from './kit.js';
-import { CATALOG, defaultKit, defaultMaterialFor } from './catalog.js';
+import { CATALOG, defaultKit, defaultMaterialFor, syncCustomPieces } from './catalog.js';
+import { imageIdFor, usedImages, withoutImages } from './pieces/custom.js';
+import { createBuilderWiring } from './app/builder.js';
 import { applyRoomType } from './templates.js';
 import { rotateItem, snap, placeNewItem, addWindow } from './plan.js';
 import { estimateCutMinutes, formatMinutes } from './make.js';
@@ -59,6 +61,7 @@ const stats = { compiles: 0 }; // work counters for the perf budgets (test/e2e/p
 
 // ------------------------------------------------------------- recompile
 function update({ sidebar = false } = {}) {
+  syncCustomPieces(kit.customPieces || []); // this kit's own pieces in the catalogue (cached: cheap when nothing changed)
   syncShellRoom(kit); // T2 shells: the room follows the shell after any edit (scale, board thickness, undo)
   try {
     stats.compiles++;
@@ -69,7 +72,10 @@ function update({ sidebar = false } = {}) {
     showBuildError(err);
     return;
   }
-  saveKit(kit);
+  if (!saveKit(kit) && Object.keys(kit.images || {}).length && !storageWarned) {
+    storageWarned = true; // pictures are big: say once that this browser can't keep them, and how to
+    toast('This browser has no room left to remember your pictures. Use File → Save as a file to keep them.');
+  }
   if (sidebar) {
     if (view.step === 'make') $('#view').dataset.key = ''; // rebuild Make's controls too
     renderInspector();
@@ -88,10 +94,19 @@ function update({ sidebar = false } = {}) {
 // ---------------------------------------------------------------- history
 // recording, undo, redo and undo toasts live in app/history.js; putting a
 // recorded state back on screen is the app's part
-const hist = createHistory({ getKit: () => kit, apply: applyState, onChange: updateUndoButtons, toast });
+// Undo steps leave out the pictures (each can be a megabyte): they are kept
+// once here, and a step put back takes the ones its pieces use.
+let storageWarned = false;
+const imagePool = {};
+const hist = createHistory({
+  getKit: () => kit, apply: applyState, onChange: updateUndoButtons, toast,
+  serialize: (k) => { Object.assign(imagePool, k.images || {}); return JSON.stringify(withoutImages(k)); },
+});
 function applyState(state) {
   const before = kit;
-  kit = normalizeKit(JSON.parse(state));
+  const next = JSON.parse(state);
+  if (next.customPieces?.length) next.images = usedImages(next.customPieces, imagePool);
+  kit = normalizeKit(next);
   $('#kit-name').value = kit.name;
   view.dragging = null;
   // keep the selection when undo/redo only moved or changed it (so the handles
@@ -163,6 +178,7 @@ const { selectedEntity, drawPlan, planAction, buildPlan, onKey } = createPlanEdi
 const { renderInspector, refreshCircuit, markPlanPoint, turnLightsOn } = createInspector({
   getKit: () => kit, getCompiled: () => compiled, view, update, changed, restructured,
   select, selectedEntity, planAction, openDrawer, addOpening, download,
+  editPiece: (id, itemIndex) => { const piece = kit.customPieces?.find((c) => c.id === id); if (piece) openBuilder({ piece, itemIndex }); },
 });
 
 // ------------------------------------------------------------ piece drawer
@@ -170,13 +186,13 @@ const thumbCache = new Map();
 function itemThumb(type) {
   const def = CATALOG[type];
   const material = defaultMaterialFor(def, kit.materials);
-  const key = `${type}|${kit.materials.find((m) => m.id === material)?.color}`;
+  const key = `${type}|${kit.materials.find((m) => m.id === material)?.color}${def.custom ? `|${imageIdFor(JSON.stringify(def.custom))}` : ''}`; // a piece of your own: its version too (undo can bring back an older one)
   if (thumbCache.has(key)) return thumbCache.get(key);
   let svg = '';
   try {
     const big = { ...kit.room, width: 1500, depth: 1500, height: 1500, ceiling: false, wallpaper: { enabled: false, material: 'paper' }, floor: { enabled: false, material: 'card65' } };
     const c = compileKit({ ...kit, shell: null, room: big, openings: [], lighting: { enabled: false }, items: [{ type, params: { ...def.defaults }, material, x: 0, y: 0, rot: 0, wall: 'back', pos: 750, elev: 400 }] });
-    svg = renderScene(c.faces3d.filter((f) => f.item === 0), { yaw: -28, pitch: 22 });
+    svg = renderScene(c.faces3d.filter((f) => f.item === 0), { yaw: -28, pitch: 22, stickers: c.stickers, images: kit.images });
   } catch { /* leave blank */ }
   thumbCache.set(key, svg);
   return svg;
@@ -216,17 +232,26 @@ function addOpening(kind) {
   toast(spread ? `Added a window and spaced the ${o.wall} wall's windows evenly.` : `Added a ${kind} to the ${o.wall} wall.`);
 }
 
-function openDrawer() {
+function drawerWith(title, body) {
   if (view.step !== 'design') setStep('design');
   const drawer = $('#drawer');
   drawer.replaceChildren(
-    h('div', { class: 'drawer-head' }, h('h2', {}, 'Add a piece'),
+    h('div', { class: 'drawer-head' }, h('h2', {}, title),
       h('button', { type: 'button', class: 'mm-btn mm-btn--sm mm-btn--quiet mm-btn--icon', 'data-action': 'close', 'aria-label': 'Close', onclick: closeDrawer }, ic('close'))),
-    pieceLibrary({ view, addPiece, thumb: itemThumb })); // T1: piece library (search, difficulty, part counts) lives in src/ui/t1.js
+    body);
   drawer.hidden = false;
   $('#rail-pieces').setAttribute('aria-expanded', 'true');
+}
+function openDrawer() {
+  drawerWith('Add a piece', pieceLibrary({ view, addPiece, thumb: itemThumb, makePiece: () => openBuilder() })); // T1: piece library (search, difficulty, part counts) lives in src/ui/t1.js
   $('#t1-piece-search')?.focus(); // the drawer comes after the rest in tab order, so go into it
 }
+
+const { openBuilder } = createBuilderWiring({ // the piece builder in the drawer
+  getKit: () => kit, view, drawerWith, openDrawer, closeDrawer, addPiece, restructured, toast,
+  undoToast: (msg) => hist.undoToast(msg), forgetThumbs: (id) => { for (const key of thumbCache.keys()) if (key.startsWith(`${id}|`)) thumbCache.delete(key); },
+});
+
 function closeDrawer() {
   const drawer = $('#drawer');
   if (!drawer || drawer.hidden) return;
@@ -438,7 +463,8 @@ function drawScene() {
   if (hint) { const t = stageHint(); if (hint.textContent !== t) hint.textContent = t; }
   const night = view.step === 'light' || view.night;
   stage.classList.toggle('night', night);
-  drawStage(stage, compiled.faces3d, night === view.night ? view : { ...view, night }, kit); // T6
+  // stickers: a custom piece's pictures on its faces (the SVG view draws them)
+  drawStage(stage, compiled.faces3d, night === view.night ? view : { ...view, night }, kit, compiled.stickers); // T6
 }
 
 // ------------------------------------------------------------------ views

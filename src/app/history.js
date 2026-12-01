@@ -9,8 +9,9 @@ import { History } from '../history.js';
  * @param onChange () => history moved (update the Undo and Redo buttons)
  * @param toast    (msg, { action: [label, fn] }) => the toast element
  * @param delay    ms of quiet before a burst of edits is recorded
+ * @param serialize (kit) => the JSON string a step records (the app leaves the pictures out)
  */
-export function createHistory({ getKit, apply, onChange = () => {}, toast, limit = 150, delay = 400 }) {
+export function createHistory({ getKit, apply, onChange = () => {}, toast, limit = 150, delay = 400, serialize = (k) => JSON.stringify(k) }) {
   const states = new History(limit);
   let timer = null;
   let restoring = false;
@@ -31,7 +32,7 @@ export function createHistory({ getKit, apply, onChange = () => {}, toast, limit
   function commitNow() {
     clearTimeout(timer);
     timer = null;
-    states.push(JSON.stringify(getKit()));
+    states.push(serialize(getKit()));
     changed();
   }
   function scheduleCommit() {

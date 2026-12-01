@@ -11,6 +11,8 @@
 // with the same plane tests (boardSort, below); occlusionSort is the flat-face
 // version, kept as the reference its tests hold the plane tests to.
 
+import { stickerImageRects } from './export/stickers.js';
+
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const normalize = (a) => { const l = Math.hypot(...a); return a.map((v) => v / l); };
@@ -566,7 +568,127 @@ function scorePath(d, { cam, proj, sw }) {
  * @param {object} view  {yaw, pitch} in degrees; night; selected = item index to outline;
  *                       selectedLed = LED index to ring; zoom
  */
-export function renderScene(faces, { yaw = -32, pitch = 26, night = false, selected = null, selectedLed = null, zoom = 1 } = {}) {
+// ---------------------------------------------------------------- stickers
+// A custom piece's stickers (compiled.stickers) drawn on its faces. Each
+// sticker gets a frame on its faces in 3D: one plane for a flat face, or the
+// faces unrolled one after another round a curved side. The view is
+// orthographic, so a face's frame maps to the screen by an affine transform:
+// the picture is drawn once in sticker space and placed on each face by a
+// matrix, clipped to the face's outline.
+let stickerRenders = 0;
+const UP = [0, 0, 1];
+
+/** Sticker frames by face: Map(face → [{ u, v, n, off, d0, w, h }]): u, v the picture's axes on the face, n its normal, off and d0 where its top left is along u, v and n. */
+function stickerFrames(faces, byId) {
+  const groups = new Map();
+  for (const f of faces) {
+    for (const [key, side] of [['sticker', 1], ['backSticker', -1]]) {
+      const id = f[key];
+      if (!id || !byId.has(id)) continue;
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push({ f, n: f.n.map((x) => x * side) });
+    }
+  }
+  const frames = new Map();
+  for (const [id, list] of groups) {
+    const n0 = list[0].n;
+    const flat = list.every((e) => dot(e.n, n0) > 0.999);
+    const vertical = Math.abs(n0[2]) < 0.9;
+    const axisV = (n) => (Math.abs(n[2]) < 0.9 ? normalize(UP.map((x, i) => x - n[i] * n[2])) : n[2] > 0 ? [0, 1, 0] : [0, -1, 0]);
+    const span = (pts, a) => pts.reduce((r, p) => { const k = dot(p, a); return [Math.min(r[0], k), Math.max(r[1], k)]; }, [Infinity, -Infinity]);
+    if (flat || !vertical) {
+      const v = axisV(n0), u = cross(v, n0);
+      const pts = list.flatMap((e) => e.f.polys[0]);
+      const [u0, u1] = span(pts, u), [v0, v1] = span(pts, v);
+      const fr = { id, u, v, off: [u0, v1], w: u1 - u0, h: v1 - v0 };
+      for (const e of list) frames.set(e.f, [...(frames.get(e.f) || []), { ...fr, n: e.n, d0: dot(e.n, e.f.polys[0][0]) }]);
+      continue;
+    }
+    // a curved side: the faces round it in turn, from a seam at the back
+    const v = [0, 0, 1];
+    const [v0, v1] = span(list.flatMap((e) => e.f.polys[0]), v);
+    const angle = (n) => (Math.atan2(n[1], n[0]) + Math.PI / 2 + 4 * Math.PI) % (2 * Math.PI);
+    const ring = list.map((e) => { const u = cross(v, e.n); const [a, b] = span(e.f.polys[0], u); return { ...e, u, a, len: b - a, ang: angle(e.n) }; }).sort((p, q) => p.ang - q.ang);
+    let at = 0;
+    const total = ring.reduce((t, e) => t + e.len, 0);
+    for (const e of ring) {
+      frames.set(e.f, [...(frames.get(e.f) || []), { id, u: e.u, v, off: [e.a - at, v1], w: total, h: v1 - v0, from: at, to: at + e.len, n: e.n, d0: dot(e.n, e.f.polys[0][0]) }]);
+      at += e.len;
+    }
+  }
+  return frames;
+}
+
+/**
+ * The frame of a side sticker on one edge strip of a stacked round piece
+ * (its layers' edges are its side): the strip runs a → b round the outline,
+ * and the picture is unrolled round it from a seam at the back.
+ */
+function edgeFrame(d, byId, rings) {
+  const id = d.face.sideSticker;
+  if (!id || !byId.has(id)) return null;
+  const ring = d.face.polys[0];
+  let R = rings.get(ring);
+  if (!R) {
+    const c = ring.reduce((m, p) => [m[0] + p[0] / ring.length, m[1] + p[1] / ring.length], [0, 0]);
+    const back = (p) => Math.abs(Math.atan2(p[0] - c[0], -(p[1] - c[1]))); // 0 straight behind
+    let seam = 0;
+    ring.forEach((p, k) => { if (back(p) < back(ring[seam])) seam = k; });
+    const at = new Array(ring.length);
+    let len = 0;
+    for (let j = 0; j < ring.length; j++) {
+      const k = (seam + j) % ring.length, q = ring[(k + 1) % ring.length];
+      at[k] = len;
+      len += Math.hypot(q[0] - ring[k][0], q[1] - ring[k][1], q[2] - ring[k][2]);
+    }
+    R = { at, len };
+    rings.set(ring, R);
+  }
+  const a = d.pts[0], b = d.pts[1], k = ring.indexOf(a);
+  if (k < 0) return null;
+  const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], el = Math.hypot(...e);
+  if (el < 1e-9) return null;
+  const v = normalize(d.face.n), o = d.n;
+  const dir = e.map((x) => x / el), right = dot(dir, cross(v, o)) > 0;
+  const u = right ? dir : dir.map((x) => -x);
+  const xa = right ? R.at[k] : R.len - R.at[k]; // where a is along the unrolled side
+  const vs = d.pts.map((p) => dot(p, v)), v1 = Math.max(...vs), v0 = Math.min(...vs);
+  // P(x, y) = a + u (x - xa) + v (v1 - y - (a·v)): the offset is along u and v from the origin
+  const off = [dot(a, u) - xa, v1];
+  return [{ id, u, v, off, w: R.len, h: v1 - v0, from: right ? xa : xa - el, to: right ? xa + el : xa, n: o, d0: dot(o, a) }];
+}
+
+/** The sticker markup for a scene: defs (pictures once, clip paths) and an overlay per drawn face. */
+function stickerLayer(drawn, faces, { stickers, images, proj, cam }) {
+  const byId = new Map((stickers || []).filter((s) => images?.[s.image]).map((s) => [s.id, s]));
+  if (!byId.size) return null;
+  const frames = stickerFrames(faces, byId);
+  const rings = new Map(); // a layered round piece's outline, measured round from its seam
+  if (!frames.size && !faces.some((f) => f.sideSticker && byId.has(f.sideSticker))) return null;
+  const tag = `stk${++stickerRenders}`;
+  const pics = new Map(), defs = [], over = new Map();
+  const n2 = (v) => +v.toFixed(4);
+  drawn.forEach((d, i) => {
+    const list = d.part === 'edge' ? edgeFrame(d, byId, rings) : frames.get(d.face);
+    if (!list || (d.part && d.part !== 'edge') || d.ghost || d.face.halo) return; // an inner layer carries none
+    for (const fr of list) {
+      if (dot(fr.n, d.n) < 0.999 || dot(fr.n, cam) <= 1e-6) continue; // the other side of the face, or turned away
+      const s = byId.get(fr.id), im = images[s.image];
+      if (!pics.has(s.image)) { pics.set(s.image, `${tag}p${pics.size}`); defs.push(`<image id="${pics.get(s.image)}" href="${im.src}" width="1" height="1" preserveAspectRatio="none"/>`); }
+      const clip = `${tag}c${i}`;
+      defs.push(`<clipPath id="${clip}"><path d="${d.poly2.map((poly) => 'M' + poly.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L') + 'Z').join('')}" clip-rule="evenodd"/></clipPath>`);
+      // sticker space (mm, y down from its top left) → screen
+      const pu = proj(fr.u), pv = proj(fr.v), o = proj(fr.u.map((x, k) => x * fr.off[0] + fr.v[k] * fr.off[1] + fr.n[k] * fr.d0));
+      const m = [pu[0], pu[1], -pv[0], -pv[1], o[0], o[1]].map(n2).join(' ');
+      const rects = stickerImageRects({ ...s, w: fr.w, h: fr.h }, im).filter((r) => fr.from == null || (r.x < fr.to && r.x + r.w > fr.from));
+      const uses = rects.map((r) => `<use class="sticker" href="#${pics.get(s.image)}" transform="matrix(${n2(r.w)} 0 0 ${n2(r.h)} ${n2(r.x)} ${n2(r.y)})"/>`).join('');
+      over.set(i, (over.get(i) || '') + `<g clip-path="url(#${clip})" pointer-events="none"><g transform="matrix(${m})">${uses}</g></g>`);
+    }
+  });
+  return over.size ? { defs: `<defs>${defs.join('')}</defs>`, over } : null;
+}
+
+export function renderScene(faces, { yaw = -32, pitch = 26, night = false, selected = null, selectedLed = null, zoom = 1, stickers = null, images = null } = {}) {
   const { cam, fwd, right, up } = viewBasis(yaw, pitch);
   const light = normalize([-0.4, -0.8, 1]);
   const proj = (p) => [dot(p, right), -dot(p, up)];
@@ -660,6 +782,7 @@ export function renderScene(faces, { yaw = -32, pitch = 26, night = false, selec
   });
   // score lines (drawer and door gaps, keys) go on just after their face, so
   // whatever is drawn in front of the face later covers them too
-  drawn.forEach((d, i) => { paths[i] += scorePath(d, { cam, proj, sw }); });
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" class="scene-svg" style="--scene-zoom:${z}" role="img" aria-label="3D preview of the assembled kit">${paths.join('')}</svg>`;
+  const stk = stickers ? stickerLayer(drawn, faces, { stickers, images, proj, cam }) : null;
+  drawn.forEach((d, i) => { paths[i] += (stk?.over.get(i) || '') + scorePath(d, { cam, proj, sw }); });
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" class="scene-svg" style="--scene-zoom:${z}" role="img" aria-label="3D preview of the assembled kit">${stk?.defs || ''}${paths.join('')}</svg>`;
 }
