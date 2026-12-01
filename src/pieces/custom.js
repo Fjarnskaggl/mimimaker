@@ -409,6 +409,25 @@ function cleanSticker(s, faceOk) {
   return out;
 }
 
+/** The faces of a catalogue piece a sticker can be on: its part's index and face, as "0:front". */
+export const ITEM_STICKER_KEY = /^\d{1,3}:[a-z]{1,12}$/;
+/** At most this many stickers on one piece in the room. */
+export const MAX_ITEM_STICKERS = 64;
+
+/** A placed piece's stickers ({ "0:front": sticker }), cleaned: good face keys and pictures the kit has. */
+export function cleanItemStickers(raw, images = {}, bad = () => {}) {
+  if (!isObj(raw)) { bad('stickers', 'must be an object'); return {}; }
+  const out = {};
+  for (const [key, s] of Object.entries(raw)) {
+    if (Object.keys(out).length >= MAX_ITEM_STICKERS) { bad('stickers', `has more than ${MAX_ITEM_STICKERS}; the rest are left out`); break; }
+    if (!ITEM_STICKER_KEY.test(key)) { bad(`stickers.${key}`, 'is not a face like 0:front'); continue; }
+    const st = cleanSticker(s, (id) => typeof id === 'string' && Object.hasOwn(images, id));
+    if (st) out[key] = st;
+    else bad(`stickers.${key}`, 'needs a picture the kit has');
+  }
+  return out;
+}
+
 /**
  * The kit's custom pieces, cleaned: known shapes and outlines, sizes in range,
  * labels as short text, and only stickers whose pictures the kit has.
@@ -510,9 +529,12 @@ export function stickerShape(cp, face, p, { t = 1.5, mf = 3 } = {}) {
 }
 
 // --------------------------------------------------------- builder helpers
-/** The pictures in `pool` that some piece in `pieces` has a sticker of. */
-export function usedImages(pieces = [], pool = {}) {
+/** The pictures in `pool` that some piece in `pieces`, or piece placed in the room (`items`), has a sticker of. */
+export function usedImages(pieces = [], pool = {}, items = []) {
   const out = {};
+  for (const it of items || []) { // stickers on the catalogue pieces in the room
+    for (const s of Object.values(it?.stickers || {})) if (s && typeof s.image === 'string' && Object.hasOwn(pool, s.image)) out[s.image] = pool[s.image];
+  }
   for (const cp of pieces) {
     if (typeof cp?.image === 'string' && Object.hasOwn(pool, cp.image)) out[cp.image] = pool[cp.image]; // a cutout's own picture
     for (const s of Object.values(cp?.stickers || {})) {

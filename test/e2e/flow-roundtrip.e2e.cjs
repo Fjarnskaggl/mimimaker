@@ -17,9 +17,11 @@ before(async () => { server = await startServer(); URL = server.url; browser = a
 after(async () => { await browser?.close(); server?.close(); });
 
 // Controls in a context, in page order. Skips the stage (view, not design),
-// hidden ones, and on Make all but the first material (the rows are alike).
+// pickers that only choose what a panel shows ([data-view], such as which
+// face's sticker it edits), hidden ones, and on Make all but the first
+// material (the rows are alike).
 const LIST = (scope) => [...document.querySelectorAll(`${scope} input, ${scope} select`)].filter((e) => {
-  if (e.type === 'file' || e.readOnly || e.disabled || e.closest('.stage-wrap, .stage')) return false;
+  if (e.type === 'file' || e.readOnly || e.disabled || e.closest('.stage-wrap, .stage') || e.hasAttribute('data-view')) return false;
   const row = e.closest('[data-material]');
   if (row && row.dataset.material !== document.querySelector('.mat-row[data-material]')?.dataset.material) return false;
   for (let x = e; x && x !== document.body; x = x.parentElement) {

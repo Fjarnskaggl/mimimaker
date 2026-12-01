@@ -51,7 +51,7 @@ export function createBuilderWiring({ getKit, view, drawerWith, openDrawer, clos
     const pool = { ...(k.images || {}), ...images };
     const old = i >= 0 ? k.customPieces[i] : null;
     const pieces = i >= 0 ? k.customPieces.map((c, j) => (j === i ? draft : c)) : [...k.customPieces, draft];
-    const keep = usedImages(pieces, pool);
+    const keep = usedImages(pieces, pool, k.items);
     if (Object.keys(keep).length > MAX_IMAGES) { toast(`A kit can keep ${MAX_IMAGES} pictures. Take a sticker off another piece first.`); return; }
     k.customPieces = pieces;
     k.images = keep;
@@ -84,7 +84,7 @@ export function createBuilderWiring({ getKit, view, drawerWith, openDrawer, clos
     const n = k.items.filter((it) => it.type === id).length;
     k.items = k.items.filter((it) => it.type !== id);
     k.customPieces = k.customPieces.filter((c) => c.id !== id);
-    k.images = usedImages(k.customPieces, k.images || {});
+    k.images = usedImages(k.customPieces, k.images || {}, k.items);
     view.sel = null;
     closeDrawer();
     restructured();

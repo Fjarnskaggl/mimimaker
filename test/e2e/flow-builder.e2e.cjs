@@ -241,3 +241,72 @@ test('flow: the Realistic 3D view shows stickers too', async () => {
   F.assertClean(page);
   await page.context().close();
 });
+
+test('flow: put a sticker on a catalogue piece, change how it fills, undo, make and reload', async () => {
+  const page = await F.openApp(browser, URL);
+  await page.click('#rail-pieces');
+  await page.fill('#drawer input', 'Fridge');
+  await page.click('.piece[data-piece="fridge"]');
+  await page.click('#drawer [data-action=close]');
+  const i = (await F.kit(page)).items.length - 1;
+  assert.equal(await F.inspectorTitle(page), 'Fridge');
+
+  // the piece's Stickers section: pick a face, add a picture, it goes on that face
+  const sec = page.locator('#sidebar .item-stickers');
+  if (!(await sec.locator('#item-sticker-face').isVisible())) await page.locator('#sidebar summary', { hasText: 'Stickers' }).click();
+  const options = await sec.locator('#item-sticker-face option').allInnerTexts();
+  assert.ok(options.includes('Front'), options.join(', '));
+  assert.equal(await sec.locator('#item-sticker-face').getAttribute('data-view'), '', 'picking a face changes the view, not the kit');
+  await sec.locator('#item-sticker-face').selectOption({ label: 'Front' });
+  await sec.locator('#item-sticker-picture').setInputFiles(await picture(page, 300, 500));
+  await page.waitForFunction((i) => Object.keys(window.mimimaker.kit.items[i].stickers || {}).length === 1, i);
+  let kit = await F.kit(page);
+  const [key] = Object.keys(kit.items[i].stickers);
+  assert.equal(key, '0:front');
+  assert.ok(kit.images[kit.items[i].stickers[key].image], 'the kit keeps the picture');
+  assert.equal(await page.evaluate(() => window.mimimaker.compiled.stickers.length), 1);
+  assert.ok(await page.locator('.stage svg use.sticker').count() > 0, 'the 3D view shows it');
+
+  // how it fills the face
+  await sec.locator('[data-fit=fit]').click();
+  assert.equal((await F.kit(page)).items[i].stickers[key].fit, 'fit');
+  assert.equal(await sec.locator('[data-fit=fit]').getAttribute('aria-pressed'), 'true');
+  // the same picture onto another face, from the pictures the kit has
+  await sec.locator('#item-sticker-face').selectOption({ label: 'Left' });
+  await sec.locator('.item-sticker-pics [data-image]').first().click();
+  assert.equal(Object.keys((await F.kit(page)).items[i].stickers).length, 2);
+  await sec.locator('[data-action=remove-item-sticker]').click();
+  assert.equal(Object.keys((await F.kit(page)).items[i].stickers).length, 1, 'taken off again');
+
+  // undo takes off the left one, then takes the fit back; redo puts it back
+  await page.click('#btn-undo');
+  assert.equal(Object.keys((await F.kit(page)).items[i].stickers).length, 2, 'undo puts the left one back');
+  await page.click('#btn-undo');
+  await page.click('#btn-undo');
+  assert.deepEqual(Object.keys((await F.kit(page)).items[i].stickers), [key]);
+  assert.equal((await F.kit(page)).items[i].stickers[key].fit, 'fill');
+  await page.click('#btn-redo');
+  kit = await F.kit(page);
+  assert.equal(kit.items[i].stickers[key].fit, 'fit');
+  assert.ok(kit.images[kit.items[i].stickers[key].image], 'the picture stays through undo');
+
+  // Make has its sticker sheet
+  await page.click('[data-step=make]');
+  assert.ok(await page.locator('.sticker-card').isVisible(), 'the sticker sheet is on Make');
+
+  // a reload keeps the sticker and its picture
+  await page.reload();
+  await page.waitForFunction(() => window.mimimaker?.compiled);
+  kit = await F.kit(page);
+  assert.equal(kit.items[i].stickers[key].fit, 'fit');
+  assert.ok(kit.images[kit.items[i].stickers[key].image]);
+  assert.equal(await page.evaluate(() => window.mimimaker.compiled.stickers.length), 1);
+
+  // taking the piece out of the room lets its picture go too
+  const pic = kit.items[i].stickers[key].image;
+  await page.evaluate((i) => { window.mimimaker.kit.items.splice(i, 1); window.mimimaker.refresh(); }, i);
+  assert.ok(!(await F.kit(page)).images?.[pic], 'the picture goes with its piece');
+
+  F.assertClean(page);
+  await page.context().close();
+});
