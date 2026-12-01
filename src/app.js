@@ -8,7 +8,7 @@
 import { compileKit, kitFull } from './kit.js';
 import { CATALOG, defaultKit, defaultMaterialFor } from './catalog.js';
 import { applyRoomType } from './templates.js';
-import { rotateItem, snap, placeNewItem, spaceWindows } from './plan.js';
+import { rotateItem, snap, placeNewItem, addWindow } from './plan.js';
 import { estimateCutMinutes, formatMinutes } from './make.js';
 import { unwrapKitFile } from './share.js';
 import { renderScene } from './preview3d.js';
@@ -207,9 +207,10 @@ function addOpening(kind) {
   const o = kind === 'door'
     ? { wall: 'right', kind: 'door', pos: Math.round(kit.room.depth / 2), sill: 0, width: 80, height: 200, trim: true }
     : { wall: 'back', kind: 'window', pos: Math.round(kit.room.width / 2), sill: 90, width: 60, height: 90, trim: true };
-  kit.openings.push(o);
-  const spread = kind !== 'door' && kit.openings.filter((x) => x.wall === o.wall && x.kind !== 'door' && x.kind !== 'archdoor').length > 1;
-  if (spread) spaceWindows(kit, o.wall); // windows share the wall evenly, not stacked in the middle
+  // windows share the wall evenly, unless that would hang one over a wall piece or light: then it finds clear wall
+  let spread = false;
+  if (kind === 'door') kit.openings.push(o);
+  else ({ spread } = addWindow(kit, o));
   view.sel = { kind: 'opening', index: kit.openings.length - 1 };
   restructured();
   toast(spread ? `Added a window and spaced the ${o.wall} wall's windows evenly.` : `Added a ${kind} to the ${o.wall} wall.`);

@@ -76,18 +76,24 @@ export function coveredOpenings(kit) {
  * wall pieces, as near eye level (`elev` cm) and the middle of a wall as it
  * can be, the back wall first. {wall, pos, elev}, or null when no wall has room.
  */
-export function findWallSpot(kit, item, { step = 5, elev: want = 150 } = {}) {
+export function findWallSpot(kit, item, { step = 5, elev = 150 } = {}) {
   const [w, , h] = itemSize(item.type, itemParams(item));
-  const H = kit.room.height;
-  if (h > H + EPS) return null;
   const busy = [
     ...kit.items.filter((it) => it !== item).map(wallSpan).filter(Boolean),
     ...(coversOnPurpose(item) ? [] : (kit.openings || []).map(openingSpan)),
     ...(kit.lighting?.leds || []).filter((l) => l.mount === 'wall' && l.wall).map(lightSpan),
   ];
+  return clearWallSpot(kit, w, h, busy, { step, elev });
+}
+
+/** The clear spot nearest eye level and a wall's middle for a w × h cm thing, off every `busy` span. */
+function clearWallSpot(kit, w, h, busy, { step = 5, elev: want = 150, walls = ['back', 'left', 'right'] } = {}) {
+  const H = kit.room.height;
+  if (h > H + EPS) return null;
   const pref = Math.min(Math.max(want, h / 2), H - h / 2);
   let best = null;
-  for (const [wall, penalty] of [['back', 0], ['left', 20], ['right', 20]]) {
+  for (const wall of walls) {
+    const penalty = wall === walls[0] ? 0 : 20;
     const len = wallLength(wall, kit.room);
     if (w > len + EPS) continue;
     const mine = busy.filter((b) => b.wall === wall);
@@ -102,6 +108,41 @@ export function findWallSpot(kit, item, { step = 5, elev: want = 150 } = {}) {
     }
   }
   return best && { wall: best.wall, pos: best.pos, elev: best.elev };
+}
+
+/**
+ * Add window `o` (a new one) to the kit. Windows on its wall share the wall
+ * evenly, as long as none of them then hangs over a wall piece or a wall
+ * light; otherwise the new one goes on the clearest bit of wall (its own
+ * wall first) and the others stay put. Returns { spread } (true when spaced evenly).
+ */
+export function addWindow(kit, o) {
+  kit.openings.push(o);
+  const wins = kit.openings.filter((x) => x.wall === o.wall && x.kind !== 'door' && x.kind !== 'archdoor');
+  const before = wins.map((x) => x.pos);
+  const covered = () => {
+    const things = [
+      ...kit.items.filter((it) => !coversOnPurpose(it)).map(wallSpan).filter(Boolean),
+      ...(kit.lighting?.leds || []).filter((l) => l.mount === 'wall' && l.wall).map(lightSpan),
+    ];
+    const others = kit.openings.filter((x) => !wins.includes(x)).map(openingSpan);
+    return wins.some((x) => [...things, ...others].some((t) => spansMeet(openingSpan(x), t)));
+  };
+  if (wins.length > 1) {
+    spaceWindows(kit, o.wall);
+    if (!covered()) return { spread: true };
+    wins.forEach((x, i) => { x.pos = before[i]; });
+  } else if (!covered()) return { spread: false };
+  const busy = [
+    ...kit.items.filter((it) => !coversOnPurpose(it)).map(wallSpan).filter(Boolean),
+    ...kit.openings.filter((x) => x !== o).map(openingSpan),
+    ...(kit.lighting?.leds || []).filter((l) => l.mount === 'wall' && l.wall).map(lightSpan),
+  ];
+  const walls = [o.wall, ...['back', 'left', 'right'].filter((w) => w !== o.wall)];
+  const spot = clearWallSpot(kit, o.width, o.height, busy, { elev: (o.sill ?? 0) + o.height / 2, walls });
+  if (spot) Object.assign(o, { wall: spot.wall, pos: spot.pos, sill: Math.round((spot.elev - o.height / 2) * 10) / 10 });
+  else if (wins.length > 1) { spaceWindows(kit, o.wall); return { spread: true }; } // nowhere clear: share the wall as before
+  return { spread: false };
 }
 
 /** `item` (a new piece, not yet in the kit) placed on a clear spot: on the floor or on a wall. Returns it. */
