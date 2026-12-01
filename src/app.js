@@ -72,9 +72,10 @@ function update({ sidebar = false } = {}) {
     showBuildError(err);
     return;
   }
-  if (!saveKit(kit) && Object.keys(kit.images || {}).length && !storageWarned) {
-    storageWarned = true; // pictures are big: say once that this browser can't keep them, and how to
-    toast('This browser has no room left to remember your pictures. Use File → Save as a file to keep them.');
+  // pictures are big: when the kit won't fit, keep it without them, and say so once
+  if (!saveKit(kit) && Object.keys(kit.images || {}).length && saveKit(withoutImages(kit)) && !storageWarned) {
+    storageWarned = true;
+    toast('This browser has no room for your pictures: it keeps the kit without them. Use File → Save as a file to keep them.');
   }
   if (sidebar) {
     if (view.step === 'make') $('#view').dataset.key = ''; // rebuild Make's controls too
@@ -93,11 +94,9 @@ function update({ sidebar = false } = {}) {
 
 // ---------------------------------------------------------------- history
 // recording, undo, redo and undo toasts live in app/history.js; putting a
-// recorded state back on screen is the app's part
-// Undo steps leave out the pictures (each can be a megabyte): they are kept
-// once here, and a step put back takes the ones its pieces use.
-let storageWarned = false;
-const imagePool = {};
+// recorded state back on screen is the app's part. Steps leave out the pictures
+// (each can be a megabyte): kept once here, a step put back takes the ones it uses.
+let storageWarned = false, imagePool = {};
 const hist = createHistory({
   getKit: () => kit, apply: applyState, onChange: updateUndoButtons, toast,
   serialize: (k) => { Object.assign(imagePool, k.images || {}); return JSON.stringify(withoutImages(k)); },
@@ -107,6 +106,7 @@ function applyState(state) {
   const next = JSON.parse(state);
   if (next.customPieces?.length) next.images = usedImages(next.customPieces, imagePool);
   kit = normalizeKit(next);
+  if ($('#builder')) closeDrawer(); // the builder was editing the kit undo just replaced
   $('#kit-name').value = kit.name;
   view.dragging = null;
   // keep the selection when undo/redo only moved or changed it (so the handles

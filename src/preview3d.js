@@ -578,7 +578,7 @@ function scorePath(d, { cam, proj, sw }) {
 let stickerRenders = 0;
 const UP = [0, 0, 1];
 
-/** Sticker frames by face: Map(face → [{ u, v, n, off, d0, w, h }]): u, v the picture's axes on the face, n its normal, off and d0 where its top left is along u, v and n. */
+/** Sticker frames by face: Map(face → [{ u, v, n, off, w, h }]): u, v the picture's axes on the face, n its normal, off where its top left is along u and v. */
 function stickerFrames(faces, byId) {
   const groups = new Map();
   for (const f of faces) {
@@ -601,7 +601,7 @@ function stickerFrames(faces, byId) {
       const pts = list.flatMap((e) => e.f.polys[0]);
       const [u0, u1] = span(pts, u), [v0, v1] = span(pts, v);
       const fr = { id, u, v, off: [u0, v1], w: u1 - u0, h: v1 - v0 };
-      for (const e of list) frames.set(e.f, [...(frames.get(e.f) || []), { ...fr, n: e.n, d0: dot(e.n, e.f.polys[0][0]) }]);
+      for (const e of list) frames.set(e.f, [...(frames.get(e.f) || []), { ...fr, n: e.n }]);
       continue;
     }
     // a curved side: the faces round it in turn, from a seam at the back
@@ -612,7 +612,7 @@ function stickerFrames(faces, byId) {
     let at = 0;
     const total = ring.reduce((t, e) => t + e.len, 0);
     for (const e of ring) {
-      frames.set(e.f, [...(frames.get(e.f) || []), { id, u: e.u, v, off: [e.a - at, v1], w: total, h: v1 - v0, from: at, to: at + e.len, n: e.n, d0: dot(e.n, e.f.polys[0][0]) }]);
+      frames.set(e.f, [...(frames.get(e.f) || []), { id, u: e.u, v, off: [e.a - at, v1], w: total, h: v1 - v0, from: at, to: at + e.len, n: e.n }]);
       at += e.len;
     }
   }
@@ -655,7 +655,7 @@ function edgeFrame(d, byId, rings) {
   const vs = d.pts.map((p) => dot(p, v)), v1 = Math.max(...vs), v0 = Math.min(...vs);
   // P(x, y) = a + u (x - xa) + v (v1 - y - (a·v)): the offset is along u and v from the origin
   const off = [dot(a, u) - xa, v1];
-  return [{ id, u, v, off, w: R.len, h: v1 - v0, from: right ? xa : xa - el, to: right ? xa + el : xa, n: o, d0: dot(o, a) }];
+  return [{ id, u, v, off, w: R.len, h: v1 - v0, from: right ? xa : xa - el, to: right ? xa + el : xa, n: o }];
 }
 
 /** The sticker markup for a scene: defs (pictures once, clip paths) and an overlay per drawn face. */
@@ -678,7 +678,7 @@ function stickerLayer(drawn, faces, { stickers, images, proj, cam }) {
       const clip = `${tag}c${i}`;
       defs.push(`<clipPath id="${clip}"><path d="${d.poly2.map((poly) => 'M' + poly.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join('L') + 'Z').join('')}" clip-rule="evenodd"/></clipPath>`);
       // sticker space (mm, y down from its top left) → screen
-      const pu = proj(fr.u), pv = proj(fr.v), o = proj(fr.u.map((x, k) => x * fr.off[0] + fr.v[k] * fr.off[1] + fr.n[k] * fr.d0));
+      const pu = proj(fr.u), pv = proj(fr.v), o = proj(fr.u.map((x, k) => x * fr.off[0] + fr.v[k] * fr.off[1] + fr.n[k] * d.d)); // d.d: the drawn face's plane (a board's back is a thickness behind its front)
       const m = [pu[0], pu[1], -pv[0], -pv[1], o[0], o[1]].map(n2).join(' ');
       const rects = stickerImageRects({ ...s, w: fr.w, h: fr.h }, im).filter((r) => fr.from == null || (r.x < fr.to && r.x + r.w > fr.from));
       const uses = rects.map((r) => `<use class="sticker" href="#${pics.get(s.image)}" transform="matrix(${n2(r.w)} 0 0 ${n2(r.h)} ${n2(r.x)} ${n2(r.y)})"/>`).join('');

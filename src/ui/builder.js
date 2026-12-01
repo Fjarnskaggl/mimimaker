@@ -32,7 +32,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
  * as PNG when it has see-through parts and as JPEG when it hasn't.
  */
 export async function readPicture(file) {
-  if (!/^image\/(png|jpeg|webp|gif|bmp)$/.test(file.type)) throw new Error('Pick a PNG, JPEG or WebP picture.');
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error('Pick a PNG, JPEG or WebP picture.');
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((resolve, reject) => {
@@ -49,7 +49,7 @@ export async function readPicture(file) {
     g.drawImage(img, 0, 0, w, hgt);
     let alpha = false;
     const px = g.getImageData(0, 0, w, hgt).data;
-    for (let i = 3; i < px.length; i += 16) if (px[i] < 250) { alpha = true; break; }
+    for (let i = 3; i < px.length; i += 4) if (px[i] < 250) { alpha = true; break; }
     let src = alpha ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.88);
     if (src.length > MAX_IMAGE_CHARS) src = c.toDataURL('image/jpeg', 0.75);
     if (src.length > MAX_IMAGE_CHARS) throw new Error('That picture is too big to keep.');

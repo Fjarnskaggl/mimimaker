@@ -6,6 +6,7 @@
 
 import { CATALOG, defaultMaterialFor, syncCustomPieces } from '../catalog.js';
 import { compileKit } from '../kit.js';
+import { placeNewItem } from '../plan.js';
 import { renderScene } from '../preview3d.js';
 import { CUSTOM_THEME, MAX_CUSTOM_PIECES, MAX_IMAGES, customSizeKeys, usedImages } from '../pieces/custom.js';
 import { pieceBuilder } from '../ui/builder.js';
@@ -26,7 +27,7 @@ export function createBuilderWiring({ getKit, view, drawerWith, openDrawer, clos
   function draftCheck(draft, images) {
     return withDraft(draft, images, (c, def) => {
       const g = c.groups.find((x) => x.title === def.label);
-      return { parts: g?.parts.length || 0, warnings: c.warnings.filter((w) => w.level !== 'info' && w.msg.includes(def.label)).map((w) => w.msg) };
+      return { parts: g?.parts.length || 0, warnings: def.label ? c.warnings.filter((w) => w.level !== 'info' && w.msg.includes(def.label)) : [].map((w) => w.msg) };
     });
   }
   const draftPreview = (draft, images) => withDraft(draft, images, (c) => renderScene(c.faces3d.filter((f) => f.item === 0), { yaw: -28, pitch: 22, stickers: c.stickers, images }));
@@ -59,11 +60,14 @@ export function createBuilderWiring({ getKit, view, drawerWith, openDrawer, clos
     if (old) {
       // copies in the room follow the new size: the one edited from, any still at the old size, and all when the sizes changed kind
       const keys = customSizeKeys(draft), sameKeys = customSizeKeys(old).join() === keys.join();
-      for (const it of k.items) {
+      const moved = old.placement !== draft.placement;
+      for (const [n, it] of k.items.entries()) {
         if (it.type !== draft.id) continue;
         it.params ||= {};
         for (const key of keys) if (!sameKeys || it === item || it.params[key] == null || it.params[key] === old[key]) it.params[key] = draft[key];
         if (!sameKeys) for (const key of Object.keys(it.params)) if (!keys.includes(key)) delete it.params[key];
+        // moved between wall and floor: placed again, where a new one would go
+        if (moved) k.items[n] = placeNewItem({ ...k, items: k.items.filter((x) => x !== it) }, { type: it.type, params: it.params, material: it.material, ...(it.name ? { name: it.name } : {}) });
       }
     }
     if (add) { closeDrawer(); addPiece(draft.id); return; }
