@@ -256,6 +256,7 @@ test('flow: put a sticker on a catalogue piece, change how it fills, undo, make 
   if (!(await sec.locator('#item-sticker-face').isVisible())) await page.locator('#sidebar summary', { hasText: 'Stickers' }).click();
   const options = await sec.locator('#item-sticker-face option').allInnerTexts();
   assert.ok(options.includes('Front'), options.join(', '));
+  assert.equal(await sec.locator('#item-sticker-face').getAttribute('data-view'), '', 'picking a face changes the view, not the kit');
   await sec.locator('#item-sticker-face').selectOption({ label: 'Front' });
   await sec.locator('#item-sticker-picture').setInputFiles(await picture(page, 300, 500));
   await page.waitForFunction((i) => Object.keys(window.mimimaker.kit.items[i].stickers || {}).length === 1, i);
