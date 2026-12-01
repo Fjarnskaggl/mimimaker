@@ -8,7 +8,7 @@
 import { compileKit, kitFull } from './kit.js';
 import { CATALOG, defaultKit, defaultMaterialFor } from './catalog.js';
 import { applyRoomType } from './templates.js';
-import { rotateItem, snap, findFreeSpot, spaceWindows } from './plan.js';
+import { rotateItem, snap, placeNewItem, spaceWindows } from './plan.js';
 import { estimateCutMinutes, formatMinutes } from './make.js';
 import { unwrapKitFile } from './share.js';
 import { renderScene } from './preview3d.js';
@@ -194,13 +194,12 @@ function addPiece(type) {
   const full = kitFull(kit, 'piece'); // undo, redo and a reload keep at most this many
   if (full) { toast(full); return; }
   const def = CATALOG[type];
-  const item = { type, params: { ...def.defaults }, material: defaultMaterialFor(def, kit.materials) };
-  if (def.placement === 'wall') Object.assign(item, { wall: 'back', pos: Math.round(kit.room.width / 2), elev: 150 });
-  else Object.assign(item, { rot: 0 }, findFreeSpot(kit, { ...item, x: 0, y: 0 }) || { x: 10, y: 10 });
+  const item = placeNewItem(kit, { type, params: { ...def.defaults }, material: defaultMaterialFor(def, kit.materials) });
   kit.items.push(item);
   view.sel = { kind: 'item', index: kit.items.length - 1 };
   restructured();
-  toast(`Added ${def.label.toLowerCase()}. Drag it on the floor plan to place it.`);
+  const name = def.label.charAt(0).toLowerCase() + def.label.slice(1); // "wall TV", not "wall tv"
+  toast(`Added ${name}. ${view.tab === 'plan' ? 'Drag it on the plan' : 'Drag its handles'} to move it.`);
 }
 function addOpening(kind) {
   const full = kitFull(kit, 'opening');

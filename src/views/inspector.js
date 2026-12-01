@@ -10,7 +10,7 @@ import { MIMI } from '../ui/art.js';
 import { CATALOG, itemSize } from '../catalog.js';
 import { LED_COLORS } from '../lighting.js';
 import { TOOL_NAMES } from '../materials.js';
-import { collisions, itemParams } from '../plan.js';
+import { collisions, coveredOpenings, itemParams } from '../plan.js';
 import { replaceInPlace, kitFull } from '../app/kitio.js';
 import { shoppingFile } from '../lighting/shopping.js';
 // T2 shells, T5 lighting, T6 textures, T7 remix credit
@@ -86,7 +86,7 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
 
   function roomInspector() {
     const r = getKit().room;
-    const clashes = new Set(collisions(getKit()).flat());
+    const clashes = new Set([...collisions(getKit()).flat(), ...coveredOpenings(getKit()).map(([i]) => i)]);
     const items = getKit().items.map((item, i) => {
       const def = CATALOG[item.type];
       const mat = getKit().materials.find((m) => m.id === item.material);
@@ -151,13 +151,24 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
     return m ? `${TOOL_NAMES[m.tool] || m.tool} · ${m.thickness} mm` : '';
   }
 
+  /** What's wrong with where piece i sits: it overlaps another piece, or hangs over a window or door. */
+  function itemNotices(i, def) {
+    const clash = collisions(getKit()).some((pair) => pair.includes(i));
+    const covers = coveredOpenings(getKit()).find(([k]) => k === i);
+    const kind = covers && getKit().openings[covers[1]]?.kind;
+    const onWall = def.placement === 'wall';
+    return [
+      clash ? notice('danger', 'Overlaps another piece.', onWall ? 'Move one of them along the wall or up or down it.' : 'Move one of them on the floor plan.') : null,
+      covers ? notice('danger', `Hangs over a ${kind === 'door' || kind === 'archdoor' ? 'door' : 'window'}.`, 'Move it along the wall or onto another wall.') : null,
+    ].filter(Boolean);
+  }
+
   function itemInspector(e) {
     const { obj: item, def, index: i } = e;
     const at = view.dragging?.item === item ? { ...item, ...view.dragging.changes } : item; // where a 3D handle drag has it right now
     if (!def) return [inspHead('Piece', `Unknown piece (${item.type})`, '', { back: true })];
     item.params ||= {};
     const [w, d, hgt] = itemSize(item.type, itemParams(item));
-    const clash = collisions(getKit()).some((pair) => pair.includes(i));
     const nums = def.params.filter((p) => p.type !== 'select');
     const params = def.params.map((p) => {
       const val = item.params[p.key] ?? def.defaults[p.key];
@@ -174,7 +185,8 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
     const matFilter = def.mat === 'fabric' ? () => true : (m) => m.kind !== 'fabric';
     return [
       inspHead('Piece', def.label, `${cm(w)} × ${cm(d)} × ${cm(hgt)} cm · ${def.group}`, { back: true }),
-      clash ? notice('danger', 'Overlaps another piece.', 'Move one of them on the floor plan.') : null,
+      // refreshed in place on every edit (refreshCircuit), so moving a piece clears or shows them at once
+      h('div', { class: 'insp-notices', 'data-item-notices': i }, ...itemNotices(i, def)),
       insSec('Size and shape', h('div', { class: nums.length >= 3 ? 'grid3' : 'grid2' }, params)),
       insSec('Material',
         h('label', { class: 'field' }, h('select', { 'aria-label': 'Material', onchange: (ev) => { item.material = ev.target.value; restructured(); } },
@@ -342,6 +354,9 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
   function refreshCircuit() {
     const card = document.querySelector('#sidebar .t5-circuit');
     if (card && getCompiled().lighting?.enabled) card.replaceWith(renderCircuitSummary(getCompiled().lighting.circuit)); // [T5]
+    const notes = document.querySelector('#sidebar [data-item-notices]');
+    const i = Number(notes?.dataset.itemNotices), item = getKit().items[i];
+    if (notes && item && CATALOG[item.type]) notes.replaceChildren(...itemNotices(i, CATALOG[item.type]));
   }
 
   return { renderInspector, refreshCircuit, markPlanPoint, turnLightsOn };

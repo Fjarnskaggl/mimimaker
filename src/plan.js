@@ -28,16 +28,125 @@ export function footprint(item) {
   return { x0: x, y0: y, x1: x + fw, y1: y + fd };
 }
 
-/** Index pairs of floor items that overlap (flat items like rugs are ignored). */
+/** A wall piece's face on its wall: {wall, u0, u1, v0, v1} in cm along the wall and up from the floor, or null for floor pieces. */
+export function wallSpan(item) {
+  const def = CATALOG[item.type];
+  if (!def || def.placement !== 'wall') return null;
+  const [w, , h] = itemSize(item.type, itemParams(item));
+  const pos = item.pos ?? 0, elev = item.elev ?? 0;
+  return { wall: item.wall || 'back', u0: pos - w / 2, u1: pos + w / 2, v0: elev - h / 2, v1: elev + h / 2 };
+}
+const openingSpan = (o) => ({ wall: o.wall, u0: o.pos - o.width / 2, u1: o.pos + o.width / 2, v0: o.sill ?? 0, v1: (o.sill ?? 0) + o.height });
+// a wall light's fitting: about this far (cm) round its centre
+const LIGHT_HALF = 6;
+const lightSpan = (l) => ({ wall: l.wall, u0: l.pos - LIGHT_HALF, u1: l.pos + LIGHT_HALF, v0: l.elev - LIGHT_HALF, v1: l.elev + LIGHT_HALF });
+const spansMeet = (A, B) => A.wall === B.wall && A.u0 < B.u1 - EPS && B.u0 < A.u1 - EPS && A.v0 < B.v1 - EPS && B.v0 < A.v1 - EPS;
+const boxesMeet = (A, B) => A.x0 < B.x1 - EPS && B.x0 < A.x1 - EPS && A.y0 < B.y1 - EPS && B.y0 < A.y1 - EPS;
+/** Curtains hang over a window on purpose. */
+const coversOnPurpose = (item) => CATALOG[item.type]?.tags?.includes('window');
+
+/** Index pairs of pieces that overlap: floor pieces on the plan (flat ones like rugs are ignored) and wall pieces on their wall. */
 export function collisions(kit) {
   const boxes = kit.items.map((it, i) => ({ i, f: footprint(it), solid: CATALOG[it.type] && size(it).h > 0 }))
     .filter((b) => b.f && b.solid);
   const out = [];
   for (let a = 0; a < boxes.length; a++) for (let b = a + 1; b < boxes.length; b++) {
-    const A = boxes[a].f, B = boxes[b].f;
-    if (A.x0 < B.x1 - EPS && B.x0 < A.x1 - EPS && A.y0 < B.y1 - EPS && B.y0 < A.y1 - EPS) out.push([boxes[a].i, boxes[b].i]);
+    if (boxesMeet(boxes[a].f, boxes[b].f)) out.push([boxes[a].i, boxes[b].i]);
+  }
+  const spans = kit.items.map((it, i) => ({ i, s: wallSpan(it) })).filter((x) => x.s);
+  for (let a = 0; a < spans.length; a++) for (let b = a + 1; b < spans.length; b++) {
+    if (spansMeet(spans[a].s, spans[b].s)) out.push([spans[a].i, spans[b].i]);
   }
   return out;
+}
+
+/** [item index, opening index] for each wall piece that hangs over a window or door (curtains don't count). */
+export function coveredOpenings(kit) {
+  const out = [];
+  kit.items.forEach((it, i) => {
+    const s = wallSpan(it);
+    if (!s || coversOnPurpose(it)) return;
+    (kit.openings || []).forEach((o, j) => { if (spansMeet(s, openingSpan(o))) out.push([i, j]); });
+  });
+  return out;
+}
+
+/**
+ * A clear spot for a wall piece: off windows, doors, wall lights and other
+ * wall pieces, as near eye level (`elev` cm) and the middle of a wall as it
+ * can be, the back wall first. {wall, pos, elev}, or null when no wall has room.
+ */
+export function findWallSpot(kit, item, { step = 5, elev: want = 150 } = {}) {
+  const [w, , h] = itemSize(item.type, itemParams(item));
+  const H = kit.room.height;
+  if (h > H + EPS) return null;
+  const busy = [
+    ...kit.items.filter((it) => it !== item).map(wallSpan).filter(Boolean),
+    ...(coversOnPurpose(item) ? [] : (kit.openings || []).map(openingSpan)),
+    ...(kit.lighting?.leds || []).filter((l) => l.mount === 'wall' && l.wall).map(lightSpan),
+  ];
+  const pref = Math.min(Math.max(want, h / 2), H - h / 2);
+  let best = null;
+  for (const [wall, penalty] of [['back', 0], ['left', 20], ['right', 20]]) {
+    const len = wallLength(wall, kit.room);
+    if (w > len + EPS) continue;
+    const mine = busy.filter((b) => b.wall === wall);
+    for (let v = h / 2; v <= H - h / 2 + EPS; v += step) {
+      for (let u = w / 2; u <= len - w / 2 + EPS; u += step) {
+        const cost = Math.abs(v - pref) + 0.25 * Math.abs(u - len / 2) + penalty;
+        if (best && cost >= best.cost) continue;
+        const s = { wall, u0: u - w / 2, u1: u + w / 2, v0: v - h / 2, v1: v + h / 2 };
+        if (mine.some((b) => spansMeet(s, b))) continue;
+        best = { cost, wall, pos: Math.round(u * 10) / 10, elev: Math.round(v * 10) / 10 };
+      }
+    }
+  }
+  return best && { wall: best.wall, pos: best.pos, elev: best.elev };
+}
+
+/** `item` (a new piece, not yet in the kit) placed on a clear spot: on the floor or on a wall. Returns it. */
+export function placeNewItem(kit, item) {
+  if (CATALOG[item.type]?.placement === 'wall') {
+    Object.assign(item, findWallSpot(kit, item) || { wall: 'back', pos: Math.round(kit.room.width / 2), elev: 150 });
+  } else {
+    Object.assign(item, { rot: item.rot ?? 0 }, findFreeSpot(kit, { ...item, x: 0, y: 0 }) || { x: 10, y: 10 });
+  }
+  return item;
+}
+
+/**
+ * Copy kit.items[index] in after it, beside the original where there is room
+ * (to its right, then in front, then the first clear spot), else 10 cm along.
+ * Returns the copy's index.
+ */
+export function duplicateItem(kit, index) {
+  const orig = kit.items[index];
+  const copy = structuredClone(orig);
+  kit.items.splice(index + 1, 0, copy);
+  const j = index + 1;
+  if (CATALOG[orig.type]?.placement === 'wall') {
+    const s = wallSpan(orig), gap = 5;
+    const clear = (pos) => {
+      copy.pos = pos;
+      const c = wallSpan(copy);
+      return c.u0 >= -EPS && c.u1 <= wallLength(c.wall, kit.room) + EPS
+        && !collisions(kit).some((p) => p.includes(j)) && !coveredOpenings(kit).some(([i]) => i === j);
+    };
+    const w = s.u1 - s.u0;
+    if (!clear(orig.pos + w + gap) && !clear(orig.pos - w - gap)) {
+      Object.assign(copy, findWallSpot(kit, copy) || { pos: (orig.pos ?? 0) + 10 });
+    }
+    return j;
+  }
+  const { fw, fd } = size(orig);
+  const x = orig.x ?? 0, y = orig.y ?? 0, gap = 5;
+  const tries = [[x + fw + gap, y], [x, y + fd + gap], [x - fw - gap, y], [x, y - fd - gap]];
+  const inside = ([px, py]) => px >= -EPS && py >= -EPS && px + fw <= kit.room.width + EPS && py + fd <= kit.room.depth + EPS;
+  const free = ([px, py]) => { copy.x = px; copy.y = py; return !collisions(kit).some((p) => p.includes(j)); };
+  const spot = tries.find((p) => inside(p) && free(p)) || (() => { const f = findFreeSpot(kit, copy); return f && [f.x, f.y]; })();
+  if (spot) [copy.x, copy.y] = spot;
+  else moveItem(kit, j, x + 10, y + 10);
+  return j;
 }
 
 export const snap = (v, step) => (step > 0 ? Math.round(v / step) * step : v);
