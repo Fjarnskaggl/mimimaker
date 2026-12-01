@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { CATALOG, defaultKit } from '../src/catalog.js';
 import { compileKit, kitInputProblems, sanitizeKit } from '../src/kit.js';
 import { renderScene, stickerSurfaces } from '../src/preview3d.js';
-import { usedImages, STICKER_INSET } from '../src/pieces/custom.js';
+import { usedImages, STICKER_INSET, MAX_ITEM_STICKERS } from '../src/pieces/custom.js';
+import { faceSticker } from '../src/stickerface.js';
 import { stickerSheets } from '../src/export/stickers.js';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
@@ -88,4 +89,29 @@ test('a piece\'s stickers are cleaned with the kit, and their pictures are kept'
   assert.deepEqual(kitInputProblems(ok), []);
   // the pictures a piece in the room shows count as used
   assert.deepEqual(Object.keys(usedImages([], { ...IMAGES, 'img-spare': IMAGES['img-label01'] }, ok.items)), ['img-label01']);
+});
+
+test('a piece can have a sticker on every face it offers, even at its biggest', () => {
+  for (const type of Object.keys(CATALOG)) {
+    const def = CATALOG[type];
+    if (def.custom) continue;
+    const kit = kitWith(type);
+    for (const p of def.params) if (p.type !== 'select' && p.max != null && p.unit !== 'cm') kit.items[0].params[p.key] = p.max;
+    const faces = compileKit(kit).stickerFaces[0] || [];
+    assert.ok(faces.length <= MAX_ITEM_STICKERS, `${type}: ${faces.length} faces, ${MAX_ITEM_STICKERS} stickers kept`);
+  }
+});
+
+test('a face with a notch keeps its notch: the sticker isn\'t stretched over it', () => {
+  // an L-shaped wall facing -y: 40 wide, 30 tall, with a 25 × 18 bite out of its top right
+  const L = [[0, 0, 0], [40, 0, 0], [40, 0, 12], [15, 0, 12], [15, 0, 30], [0, 0, 30]];
+  const s = faceSticker([{ polys: [L], n: [0, -1, 0] }]);
+  const area = (pts) => Math.abs(pts.reduce((t, p, i) => { const q = pts[(i + 1) % pts.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+  assert.ok(area(s.polys[0]) < 0.75 * s.w * s.h, `sticker area ${area(s.polys[0])} of ${s.w * s.h}`);
+  // finger-joint teeth along an edge are smoothed into a straight edge
+  const teeth = [[0, 0, 0], [40, 0, 0], [40, 0, 30]];
+  for (let x = 40; x > 0; x -= 4) teeth.push([x, 0, 30], [x - 2, 0, 30], [x - 2, 0, 28.5], [x - 4, 0, 28.5]);
+  teeth.push([0, 0, 30]);
+  const t = faceSticker([{ polys: [teeth], n: [0, -1, 0] }]);
+  assert.ok(t.polys[0].length <= 6, `${t.polys[0].length} points`);
 });

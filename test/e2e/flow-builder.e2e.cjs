@@ -301,6 +301,11 @@ test('flow: put a sticker on a catalogue piece, change how it fills, undo, make 
   assert.ok(kit.images[kit.items[i].stickers[key].image]);
   assert.equal(await page.evaluate(() => window.mimimaker.compiled.stickers.length), 1);
 
+  // taking the piece out of the room lets its picture go too
+  const pic = kit.items[i].stickers[key].image;
+  await page.evaluate((i) => { window.mimimaker.kit.items.splice(i, 1); window.mimimaker.refresh(); }, i);
+  assert.ok(!(await F.kit(page)).images?.[pic], 'the picture goes with its piece');
+
   F.assertClean(page);
   await page.context().close();
 });
