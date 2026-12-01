@@ -951,6 +951,10 @@ export function compileKit(kit) {
         if (faces3d[k].face === face) faces3d[k].sticker = id;
         if (faces3d[k].backFace === face) faces3d[k].backSticker = id;
       }
+      // a round piece cut as stacked board layers has no side faces: its layers' edges are the side
+      let tagged = false;
+      for (let k = from; k < to; k++) tagged ||= faces3d[k].face === face;
+      if (face === 'side' && !tagged) for (let k = from; k < to; k++) faces3d[k].sideSticker = id;
       const where = face === 'side' ? 'side' : face;
       (part != null ? flat : after).push(part != null ? `${id} (${where}) on #${part}` : `${id} on the ${where}`);
     }

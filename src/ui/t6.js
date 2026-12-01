@@ -233,6 +233,7 @@ function attachZoom(stage) {
 
 const svgOptions = (view) => ({
   ...view, zoom: state.zoom,
+  stickers: state.last?.stickers || null, images: state.last?.kit?.images || null, // custom pieces' pictures on their faces
   selected: view.sel?.kind === 'item' ? view.sel.index : null,
   selectedLed: view.sel?.kind === 'led' ? view.sel.index : null,
 });
@@ -299,7 +300,7 @@ export function resetZoom() {
 
 function redrawLast() {
   const l = state.last;
-  if (l && l.stage.isConnected) drawStage(l.stage, l.faces, l.view, l.kit);
+  if (l && l.stage.isConnected) drawStage(l.stage, l.faces, l.view, l.kit, l.stickers);
 }
 
 function startViewer() {
@@ -331,18 +332,18 @@ const drawnHooks = [];
 export function onStageDrawn(fn) { drawnHooks.push(fn); }
 const drawn = (stage) => { for (const fn of drawnHooks) fn(stage); };
 
-export function drawStage(stage, faces, view, kit = null) {
-  drawStageOnly(stage, faces, view, kit);
+export function drawStage(stage, faces, view, kit = null, stickers = null) {
+  drawStageOnly(stage, faces, view, kit, stickers);
   drawn(stage);
 }
-function drawStageOnly(stage, faces, view, kit) {
+function drawStageOnly(stage, faces, view, kit, stickers) {
   // new pieces or a new stage: whatever was hovered may now be another piece
   if (state.last && (state.last.faces !== faces || state.last.stage !== stage)) {
     stage.t6hover = null;
     stage.classList.remove('t6-over-piece');
     state.viewer?.hover(null);
   }
-  state.last = { stage, faces, view, kit };
+  state.last = { stage, faces, view, kit, stickers };
   attachZoom(stage);
   stage.dataset.zoom = String(state.zoom);
   if (kit) syncPicker(kit);

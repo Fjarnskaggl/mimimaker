@@ -4,6 +4,7 @@
 // the chips and the grid below it are redrawn.
 
 import { THEMES } from '../catalog.js';
+import { CUSTOM_THEME } from '../pieces/custom.js';
 import { pieceInfo, searchPieces, DIFFICULTY } from '../pieces/meta.js';
 import { h as el } from './dom.js';
 
@@ -51,8 +52,9 @@ function pieceCard(def, { addPiece, thumb }) {
  *   view      app view state; `view.theme` is read and updated
  *   addPiece  (id) => void, adds a piece to the kit
  *   thumb     (id) => SVG markup for the piece's thumbnail
+ *   makePiece () => void, opens the piece builder (the My pieces shelf starts with it)
  */
-export function pieceLibrary({ view, addPiece, thumb }) {
+export function pieceLibrary({ view, addPiece, thumb, makePiece }) {
   ensureStyles();
   // theme filters: toggle buttons in a group (they filter the list, they don't switch panels)
   const chips = el('div', { class: 'chips', role: 'group', 'aria-label': 'Piece themes' });
@@ -62,7 +64,7 @@ export function pieceLibrary({ view, addPiece, thumb }) {
     const searching = state.query.trim() !== '';
     chips.hidden = searching;
     const hadFocus = chips.contains(document.activeElement);
-    chips.replaceChildren(...THEMES.map((th) => el('button', {
+    chips.replaceChildren(...[...THEMES, ...(makePiece ? [CUSTOM_THEME] : [])].map((th) => el('button', {
       type: 'button', class: 'chip', 'aria-pressed': String(view.theme === th),
       onclick: () => { view.theme = th; update(); },
     }, th)));
@@ -70,7 +72,11 @@ export function pieceLibrary({ view, addPiece, thumb }) {
     if (hadFocus) [...chips.children].find((b) => b.getAttribute('aria-pressed') === 'true')?.focus();
     const difficulty = state.difficulty || undefined;
     const found = searching ? searchPieces(state.query, { difficulty }) : searchPieces('', { theme: view.theme, difficulty });
-    grid.replaceChildren(...(found.length
+    const mine = !searching && view.theme === CUSTOM_THEME;
+    const make = mine ? [el('button', { type: 'button', class: 'piece piece-new', 'data-action': 'make-piece', title: 'Make your own piece', onclick: makePiece },
+      el('span', { class: 'thumb', 'aria-hidden': 'true' }, '+'), el('span', {}, 'Make your own'),
+      el('span', { class: 't1-meta' }, 'Your shape, your pictures'))] : [];
+    grid.replaceChildren(...make, ...(found.length || mine
       ? found.map((def) => pieceCard(def, { addPiece, thumb }))
       : [el('p', { class: 't1-empty' }, searching ? `No pieces match “${state.query.trim()}”.` : 'No pieces at this difficulty in this theme.')]));
   };

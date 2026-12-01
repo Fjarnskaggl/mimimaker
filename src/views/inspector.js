@@ -27,7 +27,7 @@ import { keepFocus } from '../ui/focus.js';
  * also this inspector), select(sel), selectedEntity(), planAction(action),
  * openDrawer(), addOpening(kind) and download(name, data, type).
  */
-export function createInspector({ getKit, getCompiled, view, update, changed, restructured, select, selectedEntity, planAction, openDrawer, addOpening, download }) {
+export function createInspector({ getKit, getCompiled, view, update, changed, restructured, select, selectedEntity, planAction, openDrawer, addOpening, download, editPiece }) {
   const matOptions = (filter = () => true) => getKit().materials.filter(filter).map((m) => [m.id, m.name]);
   const titleCase = (s) => s[0].toUpperCase() + s.slice(1);
   const cm = (n) => Math.round(n);
@@ -194,6 +194,7 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
         h('p', { class: 'hint' }, materialHint(item.material))),
       section('Position', [h('div', { class: 'grid3' }, placement), h('p', { class: 'hint' }, 'Or drag it on the floor plan.')], { open: false }),
       h('div', { class: 'insp-actions' },
+        def.custom && editPiece ? h('button', { type: 'button', class: 'mm-btn mm-btn--sm', 'data-action': 'edit-piece', onclick: () => editPiece(item.type, i) }, 'Edit in builder') : null,
         h('button', { type: 'button', class: 'mm-btn mm-btn--sm', onclick: () => planAction('duplicate') }, 'Duplicate'),
         def.placement === 'floor' ? h('button', { type: 'button', class: 'mm-btn mm-btn--sm', onclick: () => planAction('rotate') }, 'Rotate') : null,
         h('span', { class: 'grow' }),

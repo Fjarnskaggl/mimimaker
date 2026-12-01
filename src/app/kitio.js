@@ -54,6 +54,7 @@ export function loadKit() {
   } catch { return null; }
 }
 
+/** Keep the kit in this browser; false when it couldn't (no storage, or full: pictures are big). */
 export function saveKit(kit) {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify(kit)); } catch { /* storage unavailable */ }
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(kit)); return true; } catch { return false; }
 }
