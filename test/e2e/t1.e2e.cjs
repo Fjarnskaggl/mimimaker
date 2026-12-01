@@ -39,7 +39,7 @@ test('library cards show difficulty and part count', async () => {
   const meta = await page.textContent('.piece[data-piece="bookshelf"] .t1-meta');
   assert.match(meta, /Medium/);
   assert.match(meta, /8 parts/);
-  assert.match(await page.textContent('.piece[data-piece="table"] .t1-meta'), /Easy.*3 parts/);
+  assert.match(await page.textContent('.piece[data-piece="table"] .t1-meta'), /Easy.*18 parts/); // at 1:12 a table has four legs and aprons
   assert.match(await page.getAttribute('.piece[data-piece="bookshelf"]', 'title'), /storage, books/);
   await shot(page, 't1-piece-library.png');
   assert.deepEqual(page.errors, []);

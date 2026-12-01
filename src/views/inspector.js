@@ -164,6 +164,7 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
     });
     const select = pick.querySelector('select');
     select.setAttribute('data-room-size', '');
+    select.setAttribute('data-lossy', ''); // a smaller box takes out what no longer fits: only Undo brings it back
     const note = h('p', { class: 'hint', 'data-room-finished': '' });
     const lim = SIZE_LIMITS;
     // the picker and the finished size follow the Width, Depth and Height fields as they're typed

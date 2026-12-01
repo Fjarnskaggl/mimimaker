@@ -97,18 +97,19 @@ test('plan: Alt drags freely, and the inspector follows the drag', async () => {
 test('plan: a wall piece snaps to the window’s edge along the wall', async () => {
   const page = await open();
   await page.click('[data-view=plan]');
-  // the frame (5) hangs on the back wall at 262; the window spans 135–215 there
+  // the frame (5) hangs on the back wall right of the arched window
   const fr = await item(page, 5);
+  const edge = await page.evaluate(() => { const o = window.mimimaker.kit.openings.find((q) => q.wall === 'back'); return o.pos + o.width / 2; });
   const w = await page.evaluate(() => { const r = document.querySelector('.plan-canvas [data-index="5"] rect').getBBox(); return r.width; });
   const from = await planPoint(page, fr.pos, 2);
-  const to = await planPoint(page, 215 + w / 2 + 1.2, 2);
+  const to = await planPoint(page, edge + w / 2 + 1.2, 2);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 6 });
   assert.ok(await guides(page) > 0, 'a guide at the window edge');
   await page.mouse.up();
   const after1 = await item(page, 5);
-  assert.ok(Math.abs(after1.pos - (215 + w / 2)) < 1e-6, `left edge on the window's right edge (pos ${after1.pos})`);
+  assert.ok(Math.abs(after1.pos - (edge + w / 2)) < 1e-6, `left edge on the window's right edge (pos ${after1.pos})`);
   await page.close();
 });
 
