@@ -139,3 +139,13 @@ test('the sticker paper a kit remembers is A4 or Letter', () => {
   assert.equal(sanitizeKit({ stickerPaper: 'letter' }).stickerPaper, 'letter');
   assert.equal(sanitizeKit({ stickerPaper: 'tabloid' }).stickerPaper, 'a4');
 });
+
+test('review fixes: PDF labels spell the arrow, and JPEG size is found past fill bytes', async () => {
+  const kit = kitWithStickers({ faces: ['front'] });
+  const text = new TextDecoder('latin1').decode(stickerPDF(stickerSheets(compileKit(kit)).sheets, kit.images));
+  assert.match(text, /\(S1 -> #\d+ front\)/);
+  const { jpegInfo } = await import('../src/export/stickers.js');
+  // SOI, a restart marker, fill bytes, then SOF0 for a 3 × 2 RGB picture
+  const bin = String.fromCharCode(0xff, 0xd8, 0xff, 0xd0, 0xff, 0xff, 0xff, 0xc0, 0, 17, 8, 0, 2, 0, 3, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1);
+  assert.deepEqual(jpegInfo(bin), { w: 3, h: 2, comps: 3 });
+});

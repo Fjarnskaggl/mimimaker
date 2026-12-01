@@ -215,3 +215,42 @@ test('a kit with a piece of a custom type it no longer has warns instead of fail
   assert.ok(c.warnings.some((w) => /custom-gone/.test(w.msg)));
   assert.deepEqual(c.stickers, []);
 });
+
+test('review fixes: opening a kit prunes other kits\' pieces; another kit never overwrites the open one\'s', async () => {
+  const { normalizeKit: norm } = await import('../src/app/kitio.js');
+  const a = newCustomPiece('block', { label: 'Mine' });
+  syncCustomPieces([a]);
+  norm({ ...defaultKit(), customPieces: [] });
+  assert.equal(CATALOG[a.id], undefined, 'opening a kit without it takes it out of the catalogue');
+  const b = newCustomPiece('block', { label: 'Open kit', w: 40 });
+  syncCustomPieces([b]);
+  // another kit (a thumbnail, a duplicate) with a different version of the same id
+  syncCustomPieces([{ ...b, w: 90, label: 'Other kit' }], { prune: false });
+  assert.equal(CATALOG[b.id].label, 'Open kit');
+  syncCustomPieces([]);
+});
+
+test('review fixes: wall flats take a sticker on the front only; a round cut in several strips takes its wrap once glued', () => {
+  assert.deepEqual(customFaces(newCustomPiece('flat', { placement: 'wall' })), ['front']);
+  assert.deepEqual(customFaces(newCustomPiece('flat', { placement: 'floor', stand: 'up' })), ['front', 'back']);
+  // a tall wide drum at 1:6 is too long to curl from one strip of card
+  const drum = newCustomPiece('round', { label: 'Drum', w: 200, d: 200, h: 80 });
+  drum.stickers = { side: { image: 'img-label01' } };
+  const kit = kitWith(drum, {}, 'card110');
+  kit.scale = 6;
+  const c = compileKit(kit);
+  const strips = c.parts.filter((p) => p.build?.role === 'strip');
+  assert.ok(strips.length > 1, `${strips.length} strips`);
+  assert.equal(c.stickers[0].part, null);
+  assert.ok(c.groups.at(-1).steps.some((st) => /Once it is glued, stick S1 on the side/.test(st)));
+});
+
+test('review fixes: both outside faces of a laminated stack know their sticker', () => {
+  const thin = newCustomPiece('block', { label: 'Coaster', w: 30, d: 30, h: 6 });
+  thin.stickers = { top: { image: 'img-label01' }, bottom: { image: 'img-label01' } };
+  const c = compileKit(kitWith(thin));
+  assert.ok(c.parts.filter((p) => p.build?.role === 'layer').length >= 2);
+  const ids = Object.fromEntries(c.stickers.map((s) => [s.face, s.id]));
+  assert.ok(c.faces3d.some((f) => f.sticker === ids.top), 'top');
+  assert.ok(c.faces3d.some((f) => f.backSticker === ids.bottom), 'bottom, on the back of the first layer');
+});
