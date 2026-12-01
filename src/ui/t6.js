@@ -194,7 +194,11 @@ function attachZoom(stage) {
     const next = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, state.zoom * Math.exp(-px * 0.0015)));
     if (next === state.zoom) return; // at a limit: let the page scroll
     e.preventDefault();
+    zoomTo(next);
+  }, { passive: false });
+  function zoomTo(next) {
     state.zoom = next;
+    stage.dataset.zoom = next.toFixed(3);
     if (!frame) {
       frame = requestAnimationFrame(() => {
         frame = 0;
@@ -202,7 +206,29 @@ function attachZoom(stage) {
         redrawLast();
       });
     }
-  }, { passive: false });
+  }
+  // two fingers pinch to zoom (phones have no wheel); one finger still orbits
+  const fingers = new Map();
+  let pinch = null;
+  const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size === 2) { pinch = { d: Math.max(1, spread()), zoom: state.zoom }; stage.dataset.pinching = ''; }
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!pinch || fingers.size !== 2 || state.last?.stage !== stage) return;
+    const next = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, pinch.zoom * (spread() / pinch.d)));
+    if (next !== state.zoom) zoomTo(next);
+  });
+  const lift = (e) => {
+    fingers.delete(e.pointerId);
+    if (fingers.size < 2 && pinch) { pinch = null; delete stage.dataset.pinching; }
+  };
+  stage.addEventListener('pointerup', lift);
+  stage.addEventListener('pointercancel', lift);
 }
 
 const svgOptions = (view) => ({
