@@ -9,9 +9,7 @@
 // To stay deterministic (these tests gate merges):
 // - every page gets a fresh browser context: no storage carries over;
 // - web fonts are stubbed with an empty stylesheet, so layout never depends on
-//   the network or on when a font arrives;
-// - three.js loads from MIMI_THREE_JS when it is set (CI sets it), so the
-//   Realistic 3D view never waits on the CDN;
+//   when a font arrives;
 // - animations are off and the text caret is hidden in screenshots, and every
 //   "before" picture is taken only once two pictures in a row agree.
 const assert = require('node:assert/strict');
@@ -19,8 +17,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 
-const THREE_CDN = /three(\.js\/r128|@0\.128\.0)\/.*three\.min\.js$/;
-const FONTS = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
+const FONTS = /\/vendor\/fonts\/fonts\.css$/;
 const SHOT_STYLE = '.toasts{visibility:hidden!important} *{caret-color:transparent!important}';
 
 /**
@@ -47,10 +44,6 @@ async function wire(page, { webgl = false, prefs = {} } = {}) {
   page.on('requestfailed', (r) => problems.push(`request failed: ${r.url()} (${r.failure()?.errorText})`));
   page.on('dialog', (d) => { problems.push(`unexpected dialog: ${d.message()}`); d.dismiss().catch(() => {}); });
   await page.route(FONTS, (r) => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
-  if (process.env.MIMI_THREE_JS) {
-    const body = fs.readFileSync(process.env.MIMI_THREE_JS);
-    await page.route(THREE_CDN, (r) => r.fulfill({ body, contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }));
-  }
   const store = { 'mimimaker.t6.webgl': webgl ? '1' : '0', ...prefs };
   // Only seed preferences the first time this origin loads, so a reload keeps
   // whatever the person changed.

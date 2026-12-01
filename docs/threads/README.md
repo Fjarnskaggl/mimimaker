@@ -65,9 +65,8 @@ without a coordinator note on #1.
    (`expectRedraw` in `test/e2e/flow-helpers.cjs`), with no console errors.
    When you change how something is used, extend the matching flow, and add a
    flow for a new journey.
-   **WebGL tests without the CDN:** if cdnjs is blocked in your sandbox, run
-   `npm pack three@0.128.0`, untar it, and set
-   `MIMI_THREE_JS=<dir>/package/build/three.min.js`.
+   **No CDN:** three.js and the web fonts are served from `vendor/`, so the
+   app and its browser tests need no network.
 6. **Keep the tracker current.** Tick checklist items when their PR merges, add
    items you discover, and leave a short dated progress comment on your issue
    whenever you open a PR or get blocked.

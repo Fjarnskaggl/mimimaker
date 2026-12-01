@@ -1,5 +1,5 @@
 // Score lines (drawer fronts, doors, piano keys) show in both 3D views.
-// Run with: npm run test:e2e (set MIMI_THREE_JS where the CDN can't be reached).
+// Run with: npm run test:e2e
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');

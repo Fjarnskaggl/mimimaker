@@ -1,11 +1,12 @@
-// Bundle the app into one self-contained HTML file (no imports, inline CSS/JS),
-// e.g. for hosting as a single page or a claude.ai artifact.
+// Bundle the app into one HTML file (no imports, inline CSS/JS), e.g. for
+// hosting as a single page or a claude.ai artifact. It copies vendor/
+// (three.js and the web fonts) next to the page, which loads them relatively.
 //
 //   node scripts/build-single.js [out.html] [--fragment]
 //
 // --fragment omits <!doctype>/<html>/<head>/<body> (for hosts that add them).
 
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, cpSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -107,13 +108,14 @@ export function bundle(entry) {
 
 /**
  * The single-file page: index.html's body with styles.css and the bundled
- * JS inlined. Remote stylesheets (the web fonts), the robots and description
+ * JS inlined. Linked stylesheets other than styles.css (the web fonts in
+ * vendor/, which the page loads relative to itself), the robots and description
  * metas, the link-preview (og:/twitter:) metas and the icon carry over
  * from index.html's head; `fragment` leaves out the html/head/body shell.
  */
 export function buildPage({ html, css, js, fragment = false }) {
   const title = html.match(/<title>[\s\S]*?<\/title>/)?.[0] || '<title>mimimaker</title>';
-  const remote = [...html.matchAll(/<link rel="(?:stylesheet|preconnect)" href="https:[^"]*"[^>]*>/g)].map((m) => m[0]).join('\n');
+  const remote = [...html.matchAll(/<link rel="(?:stylesheet|preconnect)" href="(?!styles\.css")[^"]*"[^>]*>/g)].map((m) => m[0]).join('\n');
   const icon = html.match(/<link rel="icon"[^>]*>/)?.[0] || '';
   const robots = html.match(/<meta name="robots"[^>]*>/)?.[0] || '';
   const metas = [...html.matchAll(/<meta (?:name="(?:description|twitter:[\w:]+)"|property="og:[\w:]+")[^>]*>/g)].map((m) => m[0]).join('\n');
@@ -156,5 +158,8 @@ const html = readFileSync(join(root, 'index.html'), 'utf8');
 const doc = buildPage({ html, css, js, fragment });
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, doc);
-console.log(`wrote ${out} (${(doc.length / 1024).toFixed(0)} KB, ${order.length} modules)`);
+// three.js and the web fonts load from vendor/ relative to the page.
+const vendorOut = join(dirname(out), 'vendor');
+if (resolve(vendorOut) !== join(root, 'vendor')) cpSync(join(root, 'vendor'), vendorOut, { recursive: true });
+console.log(`wrote ${out} (${(doc.length / 1024).toFixed(0)} KB, ${order.length} modules) and ${vendorOut}/`);
 }
