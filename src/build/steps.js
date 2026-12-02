@@ -15,6 +15,7 @@
 //   cureMin: how long to let the glue set before moving on (glue timers)
 
 import { codeText } from '../codes.js';
+import { PRINTED_PAINTS } from '../pieces/paints.js';
 import { jointGraph, itemGroups, shellPartIds, isShellGroup, roomRoofGroup, JOINT_KINDS, ROOM_UNIT } from './joints.js';
 
 /** Minutes to let glue grab before handling, by what's being joined. */
@@ -232,6 +233,15 @@ export function buildSteps(kit, compiled, graph = jointGraph(kit, compiled)) {
       });
     }
 
+    // printed book spines go in once the shelves are closed
+    const spines = (compiled.prints || []).filter((pr) => pr.kind === 'spines' && pr.group === g.title);
+    if (spines.length) {
+      push({
+        title: `Add the book spines`, group: g.title, unit: units[0], parts: [], cureMin: CURE.flat, prints: spines.map((pr) => pr.code),
+        text: [`Optional: cut out the printed book spines ${spines.map((pr) => pr.code).join(', ')} (print sheet ${compiled.printLetter}) and glue each against the back of its shelf, bottom shelf first, standing on the shelf.`],
+      });
+    }
+
     // flats and joining several boxes into one piece
     const flats = ns.filter((n) => n.role === 'flat');
     const boxJoins = graph.joints.filter((j) => j.note === 'boxes of one piece' && nodeById.get(j.a)?.group === g.title);
@@ -252,6 +262,15 @@ export function buildSteps(kit, compiled, graph = jointGraph(kit, compiled)) {
     } else if (units.length && note.length) {
       steps.at(-1).text.push(...note);
     }
+    const placeExtra = [];
+    // painted card parts the print sheet prints (a picture, a screen, brass handles)
+    const cardMat = new Set((compiled.usedMats || []).filter((m) => m.kind === 'card').map((m) => m.id));
+    const printed = compiled.parts.filter((p) => p.group === g.title && Object.hasOwn(PRINTED_PAINTS, p.paint ?? '') && cardMat.has(p.material));
+    if (printed.length) {
+      const line = `${printed.map((p) => `#${p.id}`).join(', ')} ${printed.length > 1 ? 'are' : 'is'} on print sheet ${compiled.printLetter} too: print and cut ${printed.length > 1 ? 'them' : 'it'} instead of colouring.`;
+      const last = steps.filter((st) => st.group === g.title).at(-1);
+      if (last) last.text.push(line); else placeExtra.push(line);
+    }
     const where = def.placement === 'wall' ? `on the ${item.wall || 'back'} wall` : 'on the floor';
     push({
       kind: 'place', title: `Place the ${lc(g.title)}`, group: g.title, unit: units[0] || flats[0]?.unit,
@@ -259,6 +278,7 @@ export function buildSteps(kit, compiled, graph = jointGraph(kit, compiled)) {
       text: [
         units.length ? `Glue the ${lc(g.title)} ${where} where the plan shows it.` : `Glue ${ids(flats)} ${where} where the plan shows it.`,
         ...(!units.length ? note : []),
+        ...placeExtra,
       ],
     });
   }

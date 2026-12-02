@@ -37,3 +37,6 @@ export const pickBook = (u) => BOOK_PAINTS.slice(0, -1).reduceRight(
   (rest, key, i) => `${u} < ${((i + 1) / BOOK_PAINTS.length).toFixed(4)} ? '${key}' : ${rest}`,
   `'${BOOK_PAINTS.at(-1)}'`,
 );
+
+/** Paints the print sheet can print instead (a picture, a screen, brass): the texture each prints as. Card parts only. */
+export const PRINTED_PAINTS = { print: 'picture', screen: 'screen', brass: 'brass' };

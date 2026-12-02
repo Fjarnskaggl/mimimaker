@@ -166,38 +166,43 @@ async function addStickeredCrate(page) {
   }, LABEL_JPEG);
 }
 
-test('flow: a kit with stickers shows its sticker sheet first on Make and downloads it', async () => {
+test('flow: the print sheet leads Make with everything printed, stickers too, and downloads it', async () => {
   const page = await F.openApp(browser, URL);
   await addStickeredCrate(page);
   await page.click('[data-step=make]');
-  const card = page.locator('.sticker-card');
+  const card = page.locator('.print-card');
   await card.waitFor();
-  assert.equal(await page.locator('#make-sheets > *').first().getAttribute('class'), 'sheet-card sticker-card', 'the sticker sheet leads the grid');
-  assert.match(await card.innerText(), /2 stickers on 1 sheet/);
-  assert.equal(await card.locator('.sticker-preview svg image').count(), 2, 'the preview shows both pictures');
+  assert.equal(await page.locator('#make-sheets > *').first().getAttribute('class'), 'print-card', 'the print sheet leads the grid');
+  const L = await page.evaluate(() => window.mimimaker.compiled.printLetter);
+  assert.equal(await card.locator('.sheet-letter-tag').innerText(), L, 'tagged with the letter after the cut sheets');
+  const meta = await card.locator('.meta').first().innerText();
+  for (const code of ['S1', 'S2', `${L}1`]) assert.match(meta, new RegExp(`\\b${code}\\b`), `${code} listed`);
+  assert.match(meta, /sticker pages go on sticker paper/);
+  assert.ok(await card.locator(`.print-preview [data-code="${L}1"]`).count(), 'the first page shows the book spines with their code');
 
   // switch the paper: the card says so, and the kit remembers it (an undo step)
-  await F.expectRedraw(page, '.sticker-card', () => card.locator('button', { hasText: 'US Letter' }).click(), 'choosing Letter');
-  assert.match(await page.locator('.sticker-card header strong').innerText(), /US Letter/);
+  await F.expectRedraw(page, '.print-card', () => card.locator('button', { hasText: 'US Letter' }).click(), 'choosing Letter');
+  assert.equal(await page.locator('.print-card .chip[aria-pressed=true]').innerText(), 'US Letter');
   assert.equal((await F.kit(page)).stickerPaper, 'letter');
 
-  const pdf = await F.download(page, () => page.locator('.sticker-card [data-download=stickers-pdf]').click());
-  assert.match(pdf.name, /stickers-letter\.pdf$/);
+  const pdf = await F.download(page, () => page.locator('.print-card [data-download=prints-pdf]').click());
+  assert.match(pdf.name, /print-sheet-letter\.pdf$/);
   const text = pdf.body.toString('latin1');
-  assert.ok(text.startsWith('%PDF') && text.includes('/DCTDecode'), 'a PDF with the picture in it');
-  const png = await F.download(page, () => page.locator('.sticker-card [data-download=stickers-printcut]').click());
-  assert.match(png.name, /print-then-cut-1\.png$/);
-  assert.equal(png.body.readUInt32BE(0), 0x89504e47, 'a PNG for Design Space');
+  assert.ok(text.startsWith('%PDF') && text.includes('/DCTDecode'), 'a PDF with the sticker pictures in it');
+  const ptc = await F.download(page, () => page.locator('.print-card [data-download=prints-printcut]').click());
+  assert.match(ptc.name, /print-then-cut\.zip$/);
+  assert.ok(F.zipNames(ptc.body).includes('print-then-cut-1.svg'), 'Design Space pages');
 
   const zip = await F.download(page, () => page.click('#btn-zip'));
   const names = F.zipNames(zip.body);
-  for (const n of ['stickers/stickers-letter.pdf', 'stickers/print-then-cut-1.png', 'stickers/print-then-cut-1.svg', 'stickers/README.txt']) assert.ok(names.includes(n), `${n} in ${names.join(', ')}`);
+  for (const n of ['prints/print-sheet-letter.pdf', 'prints/print-then-cut-1.svg', 'prints/README.txt', 'stickers/stickers-letter.pdf', 'stickers/print-then-cut-1.png', 'stickers/README.txt']) assert.ok(names.includes(n), `${n} in ${names.join(', ')}`);
 
   // Build: the crate's steps say to stick them on first
   await page.click('[data-step=build]');
   const steps = await page.evaluate(() => window.mimimaker.compiled.groups.find((g) => g.title === 'Tea crate').steps.join('\n'));
   assert.match(steps, /Stick on the stickers while the parts are flat: S1 \(front\) on [A-Z]+\d+/);
-  await F.shot(page, 'stickers-make');
+  assert.ok((await page.content()).includes('Add the book spines'), 'Build has the book spines step');
+  await F.shot(page, 'print-sheet-make');
   F.assertClean(page);
   await page.context().close();
 });

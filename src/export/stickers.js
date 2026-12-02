@@ -107,19 +107,34 @@ export function stickerImageRects(s, image) {
 const onSheet = (pl, polys = pl.sticker.polys) => polys.map((poly) => poly.map(([u, v]) => [pl.x + u, pl.y + pl.sticker.h - v]));
 const pathOf = (loops) => loops.map((l) => `M${l.map((q) => `${f(q[0])} ${f(q[1])}`).join('L')}Z`).join('');
 
+/**
+ * A sticker's picture at its placement (pl.x, pl.y its top-left corner), as
+ * a clip path and the clipped picture: { def, body }. `white` backs it with
+ * paper white (for a printer), else it is see-through (print then cut).
+ */
+export function stickerMarkup(pl, images = {}, { id, bleed = STICKER_BLEED, white = true } = {}) {
+  const s = pl.sticker;
+  const outline = onSheet(pl);
+  const clip = bleed ? outline.map((l) => offsetPolygon(l, bleed)) : outline;
+  const img = images[s.image];
+  const rects = stickerImageRects({ ...s, w: s.w + 2 * bleed, h: s.h + 2 * bleed }, img).map((r) => ({ ...r, x: r.x + pl.x - bleed, y: r.y + pl.y - bleed }));
+  return {
+    def: `<clipPath id="${esc(id)}"><path d="${pathOf(clip)}"/></clipPath>`,
+    body: `<g clip-path="url(#${esc(id)})">${white ? `<path d="${pathOf(clip)}" fill="#ffffff"/>` : ''}${rects.map((r) => `<image href="${esc(img.src)}" x="${f(r.x)}" y="${f(r.y)}" width="${f(r.w)}" height="${f(r.h)}" preserveAspectRatio="none"/>`).join('')}</g>`,
+    outline: pathOf(outline),
+  };
+}
+
 /** One sheet as SVG (mm). images: kit.images. mode 'cricut' leaves out cut lines, labels and the ruler. */
 export function stickerSheetSVG(sheet, images = {}, { title = '', mode = sheet.mode || 'hand' } = {}) {
   const hand = mode !== 'cricut';
   const bleed = hand ? STICKER_BLEED : 0;
   const defs = [], body = [];
   sheet.placements.forEach((pl, i) => {
-    const s = pl.sticker, id = `s${i + 1}`;
-    const outline = onSheet(pl);
-    const clip = bleed ? outline.map((l) => offsetPolygon(l, bleed)) : outline;
-    defs.push(`<clipPath id="${id}"><path d="${pathOf(clip)}"/></clipPath>`);
-    const img = images[s.image];
-    const rects = stickerImageRects({ ...s, w: s.w + 2 * bleed, h: s.h + 2 * bleed }, img).map((r) => ({ ...r, x: r.x + pl.x - bleed, y: r.y + pl.y - bleed }));
-    body.push(`<g clip-path="url(#${id})">${hand ? `<path d="${pathOf(clip)}" fill="#ffffff"/>` : ''}${rects.map((r) => `<image href="${esc(img.src)}" x="${f(r.x)}" y="${f(r.y)}" width="${f(r.w)}" height="${f(r.h)}" preserveAspectRatio="none"/>`).join('')}</g>`);
+    const s = pl.sticker, outline = onSheet(pl);
+    const m = stickerMarkup(pl, images, { id: `s${i + 1}`, bleed, white: hand });
+    defs.push(m.def);
+    body.push(m.body);
     if (hand) {
       body.push(`<path class="cut" d="${pathOf(outline)}" fill="none" stroke="#c8336a" stroke-width="0.2"/>`);
       body.push(`<text x="${f(pl.x)}" y="${f(pl.y + s.h + bleed + 3)}" font-family="Helvetica, Arial, sans-serif" font-size="2.6" fill="#333333">${esc(label(s))}</text>`);
@@ -165,36 +180,53 @@ export function jpegInfo(bin) {
  * pictures are embedded (the app passes JPEG copies of others); a sticker
  * without one prints as its outline.
  */
+/**
+ * One page's picture store: xobj(imageId) gives the JPEG's PDF entry (null
+ * for a picture that isn't a JPEG); list() the ones used, for page.images.
+ */
+export function pdfImageStore(images = {}) {
+  const used = new Map(); // image id -> { name, ... }
+  const xobj = (id) => {
+    if (used.has(id)) return used.get(id);
+    const img = images[id];
+    let entry = null;
+    if (img && /^data:image\/jpeg;/.test(img.src)) {
+      const data = dataBytes(img.src);
+      const info = jpegInfo(data);
+      if (info) entry = { name: `Im${used.size + 1}`, data, ...info };
+    }
+    used.set(id, entry);
+    return entry;
+  };
+  return { xobj, list: () => [...used.values()].filter(Boolean) };
+}
+
+/** A sticker's picture on a PDF page, clipped to its outline plus bleed (no cut line). */
+export function drawStickerPDF(c, pl, images, store, bleed = STICKER_BLEED) {
+  const s = pl.sticker;
+  const clip = onSheet(pl).map((l) => (bleed ? offsetPolygon(l, bleed) : l));
+  const im = store.xobj(s.image);
+  if (!im) return;
+  c.save();
+  for (const l of clip) c.polyline(l, true);
+  c.clip();
+  for (const r of stickerImageRects({ ...s, w: s.w + 2 * bleed, h: s.h + 2 * bleed }, images[s.image])) {
+    c.ops.push(`q ${f(r.w * MM)} 0 0 ${f(r.h * MM)} ${c.X(r.x + pl.x - bleed)} ${c.Y(r.y + pl.y - bleed + r.h)} cm /${im.name} Do Q`);
+  }
+  c.restore();
+}
+
+/** A sticker's outline on the sheet (y down), for cut lines. */
+export const stickerOutline = (pl) => onSheet(pl);
+
 export function stickerPDF(sheets, images = {}, { title = '' } = {}) {
   const pages = sheets.map((sheet) => {
     const c = new PdfCanvas(sheet.w, sheet.h);
-    const used = new Map(); // image id -> { name, ... }
-    const xobj = (id) => {
-      if (used.has(id)) return used.get(id);
-      const img = images[id];
-      let entry = null;
-      if (img && /^data:image\/jpeg;/.test(img.src)) {
-        const data = dataBytes(img.src);
-        const info = jpegInfo(data);
-        if (info) entry = { name: `Im${used.size + 1}`, data, ...info };
-      }
-      used.set(id, entry);
-      return entry;
-    };
+    const store = pdfImageStore(images);
     for (const pl of sheet.placements) {
       const s = pl.sticker;
       const outline = onSheet(pl);
-      const clip = outline.map((l) => offsetPolygon(l, STICKER_BLEED));
-      const im = xobj(s.image);
-      if (im) {
-        c.save();
-        for (const l of clip) c.polyline(l, true);
-        c.clip();
-        for (const r of stickerImageRects({ ...s, w: s.w + 2 * STICKER_BLEED, h: s.h + 2 * STICKER_BLEED }, images[s.image])) {
-          c.ops.push(`q ${f(r.w * MM)} 0 0 ${f(r.h * MM)} ${c.X(r.x + pl.x - STICKER_BLEED)} ${c.Y(r.y + pl.y - STICKER_BLEED + r.h)} cm /${im.name} Do Q`);
-        }
-        c.restore();
-      }
+      drawStickerPDF(c, pl, images, store);
       c.strokeColor(0.78, 0.2, 0.42).lineWidth(0.2).dash([]);
       for (const l of outline) c.polyline(l, true);
       c.stroke();
@@ -204,7 +236,7 @@ export function stickerPDF(sheets, images = {}, { title = '' } = {}) {
     c.strokeColor(0.2, 0.2, 0.2).lineWidth(0.3).moveTo(MARGIN, y).lineTo(MARGIN + 50, y).stroke();
     c.fillColor(0.2, 0.2, 0.2).text(MARGIN + 52, y + 1, 7, '50 mm: print at 100 %, not "fit to page"');
     const page = c.page();
-    page.images = [...used.values()].filter(Boolean);
+    page.images = store.list();
     return page;
   });
   return pdfDocument(pages, { title: title ? `${title} - stickers` : 'Stickers' });

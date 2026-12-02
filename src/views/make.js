@@ -21,7 +21,9 @@ import { ROOM_PRESETS, setScale } from '../roomsizes.js';
 import { listNames } from '../shells/refit.js';
 import { makeZip } from '../zip.js';
 import { download, slug } from '../app/files.js';
-import { stickerCard, stickerZipFiles } from '../ui/stickers.js';
+import { stickerZipFiles, jpegImages } from '../ui/stickers.js';
+import { printCard } from '../ui/prints.js';
+import { kitPrintSheetFiles } from '../export/printsheet.js';
 
 /**
  * ctx: getKit and getCompiled (read each time: undo and new kits replace
@@ -120,7 +122,7 @@ export function createMakeView({ getKit, getCompiled, changed, restructured }) {
     el.querySelector('#make-calib').replaceChildren(...(calib ? [calib] : []));
     el.querySelector('#make-legend').replaceChildren(sheetLegend(getCompiled().machine, 'Numbers match the assembly guide. Hover a part for details.', getCompiled().nesting)); // T3
     const fileOpts = { drawLabels: getKit().drawLabels, title: (s) => `${getKit().name} – ${s.material.name} ${s.index}`, sheets: getCompiled().sheets };
-    el.querySelector('#make-sheets').replaceChildren(stickerCard({ kit: getKit(), compiled: getCompiled(), changed, download, icon: ic }) || '', ...getCompiled().sheets.map((s) => h('article', { class: 'sheet-card' },
+    el.querySelector('#make-sheets').replaceChildren(printCard({ kit: getKit(), compiled: getCompiled(), changed, download, icon: ic }) || '', ...getCompiled().sheets.map((s) => h('article', { class: 'sheet-card' },
       h('header', {},
         h('b', { class: 'sheet-letter-tag', title: `Sheet ${s.letter}: its parts are ${s.letter}1, ${s.letter}2, …` }, s.letter),
         h('span', { class: 'sw', style: `background:${s.material.color}` }),
@@ -147,6 +149,7 @@ export function createMakeView({ getKit, getCompiled, changed, restructured }) {
       files.push(...kitHandCutFiles(zipped.sheets, { title: zipKit.name })); // T3
       try { files.push(...kitPrintCutFiles(zipped, zipKit)); } catch (e) { console.warn('print-then-cut skipped:', e); } // T3: never block the kit
       try { files.push(...await stickerZipFiles(zipped, zipKit)); } catch (e) { console.warn('stickers skipped:', e); } // piece builder: never block the kit
+      try { files.push(...kitPrintSheetFiles(zipKit, zipped, { images: await jpegImages(zipKit.images) })); } catch (e) { console.warn('print sheet skipped:', e); } // kit printouts: never block the kit
       files.push({ name: 'assembly-guide.html', data: guideHTML(zipKit, zipped) });
       if (zipped.lighting?.enabled && zipped.lighting.leds.length) files.push({ name: 'led-map.svg', data: ledMapSVG(zipped, { standalone: true }) });
       if (shoppingFile(zipped.lighting)) files.push(shoppingFile(zipped.lighting)); // [T5] shopping list

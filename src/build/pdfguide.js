@@ -17,7 +17,7 @@ import { jointGraph } from './joints.js';
 import { billOfMaterials, costText, totalText } from './bom.js';
 import { faceParts } from './exploded.js';
 import { calloutView, mirrorNotes, pieceViews } from './callouts.js';
-import { otherPartText, piecePages, trayLayout } from './pages.js';
+import { otherPartText, piecePages, printLines, trayLayout } from './pages.js';
 import { materialSheetCells } from '../guide.js';
 
 const MARGIN = 15;
@@ -372,8 +372,9 @@ export function guidePDF(kit, compiled, { creator = '', licence = '', remix = ''
     const colorOf = new Map(usedMats.map((m) => [m.id, m.color]));
     drawTray(f.c, trayLayout(pg.parts), xs[2] + 3, y0 + 8, ws[2] - 6, hb - 11, (p) => colorOf.get(p.material));
     // prints and other parts
-    label(f.c, xs[3] + 2.5, y0 + 5, 'Prints');
-    y = lines(f.c, pg.stickers.length ? pg.stickers.map((st) => `${st.id} ${st.face}${st.part != null ? ` on ${codeOf(compiled, st.part)}` : ''}`).join(', ') : 'None for this piece.', xs[3] + 2.5, y0 + 6, ws[3] - 5, 7.5, pg.stickers.length ? INK : MUTED);
+    const pls = printLines(pg, compiled);
+    label(f.c, xs[3] + 2.5, y0 + 5, pls.length ? `Prints · sheet ${compiled.printLetter}` : 'Prints');
+    y = lines(f.c, pls.length ? pls.map((l) => `${l.code} ${l.text}`).join('; ') : 'None for this piece.', xs[3] + 2.5, y0 + 6, ws[3] - 5, 7.5, pls.length ? INK : MUTED);
     label(f.c, xs[3] + 2.5, y + 4.5, 'Other parts');
     lines(f.c, pg.hardware.length ? pg.hardware.map(otherPartText).join('; ') : 'None for this piece.', xs[3] + 2.5, y + 5.5, ws[3] - 5, 7, pg.hardware.length ? INK : MUTED);
     f.y = y0 + hb + 5;

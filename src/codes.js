@@ -64,6 +64,9 @@ export function codeParts(compiled) {
     const short = lab.fits === false ? relabel(p, p.idLabel, num) : null;
     p.label = short && short.fits !== false ? { ...short, text: num } : lab;
   }
+  // the print sheet takes the next letter; what is only printed (book spines) is numbered on it
+  compiled.printLetter = sheetLetter((compiled.sheets || []).length);
+  (compiled.prints || []).forEach((pr, i) => { pr.code = `${compiled.printLetter}${i + 1}`; });
   for (const w of compiled.warnings || []) { w.rawMsg ??= w.msg; w.msg = codeText(w.rawMsg, compiled); }
   for (const g of compiled.groups || []) { g.rawSteps ??= g.steps; g.steps = g.rawSteps.map((t) => codeText(t, compiled)); }
   return compiled.codes;
