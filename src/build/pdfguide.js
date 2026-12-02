@@ -16,7 +16,7 @@ import { buildSteps, stepJointKinds } from './steps.js';
 import { jointGraph } from './joints.js';
 import { billOfMaterials, costText, totalText } from './bom.js';
 import { faceParts } from './exploded.js';
-import { calloutView, mirrorNotes } from './callouts.js';
+import { calloutView, mirrorNotes, pieceViews } from './callouts.js';
 import { otherPartText, piecePages, trayLayout } from './pages.js';
 import { materialSheetCells } from '../guide.js';
 
@@ -327,6 +327,9 @@ export function guidePDF(kit, compiled, { creator = '', licence = '', remix = ''
 
   // a piece's own page: picture, material list, parts tray, prints and other parts, then its steps two to a row
   const drawPiece = (pg, afterStep) => {
+    if (!pg.steps.every((n) => views.has(n))) { // the piece's steps at one scale, so a part keeps its size from step to step
+      try { owners ||= faceParts(kit, compiled); for (const [n, v] of pieceViews(kit, compiled, steps, pg.steps, { graph, owners })) views.set(n, v); } catch (e) { console.warn('piece views skipped:', e); }
+    }
     const own = steps.filter((st) => pg.steps.includes(st.n));
     // an odd last step leaves half a row free: placing the piece in the room fills it
     const next = steps[steps.indexOf(own[own.length - 1]) + 1];

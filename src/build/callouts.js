@@ -84,9 +84,13 @@ const viewBoxOf = (svg) => (svg.match(/viewBox="([^"]+)"/)?.[1] || '0 0 10 10').
  */
 export function calloutView(kit, compiled, steps = buildSteps(kit, compiled), n, opts = {}) {
   const step = steps.find((s) => s.n === n);
-  const faces = step ? explodedFaces(kit, compiled, steps, n, opts.graph, opts.owners) : [];
-  const svg = step ? explodedSVGOf(faces, step, opts) : null;
+  const faces = opts.faces ?? (step ? explodedFaces(kit, compiled, steps, n, opts.graph, opts.owners) : []);
+  let svg = opts.svg !== undefined ? opts.svg : step ? explodedSVGOf(faces, step, opts) : null;
   if (!svg) return null;
+  if (opts.frame) { // at least frame[0] × frame[1], round the same centre: every step of a piece at one scale
+    const [x, y, w, h] = viewBoxOf(svg), W = Math.max(w, opts.frame[0]), H = Math.max(h, opts.frame[1]);
+    svg = svg.replace(/viewBox="[^"]+"/, `viewBox="${[x + w / 2 - W / 2, y + h / 2 - H / 2, W, H].map(f2).join(' ')}"`);
+  }
   if (step.kind === 'place') return { svg, layout: null }; // the whole piece moves: the step names it
   const points = partPoints(faces, { yaw: opts.yaw ?? -32, pitch: opts.pitch ?? 26 });
   if (!points.length) return { svg, layout: null };
@@ -95,6 +99,27 @@ export function calloutView(kit, compiled, steps = buildSteps(kit, compiled), n,
     .replace(/viewBox="[^"]+"/, `viewBox="${layout.vb.map(f2).join(' ')}"`)
     .replace(/<\/svg>$/, `${calloutMarkup(layout)}</svg>`);
   return { svg: out, layout };
+}
+
+/**
+ * The exploded views of a piece's steps (numbers `ns`), all drawn at one
+ * scale: each picture's box is as big as the biggest of them, so a part is
+ * the same size from step to step. Map of n → calloutView.
+ */
+export function pieceViews(kit, compiled, steps, ns, opts = {}) {
+  const drawn = new Map(), out = new Map();
+  let W = 0, H = 0;
+  for (const n of ns) {
+    const step = steps.find((s) => s.n === n);
+    const faces = step ? explodedFaces(kit, compiled, steps, n, opts.graph, opts.owners) : [];
+    const svg = step ? explodedSVGOf(faces, step, opts) : null;
+    drawn.set(n, { faces, svg });
+    if (!svg) continue;
+    const [, , w, h] = viewBoxOf(svg);
+    W = Math.max(W, w); H = Math.max(H, h);
+  }
+  for (const n of ns) out.set(n, calloutView(kit, compiled, steps, n, { ...opts, ...drawn.get(n), frame: [W, H] }));
+  return out;
 }
 
 /** The same picture cropped to a circle-sized square round (x, y): the "!" zoom. */

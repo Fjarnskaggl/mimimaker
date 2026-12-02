@@ -9,7 +9,7 @@ import { ledMapSVG, ledRows, powerName } from './ledmap.js';
 import { buildSteps, stepJointKinds } from './build/steps.js';
 import { billOfMaterials, costText, totalText } from './build/bom.js';
 import { faceParts } from './build/exploded.js';
-import { calloutView, mirrorNotes, zoomSVG } from './build/callouts.js';
+import { calloutView, mirrorNotes, pieceViews, zoomSVG } from './build/callouts.js';
 import { otherPartText, partsTraySVG, piecePages } from './build/pages.js';
 import { jointGraph } from './build/joints.js';
 import { formatMinutes } from './make.js';
@@ -93,7 +93,9 @@ export function guideHTML(kit, compiled) {
   const graph = jointGraph(kit, compiled);
   let owners = null;
   // each step's exploded view, its parts called out by code (K5)
+  const framed = new Map(); // a piece page's steps, drawn at one scale
   const view = (n) => {
+    if (framed.has(n)) return framed.get(n);
     try {
       owners ||= faceParts(kit, compiled);
       return calloutView(kit, compiled, stepList, n, { graph, owners });
@@ -132,6 +134,7 @@ export function guideHTML(kit, compiled) {
   };
   // the piece's own page: picture, materials, parts tray, prints, other parts, then its steps in a row
   const pieceHTML = (pg) => {
+    try { owners ||= faceParts(kit, compiled); for (const [n, v] of pieceViews(kit, compiled, stepList, pg.steps, { graph, owners })) framed.set(n, v); } catch (e) { console.warn('piece views skipped:', e); }
     const own = stepList.filter((st) => pg.steps.includes(st.n));
     const cure = Math.max(0, ...own.map((st) => st.cureMin || 0));
     const matColor = new Map(usedMats.map((m) => [m.id, m.color]));

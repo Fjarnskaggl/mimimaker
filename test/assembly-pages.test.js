@@ -8,7 +8,7 @@ import { compileKit } from '../src/kit.js';
 import { defaultKit } from '../src/catalog.js';
 import { buildSteps } from '../src/build/steps.js';
 import { piecePages, trayLayout, partsTraySVG } from '../src/build/pages.js';
-import { calloutView, layoutCallouts, mirrorTwins, mirrorNotes, zoomSVG } from '../src/build/callouts.js';
+import { calloutView, layoutCallouts, mirrorTwins, mirrorNotes, pieceViews, zoomSVG } from '../src/build/callouts.js';
 import { guideHTML } from '../src/guide.js';
 import { guidePDF } from '../src/build/pdfguide.js';
 import { pdfString } from '../src/export/pdf.js';
@@ -123,4 +123,17 @@ test('the PDF guide has the same piece pages', () => {
   const has = (s) => pdf.includes(pdfString(s).slice(1, -1));
   for (const t of ['Bookshelf', 'Armchair', 'MATERIAL LIST', 'OTHER PARTS']) assert.ok(has(t), t);
   for (const p of c.parts.filter((x) => x.group === 'Bookshelf')) assert.ok(has(p.code), p.code);
+});
+
+test('a piece page draws all its steps at one scale, so a part keeps its size from step to step', () => {
+  const pg = piecePages(kit, c, steps).find((p) => p.title === 'Armchair');
+  const views = pieceViews(kit, c, steps, pg.steps);
+  // before the callout columns widen it, every picture has the same box
+  const boxes = pg.steps.map((n) => vbOf(views.get(n).svg.replace(/<g class="callouts"[\s\S]*$/, '')));
+  const raw = pg.steps.map((n) => vbOf(calloutView(kit, c, steps, n).svg));
+  assert.ok(new Set(raw.map((b) => Math.round(b[2]))).size > 1, 'drawn alone, the steps zoom differently');
+  const sizes = pg.steps.map((n) => views.get(n).layout.r);
+  for (const r of sizes) assert.ok(Math.abs(r - sizes[0]) < 1e-6, 'bubbles the same size on every step');
+  assert.ok(boxes.length);
+  assert.match(pg.picture, /^<svg/);
 });

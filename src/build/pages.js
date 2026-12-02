@@ -43,7 +43,7 @@ export function piecePages(kit, compiled, steps = buildSteps(kit, compiled)) {
       materials,
       hardware: (compiled.hardware || []).filter((h) => h.group === g.title),
       stickers: (compiled.stickers || []).filter((s) => s.group === g.title),
-      picture: faces.length ? renderScene(faces, { yaw: -32, pitch: 22 }) : null,
+      picture: faces.length ? renderScene(faces, { yaw: -32, pitch: 26 }) /* the steps' own angle */ : null,
     });
   }
   pages.sort((a, b) => a.steps[0] - b.steps[0]);
