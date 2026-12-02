@@ -128,7 +128,7 @@ test('a sticker on each face of a block: sized to the face, numbered, tied to th
   const glue = steps.findIndex((st) => /dry-fit|glue the tabs|glue layers/i.test(st));
   assert.ok(first >= 0, steps.join('\n'));
   assert.ok(first < glue, 'stickers go on while the parts are flat');
-  assert.match(steps[first], new RegExp(`#${s1.part}\\b`));
+  assert.match(steps[first], new RegExp(`\\b${c.codes.get(s1.part)}\\b`)); // the part's code (K5)
   // the 3D faces it covers know their sticker, so the viewer can show it
   assert.ok(c.faces3d.some((f) => f.sticker === 'S1'));
 });

@@ -90,7 +90,7 @@ test('the sheet SVG clips each picture to its sticker, with a cut line and a lab
   assert.match(svg, /^<svg[^>]*width="210mm" height="297mm" viewBox="0 0 210 297"/);
   assert.match(svg, /<clipPath id="s1">/);
   assert.ok(svg.includes(`href="${JPEG}"`), 'the picture is embedded');
-  assert.match(svg, /S1 → #\d+ front/, 'the label names the sticker, its part and face');
+  assert.match(svg, /S1 → [A-Z]+\d+ front/, 'the label names the sticker, its part and face');
   assert.match(svg, /class="cut"/);
   assert.match(svg, /50 mm/, 'a ruler to check the print scale');
   assert.ok(!svg.includes('<crate>'), 'text is escaped');
@@ -110,7 +110,7 @@ test('the sticker PDF embeds the photos and draws a page per sheet at 100 %', ()
   assert.match(text, /\/XObject << \/Im1 \d+ 0 R >>/);
   assert.match(text, /\/MediaBox \[0 0 612(\.0+)? 792(\.0+)?\]/, 'US Letter is 8.5 × 11 in');
   assert.match(text, /\/Im1 Do/);
-  assert.match(text, /\(S1 \S+ #\d+ front\)/);
+  assert.match(text, /\(S1 \S+ [A-Z]+\d+ front\)/);
   // a PNG (a cutout's see-through picture) isn't embedded raw: the app gives a JPEG copy
   const png = kitWithStickers({ faces: ['front'], image: 'img-clear' });
   const pc = compileKit(png);
@@ -143,7 +143,7 @@ test('the sticker paper a kit remembers is A4 or Letter', () => {
 test('review fixes: PDF labels spell the arrow, and JPEG size is found past fill bytes', async () => {
   const kit = kitWithStickers({ faces: ['front'] });
   const text = new TextDecoder('latin1').decode(stickerPDF(stickerSheets(compileKit(kit)).sheets, kit.images));
-  assert.match(text, /\(S1 -> #\d+ front\)/);
+  assert.match(text, /\(S1 -> [A-Z]+\d+ front\)/);
   const { jpegInfo } = await import('../src/export/stickers.js');
   // SOI, a restart marker, fill bytes, then SOF0 for a 3 × 2 RGB picture
   const bin = String.fromCharCode(0xff, 0xd8, 0xff, 0xd0, 0xff, 0xff, 0xff, 0xc0, 0, 17, 8, 0, 2, 0, 3, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1);

@@ -33,7 +33,7 @@ function touchesBox([ax, ay], [bx, by], [x0, y0, x1, y1]) {
 /** How a drawn label sits on its part: null when the stroke box is clear of every edge. */
 function labelProblem(part, label = part.label) {
   const size = Math.min(label.size, 4);
-  const pts = strokeText(String(part.id), label.x, label.y, size).flat();
+  const pts = strokeText(part.code || String(part.id), label.x, label.y, size).flat(); // the pen draws the part's code (K5)
   const pad = 0.15; // half the pen line
   const box = [Math.min(...pts.map((p) => p[0])) - pad, Math.min(...pts.map((p) => p[1])) - pad,
     Math.max(...pts.map((p) => p[0])) + pad, Math.max(...pts.map((p) => p[1])) + pad];
@@ -74,13 +74,15 @@ test('the labels that are left off really do not fit, and are only a few', () =>
   assert.ok(off.includes('music-room 1:24 #56'), off.join(', '));
   // (part numbers move as pieces gain parts, so the frame is found by name)
   assert.ok(named.includes('living-room 1:24 Frame'), named.join(', '));
-  assert.ok(off.length <= 30, off.join(', '));
+  // codes (K5) are a character longer than the old numbers, so a few more thin
+  // window frames lose their pen label: 36 of 2000+ parts on 2026-12-02
+  assert.ok(off.length <= 40, off.join(', '));
 });
 
 test('labels that fitted are unchanged; one that did not is shrunk to the smallest size or left off', () => {
   let same = 0;
   for (const [name, c] of compiled) for (const p of c.parts) {
-    const anchor = labelAnchor(p);
+    const anchor = labelAnchor(p, p.code || String(p.id));
     if (!labelProblem(p, anchor)) { same++; assert.deepEqual(p.label, anchor, `${name} #${p.id}`); continue; }
     if (p.label.fits === false) { assert.deepEqual(p.label, { ...anchor, fits: false }, `${name} #${p.id}`); continue; }
     assert.deepEqual(p.label, { ...anchor, size: 1.2 }, `${name} #${p.id} shrunk to fit`);

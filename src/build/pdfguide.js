@@ -6,6 +6,7 @@
 //
 //   guidePDF(kit, compiled, { creator, licence, remix?, paper? }) → Uint8Array
 
+import { codeOf, partCode } from '../codes.js';
 import { PdfCanvas, pdfDocument, MM } from '../export/pdf.js';
 import { PAPER } from '../export/handcut.js';
 import { renderScene } from '../preview3d.js';
@@ -208,7 +209,7 @@ export function guidePDF(kit, compiled, { creator = '', licence = '', remix = ''
 
   // --------------------------------------------------------- parts list
   f.heading('Parts');
-  f.table([['#', 'Part', 'Group', 'Material'], ...parts.map((p) => [`#${p.id}`, p.name, p.group, usedMats.find((m) => m.id === p.material)?.name || ''])], [0, 12, 82, 130]);
+  f.table([['Code', 'Part', 'Group', 'Material'], ...parts.map((p) => [partCode(p), p.name, p.group, usedMats.find((m) => m.id === p.material)?.name || ''])], [0, 12, 82, 130]);
 
   // ----------------------------------------------------------- assembly
   f.newPage();
@@ -218,7 +219,7 @@ export function guidePDF(kit, compiled, { creator = '', licence = '', remix = ''
     const svg = st.kind === 'info' ? null : view(st.n);
     const meta = [
       matOf.get(st.group),
-      st.parts.length ? `part${st.parts.length === 1 ? '' : 's'} ${st.parts.map((p) => `#${p}`).join(', ')}` : '',
+      st.parts.length ? `part${st.parts.length === 1 ? '' : 's'} ${st.parts.map((p) => codeOf(compiled, p)).join(', ')}` : '',
       stepJointKinds(st).join(', '),
       st.kind !== 'info' && st.cureMin ? `let the glue set ${st.cureMin} min` : '',
     ].filter(Boolean).join(' · ');

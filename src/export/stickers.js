@@ -13,6 +13,7 @@
 // A picture overruns its cut line by STICKER_BLEED, so a cut a hair off
 // still shows picture, not white paper.
 
+import { codeOf } from '../codes.js';
 import { PRINT_AREA } from './printcut.js';
 import { offsetPolygon } from './laser.js';
 import { PdfCanvas, pdfDocument, MM } from './pdf.js';
@@ -30,7 +31,7 @@ const MAX_TILES = 400;
 
 const f = (v) => { const r = Math.round(v * 1000) / 1000; return Object.is(r, -0) ? '0' : String(r); };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const label = (s) => `${s.id} → ${s.part != null ? `#${s.part} ` : ''}${s.face}`;
+const label = (s) => `${s.id} → ${s.part != null ? `${s.partCode || `#${s.part}`} ` : ''}${s.face}`;
 
 /**
  * Lay the kit's stickers out on paper (mode 'hand') or in Design Space's
@@ -47,7 +48,8 @@ export function stickerSheets(compiled, { paper = 'a4', mode = 'hand' } = {}) {
   const room = [W - 2 * margin, H - 2 * margin];
   const oversize = [];
   const items = [];
-  for (const s of compiled.stickers || []) {
+  for (const s0 of compiled.stickers || []) {
+    const s = s0.part != null ? { ...s0, partCode: codeOf(compiled, s0.part) } : s0; // the part's code (K5) under the sticker
     const w = s.w + 2 * bleed, h = s.h + 2 * bleed + below;
     if (w > room[0] + 1e-9 || h > room[1] + 1e-9) oversize.push(s);
     else items.push({ s, w, h });
@@ -210,7 +212,7 @@ export function stickerPDF(sheets, images = {}, { title = '' } = {}) {
 
 export function stickerReadme(compiled, { paper = 'a4', oversize = [] } = {}) {
   const P = PAPERS[paper] || PAPERS.a4;
-  const list = (compiled.stickers || []).map((s) => `  ${s.id}  ${s.group}, ${s.face}${s.part != null ? ` -> part #${s.part}` : ''}  (${s.w.toFixed(1)} x ${s.h.toFixed(1)} mm)`);
+  const list = (compiled.stickers || []).map((s) => `  ${s.id}  ${s.group}, ${s.face}${s.part != null ? ` -> part ${codeOf(compiled, s.part)}` : ''}  (${s.w.toFixed(1)} x ${s.h.toFixed(1)} mm)`);
   return `Stickers for your own pieces.\n\n`
     + `By hand: print stickers-${paper}.pdf on ${P.name} sticker paper at 100 % (turn off "fit to page").\n`
     + 'Check the 50 mm line with a ruler, then cut along each thin line. Glossy or matte both work;\n'

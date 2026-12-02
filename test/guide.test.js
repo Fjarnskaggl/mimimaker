@@ -35,7 +35,7 @@ test('guide steps show their joints, parts and glue time', () => {
   const room = sections[0].body;
   assert.match(room, /finger joint/);
   assert.match(room, /30 min/);
-  for (const id of steps[0].parts) assert.match(room, new RegExp(`#${id}\\b`));
+  for (const id of steps[0].parts) assert.match(room, new RegExp(`\\b${compiled.codes.get(id)}\\b`)); // part codes (K5), not #ids
   const lighting = sections.find((s) => /Wire the lights/.test(s.body));
   if (lighting) assert.doesNotMatch(lighting.body, /glue set/);
 });
@@ -45,6 +45,6 @@ test('every room type renders a guide whose steps cover every part', () => {
     const kit = applyRoomType(defaultKit(), rt.id);
     const compiled = compileKit(kit);
     const body = stepSections(guideHTML(kit, compiled)).map((s) => s.body).join('');
-    for (const p of compiled.parts) assert.match(body, new RegExp(`#${p.id}\\b`), `${rt.id}: part #${p.id}`);
+    for (const p of compiled.parts) assert.match(body, new RegExp(`\\b${p.code}\\b`), `${rt.id}: part ${p.code}`);
   }
 });

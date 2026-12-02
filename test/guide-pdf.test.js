@@ -41,7 +41,7 @@ test("the cover carries the creator's handle and licence, and no mimimaker brand
 
 test('the same parts, materials and steps as the HTML guide', () => {
   const { kit, compiled, pdf } = make();
-  for (const p of compiled.parts) assert.ok(has(pdf, `#${p.id}`) && has(pdf, p.name), `part #${p.id} ${p.name}`);
+  for (const p of compiled.parts) assert.ok(has(pdf, p.code) && has(pdf, p.name), `part ${p.code} ${p.name}`);
   for (const m of compiled.usedMats) assert.ok(has(pdf, m.name), m.name);
   for (const s of buildSteps(kit, compiled)) assert.ok(has(pdf, s.title), `step ${s.n} ${s.title}`);
   const bom = billOfMaterials(kit, compiled);
