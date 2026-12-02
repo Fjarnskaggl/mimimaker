@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TEXTURES, textureShapes, textureSVG } from '../src/textures/index.js';
 
-const IDS = ['wood-planks', 'tiles', 'brick', 'wallpaper-stripes', 'wallpaper-sprig', 'book-spines',
+const IDS = ['wood-planks', 'tiles', 'brick', 'wallpaper-stripes', 'wallpaper-sprig', 'book-spines', 'picture', 'screen', 'brass',
   'chipboard', 'wood-grain', 'card-fibre', 'felt', 'clear-sheet']; // raw material finishes for unprinted parts
 const close = (a, b, e = 1e-6) => Math.abs(a - b) <= e;
 const rects = (s) => s.shapes.filter((x) => x.type === 'rect' && !x.background);

@@ -102,9 +102,10 @@ test('flow: make a piece with a sticker, add it to the room, edit it, undo, make
   assert.equal(kit.customPieces.length, 1);
   assert.ok(kit.images[kit.customPieces[0].stickers.front.image], 'redo brings the picture back');
 
-  // Make has its sticker sheet
+  // Make has its print sheet, the sticker on it
   await page.click('[data-step=make]');
-  assert.ok(await page.locator('.sticker-card').isVisible(), 'the sticker sheet is on Make');
+  assert.ok(await page.locator('.print-card').isVisible(), 'the print sheet is on Make');
+  assert.match(await page.locator('.print-card .meta').first().innerText(), /\bS1\b/);
 
   // a reload keeps the piece, its picture and the item
   await page.reload();
@@ -290,9 +291,10 @@ test('flow: put a sticker on a catalogue piece, change how it fills, undo, make 
   assert.equal(kit.items[i].stickers[key].fit, 'fit');
   assert.ok(kit.images[kit.items[i].stickers[key].image], 'the picture stays through undo');
 
-  // Make has its sticker sheet
+  // Make has its print sheet, the sticker on it
   await page.click('[data-step=make]');
-  assert.ok(await page.locator('.sticker-card').isVisible(), 'the sticker sheet is on Make');
+  assert.ok(await page.locator('.print-card').isVisible(), 'the print sheet is on Make');
+  assert.match(await page.locator('.print-card .meta').first().innerText(), /\bS1\b/);
 
   // a reload keeps the sticker and its picture
   await page.reload();

@@ -248,6 +248,42 @@ function clearSheet({ width, height, r, p, more }) {
   return shapes;
 }
 
+// Printed decor for painted parts (the picture in a frame, a TV screen, paper
+// handles): original art, drawn to the part's own box rather than repeated.
+
+// A small landscape: sky, a sun, two or three rows of hills, seeded
+function picture({ width, height, r, p }) {
+  const shapes = [];
+  const sun = Math.min(width, height) * (0.09 + 0.05 * r());
+  const sx = width * (0.2 + 0.6 * r()), sy = height * (0.2 + 0.15 * r());
+  const k = 0.5523 * sun;
+  shapes.push({ type: 'path', fill: p.colors[1], d: `M${f(sx + sun)} ${f(sy)}C${f(sx + sun)} ${f(sy + k)} ${f(sx + k)} ${f(sy + sun)} ${f(sx)} ${f(sy + sun)}C${f(sx - k)} ${f(sy + sun)} ${f(sx - sun)} ${f(sy + k)} ${f(sx - sun)} ${f(sy)}C${f(sx - sun)} ${f(sy - k)} ${f(sx - k)} ${f(sy - sun)} ${f(sx)} ${f(sy - sun)}C${f(sx + k)} ${f(sy - sun)} ${f(sx + sun)} ${f(sy - k)} ${f(sx + sun)} ${f(sy)}Z` });
+  const rows = 2 + Math.floor(r() * 2);
+  for (let i = 0; i < rows; i++) {
+    const base = height * (0.5 + 0.17 * i + 0.05 * r());
+    const top = base - height * (0.08 + 0.12 * r());
+    const peak = width * r();
+    shapes.push({ type: 'path', fill: p.colors[2 + (i % (p.colors.length - 2))], d: `M0 ${f(base)}Q${f(peak)} ${f(2 * top - base)} ${f(width)} ${f(base - height * 0.04 * (r() - 0.5))}L${f(width)} ${f(height)}L0 ${f(height)}Z` });
+  }
+  return shapes;
+}
+
+// A switched-off screen: dark glass with a faint sheen across one corner
+function screen({ width, height, p }) {
+  return [{ type: 'path', fill: p.colors[1], opacity: 0.35, d: `M${f(width * 0.55)} 0L${f(width)} 0L${f(width)} ${f(height * 0.45)}Z` }];
+}
+
+// Brushed brass: bands of light and dark along the long side
+function brass({ width, height, r, p, more }) {
+  const shapes = [];
+  const along = width >= height, L = along ? height : width;
+  for (let a = 0; a < L && more(); a += L / 6) {
+    const band = (L / 6) * (0.4 + 0.5 * r());
+    shapes.push(along ? { type: 'rect', x: 0, y: a, w: width, h: band, fill: pick(r, p.colors.slice(1)), opacity: 0.6 } : { type: 'rect', x: a, y: 0, w: band, h: height, fill: pick(r, p.colors.slice(1)), opacity: 0.6 });
+  }
+  return shapes;
+}
+
 // ------------------------------------------------------------------ registry
 export const TEXTURES = [
   { id: 'wood-planks', name: 'Wood planks', kind: 'floor', gen: woodPlanks,
@@ -262,6 +298,12 @@ export const TEXTURES = [
     params: { repeat: 10, colors: ['#f1e8d6', '#7d9a6b', '#d9826b'] } },
   { id: 'book-spines', name: 'Book spines', kind: 'decor', gen: bookSpines,
     params: { minWidth: 2, maxWidth: 5, band: '#d9c48a', colors: ['#3a2a20', '#7a2e2e', '#2f4a6b', '#3d5e3a', '#8a6a3a', '#5a3d5e', '#c9b48a', '#2a2a2a'] } },
+  { id: 'picture', name: 'Printed picture', kind: 'decor', gen: picture,
+    params: { colors: ['#cfe0e4', '#f0c060', '#9cb58a', '#6f9468', '#4f7458'] } },
+  { id: 'screen', name: 'Screen', kind: 'decor', gen: screen,
+    params: { colors: ['#1f2427', '#8a99a3'] } },
+  { id: 'brass', name: 'Brass', kind: 'decor', gen: brass,
+    params: { colors: ['#b8924a', '#d8b56c', '#9a7638'] } },
   // raw material finishes (kind 'material'): what unprinted parts look like in 3D
   { id: 'chipboard', name: 'Chipboard', kind: 'material', gen: chipboard, tile: 40,
     params: { colors: ['#b8956a', '#8f6f48', '#d4b68c'] } },

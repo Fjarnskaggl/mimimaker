@@ -15,6 +15,8 @@
 //   cureMin: how long to let the glue set before moving on (glue timers)
 
 import { codeText } from '../codes.js';
+import { PRINTED_PAINTS } from '../pieces/paints.js';
+import { printItems } from '../export/printsheet.js';
 import { jointGraph, itemGroups, shellPartIds, isShellGroup, roomRoofGroup, JOINT_KINDS, ROOM_UNIT } from './joints.js';
 
 /** Minutes to let glue grab before handling, by what's being joined. */
@@ -168,6 +170,9 @@ export function buildSteps(kit, compiled, graph = jointGraph(kit, compiled)) {
   const light = groupByTitle.get('Lighting');
   if (light) push({ kind: 'info', title: 'Wire the lights', group: 'Lighting', parts: [], text: [...light.steps] });
 
+  // what the print sheet has room for on the kit's paper (a huge TV screen may not fit)
+  let onSheet = new Set();
+  try { onSheet = new Set(printItems(kit, compiled).filter((it) => it.fits).map((it) => it.code)); } catch (e) { console.warn('print sheet skipped:', e); }
   // ------------------------------------------------------------ furniture
   for (const [g, { item, def }] of itemGroups(kit, compiled)) {
     const ns = groupNodes(g.title);
@@ -252,6 +257,29 @@ export function buildSteps(kit, compiled, graph = jointGraph(kit, compiled)) {
     } else if (units.length && note.length) {
       steps.at(-1).text.push(...note);
     }
+    // printed book spines go in once the shelves are closed
+    const spines = (compiled.prints || []).filter((pr) => pr.kind === 'spines' && pr.group === g.title && onSheet.has(pr.code));
+    if (spines.length) {
+      push({
+        title: `Add the book spines`, group: g.title, unit: units[0], parts: [], cureMin: CURE.flat, prints: spines.map((pr) => pr.code),
+        text: [`Optional: cut out the printed book spines ${spines.map((pr) => pr.code).join(', ')} (print sheet ${compiled.printLetter}) and glue each against the back of its shelf, bottom shelf first, standing on the shelf.`],
+      });
+    }
+
+    const placeExtra = [];
+    // painted card parts the print sheet prints (a picture, a screen, brass handles)
+    const cardMat = new Set((compiled.usedMats || []).filter((m) => m.kind === 'card').map((m) => m.id));
+    const printed = compiled.parts.filter((p) => p.group === g.title && Object.hasOwn(PRINTED_PAINTS, p.paint ?? '') && cardMat.has(p.material) && onSheet.has(p.code));
+    // said at the step that first glues each one in, before it is coloured and glued
+    const byStep = new Map();
+    for (const p of printed) {
+      const st = steps.find((x) => x.group === g.title && x.parts.includes(p.id));
+      byStep.set(st || null, [...(byStep.get(st || null) || []), p]);
+    }
+    for (const [st, list] of byStep) {
+      const line = `${list.map((p) => `#${p.id}`).join(', ')} ${list.length > 1 ? 'are' : 'is'} on print sheet ${compiled.printLetter} too: print and cut ${list.length > 1 ? 'them' : 'it'} instead of colouring.`;
+      if (st) st.text.unshift(line); else placeExtra.push(line);
+    }
     const where = def.placement === 'wall' ? `on the ${item.wall || 'back'} wall` : 'on the floor';
     push({
       kind: 'place', title: `Place the ${lc(g.title)}`, group: g.title, unit: units[0] || flats[0]?.unit,
@@ -259,6 +287,7 @@ export function buildSteps(kit, compiled, graph = jointGraph(kit, compiled)) {
       text: [
         units.length ? `Glue the ${lc(g.title)} ${where} where the plan shows it.` : `Glue ${ids(flats)} ${where} where the plan shows it.`,
         ...(!units.length ? note : []),
+        ...placeExtra,
       ],
     });
   }

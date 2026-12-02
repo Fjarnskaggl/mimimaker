@@ -10,7 +10,8 @@ import { buildSteps, stepJointKinds } from './build/steps.js';
 import { billOfMaterials, costText, totalText } from './build/bom.js';
 import { faceParts } from './build/exploded.js';
 import { calloutView, mirrorNotes, pieceViews, zoomSVG } from './build/callouts.js';
-import { otherPartText, partsTraySVG, piecePages } from './build/pages.js';
+import { otherPartText, partsTraySVG, piecePages, printLines } from './build/pages.js';
+import { printItemSVG } from './export/printsheet.js';
 import { jointGraph } from './build/joints.js';
 import { formatMinutes } from './make.js';
 import { machineFamily, machineSettingsLine } from './export/machines.js';
@@ -138,8 +139,11 @@ export function guideHTML(kit, compiled) {
     const own = stepList.filter((st) => pg.steps.includes(st.n));
     const cure = Math.max(0, ...own.map((st) => st.cureMin || 0));
     const matColor = new Map(usedMats.map((m) => [m.id, m.color]));
-    const prints = pg.stickers.length
-      ? `<ul class="plain">${pg.stickers.map((st) => `<li><span class="code">${esc(st.id)}</span> ${esc(st.face)}${st.part != null ? ` → ${esc(codeOf(compiled, st.part))}` : ''}</li>`).join('')}</ul>`
+    const lines = printLines(pg, compiled);
+    let minis = '';
+    try { minis = pg.prints.length ? `<div class="prints-mini">${pg.prints.map((it) => printItemSVG(it, kit.images || {}, { scale: kit.scale })).join('')}</div>` : ''; } catch (e) { console.warn('print previews skipped:', e); }
+    const prints = lines.length
+      ? `${minis}<ul class="plain">${lines.map((l) => `<li><span class="code">${esc(l.code)}</span> ${esc(l.text)}</li>`).join('')}</ul><p class="none">On print sheet ${esc(compiled.printLetter || '')}.</p>`
       : '<p class="none">None for this piece.</p>';
     const other = pg.hardware.length
       ? `<ul class="plain">${pg.hardware.map((hw) => `<li>${esc(otherPartText(hw))}</li>`).join('')}</ul>`
@@ -266,6 +270,7 @@ export function guideHTML(kit, compiled) {
   .piece-page { margin: 18px 0 28px; break-before: page; display: grid; gap: 12px; }
   h2 + .piece-page { break-before: auto; }
   .piece-top { display: grid; grid-template-columns: minmax(0,.8fr) minmax(0,.9fr) minmax(0,1.6fr) minmax(0,.9fr); gap: 10px; }
+  .prints-mini { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 6px; } .prints-mini svg { height: 30px; width: auto; max-width: 100%; border: 1px solid #d9ccb2; background: #fff; }
   .box { background: var(--kraft); border-radius: 6px; padding: 10px 12px; display: grid; gap: 8px; align-content: start; min-width: 0; }
   .box p { margin: 0; font-size: 13px; }
   .box .piece { font: 800 22px/1.05 var(--display); }

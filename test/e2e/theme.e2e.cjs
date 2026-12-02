@@ -15,7 +15,7 @@ after(async () => { await browser?.close(); server?.close(); });
 
 /** Interface colours on screen with a green or teal hue, as "selector: property colour". */
 const greens = (page) => page.evaluate(() => {
-  const KIT = '.scene-svg, canvas, .thumb, .sheet-svg, .ledmap-svg, .plan-svg, iframe, .sw, .mm-swatch, .led-dot, .wire, input[type=color]';
+  const KIT = '.scene-svg, canvas, .thumb, .sheet-svg, .print-sheet, .ledmap-svg, .plan-svg, iframe, .sw, .mm-swatch, .led-dot, .wire, input[type=color]';
   const parse = (c) => { const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c || ''); return m && (m[4] == null || +m[4] > 0.05) ? [+m[1], +m[2], +m[3]].map((v) => v / 255) : null; };
   const green = (rgb) => {
     const max = Math.max(...rgb), min = Math.min(...rgb), d = max - min, l = (max + min) / 2;

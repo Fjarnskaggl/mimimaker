@@ -1,10 +1,8 @@
-// Sticker sheets on the Make step: the card that previews the kit's stickers
-// and downloads them, and the browser-only work behind it (JPEG copies for
+// Sticker files: the browser-only work behind them (JPEG copies for
 // the PDF, PNG sheets for Cricut Print Then Cut). Layout and files are in
 // src/export/stickers.js.
 
-import { h } from './dom.js';
-import { PAPERS, stickerSheets, stickerSheetSVG, stickerPDF, stickerImageRects, kitStickerFiles } from '../export/stickers.js';
+import { stickerSheets, stickerImageRects, kitStickerFiles } from '../export/stickers.js';
 
 const loadImage = (src) => new Promise((resolve, reject) => {
   const img = new Image();
@@ -68,34 +66,3 @@ export async function stickerZipFiles(compiled, kit) {
   }
   return files;
 }
-
-/**
- * The Make step's sticker card: a preview of the first sheet, A4 or Letter,
- * and the two downloads. Null when the kit has no stickers.
- * ctx: { kit, compiled, changed, download }
- */
-export function stickerCard({ kit, compiled, changed, download, icon }) {
-  if (!compiled.stickers?.length) return null;
-  const paper = Object.hasOwn(PAPERS, kit.stickerPaper) ? kit.stickerPaper : 'a4';
-  const { sheets, oversize } = stickerSheets(compiled, { paper });
-  const name = (kit.name || 'kit').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kit';
-  const n = compiled.stickers.length;
-  const pick = (p) => h('button', {
-    type: 'button', class: 'chip', 'aria-pressed': String(p === paper),
-    onclick: () => { if (p !== paper) { kit.stickerPaper = p; changed(); } },
-  }, PAPERS[p].name);
-  return h('article', { class: 'sheet-card sticker-card', 'data-stickers': n },
-    h('header', {},
-      h('span', { class: 'sw sw-sticker' }),
-      h('strong', {}, `Stickers · ${PAPERS[paper].name}`),
-      h('button', { type: 'button', class: 'mm-btn mm-btn--sm', 'data-download': 'stickers-pdf', onclick: async () => download(`${name}-stickers-${paper}.pdf`, stickerPDF(sheets, await jpegImages(kit.images), { title: kit.name }), 'application/pdf') }, icon?.('download'), 'PDF'),
-      h('button', { type: 'button', class: 'mm-btn mm-btn--sm', 'data-download': 'stickers-printcut', onclick: async () => {
-        const cut = stickerSheets(compiled, { mode: 'cricut' }).sheets;
-        for (const s of cut) { const png = await printCutPNG(s, kit.images); if (png) download(`${name}-stickers-print-then-cut-${s.index}.png`, png, 'image/png'); }
-      } }, icon?.('download'), 'Print then cut')),
-    sheets[0] ? h('div', { class: 'sticker-preview', html: stickerSheetSVG(sheets[0], kit.images, { title: 'Sticker sheet' }) }) : null,
-    h('div', { class: 'sticker-paper', role: 'group', 'aria-label': 'Sticker paper' }, Object.keys(PAPERS).map(pick)),
-    h('div', { class: 'meta' }, `${n} sticker${n === 1 ? '' : 's'} on ${sheets.length} sheet${sheets.length === 1 ? '' : 's'}. Print at 100 %, not "fit to page".`),
-    oversize.length ? h('div', { class: 'meta warn' }, `${oversize.map((s) => s.id).join(', ')} won't fit on ${PAPERS[paper].name}: make the piece smaller or print it on bigger paper.`) : null);
-}
-

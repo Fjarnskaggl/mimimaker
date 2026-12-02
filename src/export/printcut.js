@@ -11,6 +11,7 @@
 import { codeOf, codeText } from '../codes.js';
 import { textureShapes, symbolShapes, TEXTURES } from '../textures/index.js';
 import { resolveLook } from '../textures/look.js';
+import { PRINTED_PAINTS } from '../pieces/paints.js';
 import { packParts, placementTransform } from '../nest.js';
 import { bbox, polygonArea } from '../geometry.js';
 import { kerfOffset } from './laser.js';
@@ -103,12 +104,19 @@ const suffix = (k) => (k < 26 ? '' : String.fromCharCode(96 + Math.floor(k / 26)
 /**
  * Parts that get printed: [{ part, look }], the wallpaper and floor covering
  * (part.print) whose material has a look. Furniture cut from the same paper
- * or card stays plain, as the 3D view shows it.
+ * or card stays plain, as the 3D view shows it, unless `painted`: then card
+ * parts painted as a picture, a screen or brass print as that (the print sheet).
  */
-export function printableParts(compiled, kit) {
+export function printableParts(compiled, kit, { painted = false } = {}) {
   const look = resolveLook(kit);
   for (const [mat, spec] of Object.entries(look)) if (!KNOWN.has(spec?.id)) delete look[mat]; // e.g. a retired texture in an old kit
-  return compiled.parts.filter((p) => p.print && look[p.material]).map((part) => ({ part, look: look[part.material] }));
+  const card = new Set((compiled.usedMats || []).filter((m) => m.kind === 'card').map((m) => m.id));
+  return compiled.parts.flatMap((part) => {
+    if (part.print && look[part.material]) return [{ part, look: look[part.material] }];
+    // a painted card part (the picture in a frame, a screen, paper handles) can be printed instead of coloured
+    if (painted && Object.hasOwn(PRINTED_PAINTS, part.paint ?? '') && card.has(part.material)) return [{ part, look: { id: PRINTED_PAINTS[part.paint], seed: part.id } }];
+    return [];
+  });
 }
 
 // [cols, rows] of the panel grid splitPart cuts a part into ([1, 1] when it fits)
@@ -270,15 +278,23 @@ const outlineD = (pl, polys = pl.part.polys) => {
 };
 
 // --------------------------------------------------------------------- SVG
+/** A placement's texture as SVG elements in sheet mm. */
+export function textureMarkup(pl, { scale = 12, bleed = PRINT_BLEED } = {}) {
+  return placementTexture(pl, { scale, bleed }).map((d) => {
+    if (d.kind === 'circle') return `<circle cx="${f(d.cx)}" cy="${f(d.cy)}" r="${f(d.r)}" fill="${esc(d.fill)}"/>`;
+    return `<path d="${pathD(d.cmds)}" fill="${esc(d.fill || 'none')}"${d.fill && d.opacity != null && d.opacity < 1 ? ` fill-opacity="${f(d.opacity)}"` : ''}`
+      + `${d.stroke ? ` stroke="${esc(d.stroke)}" stroke-width="${f(d.width)}" stroke-linecap="round"` : ''}/>`;
+  }).join('');
+}
+
+/** A placement's cut outline (and holes) as SVG path data in sheet mm. */
+export const outlinePath = (pl, polys = pl.part.polys) => outlineD(pl, polys);
+
 /** Design Space SVG for one print sheet: each part a group, texture clipped to its outline. */
 export function printSheetSVG(sheet, { scale = 12, title = '' } = {}) {
   const groups = sheet.placements.map((pl) => {
     const id = pl.part.id;
-    const body = placementTexture(pl, { scale }).map((d) => {
-      if (d.kind === 'circle') return `<circle cx="${f(d.cx)}" cy="${f(d.cy)}" r="${f(d.r)}" fill="${esc(d.fill)}"/>`;
-      return `<path d="${pathD(d.cmds)}" fill="${esc(d.fill || 'none')}"${d.fill && d.opacity != null && d.opacity < 1 ? ` fill-opacity="${f(d.opacity)}"` : ''}`
-        + `${d.stroke ? ` stroke="${esc(d.stroke)}" stroke-width="${f(d.width)}" stroke-linecap="round"` : ''}/>`;
-    }).join('');
+    const body = textureMarkup(pl, { scale });
     const shown = pl.part.code ? pl.part.code + String(id).replace(/^\d+/, '') : `#${id}`; // a panel of K5 is K5a
     return `<g id="print-${esc(id)}"><title>${esc(shown)} ${esc(pl.part.name)}</title>`
       + `<clipPath id="clip-${esc(id)}" clipPathUnits="userSpaceOnUse"><path clip-rule="evenodd" d="${outlineD(pl)}"/></clipPath>`
@@ -349,6 +365,19 @@ function howToPages(sheets, title) {
 
 function sheetPage(sheet, { scale, bleed }) {
   const c = new PdfCanvas(sheet.w, sheet.h);
+  for (const pl of sheet.placements) drawTexturePDF(c, pl, { scale, bleed });
+  // thin cut lines on top
+  c.strokeColor(0.15, 0.15, 0.15).lineWidth(0.12).lineCap(0).dash([]);
+  for (const pl of sheet.placements) {
+    const T = placementTransform(pl);
+    for (const loop of pl.part.polys) c.polyline(loop.map(T), true);
+  }
+  c.stroke();
+  return c.page();
+}
+
+/** A placement's texture on a PDF page, clipped to its outline plus bleed. */
+export function drawTexturePDF(c, pl, { scale = 12, bleed = PRINT_BLEED } = {}) {
   const draw = (cmds) => {
     for (const cmd of cmds) {
       const [a, b, p] = cmd.pts || [];
@@ -370,7 +399,7 @@ function sheetPage(sheet, { scale, bleed }) {
       return out;
     });
   };
-  for (const pl of sheet.placements) {
+  {
     const T = placementTransform(pl);
     c.save();
     for (const loop of kerfOffset(pl.part.polys, 2 * bleed)) c.polyline(loop.map(T), true);
@@ -390,14 +419,6 @@ function sheetPage(sheet, { scale, bleed }) {
     }
     c.restore();
   }
-  // thin cut lines on top
-  c.strokeColor(0.15, 0.15, 0.15).lineWidth(0.12).lineCap(0).dash([]);
-  for (const pl of sheet.placements) {
-    const T = placementTransform(pl);
-    for (const loop of pl.part.polys) c.polyline(loop.map(T), true);
-  }
-  c.stroke();
-  return c.page();
 }
 
 /** How-to page plus one print-area page per sheet. */

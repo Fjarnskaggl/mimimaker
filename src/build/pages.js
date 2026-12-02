@@ -6,18 +6,25 @@
 
 import { renderScene } from '../preview3d.js';
 import { hardwareName } from '../hardware.js';
-import { partCode } from '../codes.js';
+import { codeOf, partCode } from '../codes.js';
 import { itemGroups } from './joints.js';
 import { buildSteps } from './steps.js';
+import { printItems } from '../export/printsheet.js';
 
 /**
  * One page per piece that has build steps of its own:
  * [{ title, item, steps: [n], parts: [part], materials: [{ material, letters }],
- *    hardware: [rod], stickers: [sticker], picture: svg }]
+ *    hardware: [rod], stickers: [sticker], prints: [print sheet item], picture: svg }]
  * in the order the pieces are built.
  */
 export function piecePages(kit, compiled, steps = buildSteps(kit, compiled)) {
   const pages = [];
+  let prints = [];
+  try { prints = printItems(kit, compiled).filter((it) => it.fits); } catch (e) {
+    console.warn('prints skipped:', e);
+    // the stickers at least: the steps say to stick them on
+    prints = (compiled.stickers || []).map((s) => ({ kind: 'sticker', code: s.id, name: s.face, group: s.group, part: { id: s.id, w: s.w, h: s.h, polys: s.polys }, sticker: s, fits: true }));
+  }
   const letterOf = new Map();
   for (const s of compiled.sheets) for (const pl of s.placements) letterOf.set(pl.part.id, s.letter);
   const mats = new Map((compiled.usedMats || []).map((m) => [m.id, m]));
@@ -43,6 +50,7 @@ export function piecePages(kit, compiled, steps = buildSteps(kit, compiled)) {
       materials,
       hardware: (compiled.hardware || []).filter((h) => h.group === g.title),
       stickers: (compiled.stickers || []).filter((s) => s.group === g.title),
+      prints: prints.filter((it) => it.group === g.title),
       picture: faces.length ? renderScene(faces, { yaw: -32, pitch: 26 }) /* the steps' own angle */ : null,
     });
   }
@@ -108,3 +116,18 @@ export function partsTraySVG(parts, opts = {}) {
 
 /** "1.5 mm brass tube, 66 mm long (stem)": a bought part as the piece page lists it. */
 export const otherPartText = (hw) => `${hardwareName(hw.stock, hw.d)}, ${Math.floor(hw.length + 1e-6)} mm long (${String(hw.name).toLowerCase()})`;
+
+/**
+ * A piece's prints as short lines for its page: "P1-P4 book spines",
+ * "F6 picture", "S1 front sticker on K5". Runs of book spines are one line.
+ */
+export function printLines(pg, compiled) {
+  const out = [];
+  const spines = pg.prints.filter((it) => it.kind === 'print');
+  if (spines.length) out.push({ code: spines.length > 1 ? `${spines[0].code}-${spines.at(-1).code}` : spines[0].code, text: 'book spines' });
+  for (const it of pg.prints) {
+    if (it.kind === 'part') out.push({ code: it.code, text: `${String(it.name).toLowerCase()}, printed` });
+    else if (it.kind === 'sticker') out.push({ code: it.code, text: `${it.sticker.face} sticker${it.sticker.part != null ? ` on ${codeOf(compiled, it.sticker.part)}` : ''}` });
+  }
+  return out;
+}

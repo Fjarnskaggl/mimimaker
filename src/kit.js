@@ -417,6 +417,7 @@ export function compileKit(kit) {
   const fingerWidth = kit.fingerWidth || 0;
   const parts = [], groups = [], faces3d = [];
   const stickers = []; // pictures printed as stickers for custom pieces' faces (see pieces/custom.js)
+  const prints = []; // things only printed, never cut on the machine (book spines): on the print sheet, coded by codeParts
   const stickerFaces = []; // by item: the faces of a catalogue piece a sticker can go on, [{ key, label }]
   let faceParts = {}; // the cut part on each named face of the component being compiled
   const hardware = []; // bought round stock (dowels, wire, tube) that pieces stand on: not cut, in the bill
@@ -897,6 +898,13 @@ export function compileKit(kit) {
         group.steps.push(`Glue the ${c.name.toLowerCase()} (#${pid}) in place.`);
       }
       c.faceParts = faceParts; // the cut part on each named face (stickers go on them)
+      // a bookshelf's bays get a printed row of book spines each, glued against its back
+      if (def.tags?.includes('books') && c.kind === 'box' && c.bays?.length) {
+        c.bays.forEach((b, k) => {
+          const w = b.w - 0.5, h = Math.min(b.h - 0.5, 25 * s); // real books stand about 25 cm tall
+          prints.push({ kind: 'spines', item: itemIndex, group: group.title, name: `Book spines, shelf ${k + 1}`, w, h, polys: [[[0, 0], [w, 0], [w, h], [0, h]]], look: { id: 'book-spines', seed: itemIndex * 31 + k + 1 } });
+        });
+      }
       c.faceRange = [paintFrom, faces3d.length]; // and the 3D faces it drew
       // a painted part shows its paint in 3D, and the steps say to colour it
       if (c.paint !== undefined && c.kind !== 'rod') {
@@ -908,6 +916,7 @@ export function compileKit(kit) {
           const made = parts.slice(partsFrom);
           const layers = made.length > 2 && made.every((pt) => pt.build?.role === 'layer');
           const ids = (layers ? [made[0], made.at(-1)] : made).map((pt) => pt.id);
+          for (const pt of made) if (ids.includes(pt.id)) pt.paint = c.paint; // the print sheet prints a picture, a screen or brass instead (export/printsheet.js); a block's inside layers don't show
           const pmat = c.material && mats.has(c.material) ? mats.get(c.material) : mat;
           if (ids.length) paintSteps.push([paint.name, layers ? `the outside layers of ${c.name.toLowerCase()}` : c.name.toLowerCase(), ids, pmat.kind]);
         }
@@ -1189,6 +1198,12 @@ export function compileKit(kit) {
       faceParts = { [nearFace]: ids[0], [farFace]: ids.at(-1) };
       return;
     }
+    // the openings between shelves, for printed book spines (a box with a back to glue them on)
+    const zs = [...(c.shelves || [])].sort((a, b) => a - b);
+    const has = (f) => c.faces.includes(f);
+    c.bays = zs.length && has('back') && has('left') && has('right')
+      ? [has('bottom') ? mt : 0, ...zs.map((z) => z + mt)].map((lo, k) => ({ w: bw - 2 * mt, h: (k < zs.length ? zs[k] : (has('top') ? bh - mt : bh)) - lo })).filter((b) => b.w > 1 && b.h > 1)
+      : [];
     if (mat.kind === 'board') {
       // open boxes show their insides, so only cull back faces of closed ones
       const closed = c.faces.length === 6;
@@ -1327,7 +1342,7 @@ export function compileKit(kit) {
   }
 
   const compiled = {
-    parts, groups, faces3d, sheets, warnings, usedMats, machine, hardware, stickers, stickerFaces,
+    parts, groups, faces3d, sheets, warnings, usedMats, machine, hardware, stickers, prints, stickerFaces,
     codes: null, // part id → code (K5), see src/codes.js
     dims: { W, D, H, Wi, Di, Hi, t }, lighting, openings, ceiling: !!room.ceiling,
     shell, // T2 shells: { type, dims, joints (by part id), lights } or null
