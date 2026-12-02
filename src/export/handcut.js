@@ -55,7 +55,7 @@ export function handCutPages(sheets, { paper = 'a4', margin = 10, overlap = 10, 
       const at = (x, y) => [margin + x - box.x - tile.x, margin + y - box.y - tile.y];
       // header and footer live in the margins, outside the clip
       c.fillColor(0, 0, 0);
-      c.text(margin, margin - 3.5, 8, `${title ? `${title} · ` : ''}Sheet ${k + 1}: ${sheet.material.name} ${sheet.index}/${sheet.count} · tile ${tileName(tile)} of ${n}${n > 1 ? ` (${grid.rows} rows × ${grid.cols} columns)` : ''}`);
+      c.text(margin, margin - 3.5, 8, `${title ? `${title} · ` : ''}Sheet ${sheet.letter || k + 1}: ${sheet.material.name} ${sheet.index}/${sheet.count} · tile ${tileName(tile)} of ${n}${n > 1 ? ` (${grid.rows} rows × ${grid.cols} columns)` : ''}`);
       const barY = PH - margin + 5;
       c.strokeColor(0, 0, 0).lineWidth(0.3).dash([]);
       c.moveTo(margin, barY).lineTo(margin + 50, barY).stroke();
@@ -87,7 +87,7 @@ export function handCutPages(sheets, { paper = 'a4', margin = 10, overlap = 10, 
         if (!pl.part.label) continue;
         const [x, y] = at(...placementTransform(pl)([pl.part.label.x, pl.part.label.y]));
         const size = Math.max(5, Math.min(10, pl.part.label.size * 2.4));
-        c.text(x, y + size * 0.35 / 2.83, size, String(pl.part.id), { align: 'center' });
+        c.text(x, y + size * 0.35 / 2.83, size, pl.part.code || String(pl.part.id), { align: 'center' }); // the part code (K5), as on the guide
       }
       c.restore();
 

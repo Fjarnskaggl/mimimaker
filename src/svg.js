@@ -6,6 +6,7 @@
 
 import { placementTransform } from './nest.js';
 import { strokeText } from './labels.js';
+import { labelText, partCode } from './codes.js';
 import { sheetSlug } from './export/filenames.js';
 
 export const LAYER_COLORS = { cut: '#000000', score: '#d81b60', draw: '#1e63c6' };
@@ -29,7 +30,7 @@ export function sheetCutSVG(sheet, { drawLabels = false, title = '' } = {}) {
     if (drawLabels && p.label.fits !== false) { // a number that can't fit on the part is left off
       // keep numbers upright on the mat even when the part is rotated
       const [lx, ly] = T([p.label.x, p.label.y]);
-      const segs = strokeText(String(p.id), lx, ly, Math.min(p.label.size, 4));
+      const segs = strokeText(labelText(p), lx, ly, Math.min(p.label.size, 4));
       draw.push(`<path id="label-${p.id}" d="${linesD(segs, ([x, y]) => [x, 2 * ly - y])}"/>`);
     }
   }
@@ -55,13 +56,14 @@ export function sheetPreviewSVG(sheet, { highlight = null, className = '' } = {}
     const [lx, ly] = T([p.label.x, p.label.y]);
     const size = Math.max(2.2, Math.min(p.label.size * 1.15, 6));
     const hl = highlight === p.id ? ' hl' : '';
-    return `<g class="part${hl}" data-part="${p.id}"><title>#${p.id} ${esc(p.group)} – ${esc(p.name)} (${f(p.w)}×${f(p.h)} mm)</title>`
+    return `<g class="part${hl}" data-part="${p.id}"><title>${esc(partCode(p))} ${esc(p.group)} – ${esc(p.name)} (${f(p.w)}×${f(p.h)} mm)</title>`
       + `<path class="cut" d="${pathD(p.polys, T)}" fill="${esc(color)}" fill-rule="evenodd"/>`
       + (p.scores.length ? `<path class="score" d="${linesD(p.scores, T)}"/>` : '')
-      + `<text x="${f(lx)}" y="${f(ly)}" font-size="${f(size)}" dominant-baseline="central" text-anchor="middle">${p.id}</text></g>`;
+      + `<text x="${f(lx)}" y="${f(ly)}" font-size="${f(size)}" dominant-baseline="central" text-anchor="middle">${esc(p.code || String(p.id))}</text></g>`;
   });
   return `<svg xmlns="http://www.w3.org/2000/svg" class="sheet-svg ${className}" viewBox="0 0 ${f(sheet.w)} ${f(sheet.h)}" role="img" aria-label="${esc(sheet.material.name)} sheet ${sheet.index}">`
     + `<rect class="sheet-bg" x="0" y="0" width="${f(sheet.w)}" height="${f(sheet.h)}" rx="2"/>`
+    + (sheet.letter ? `<text class="sheet-letter" x="1.5" y="1" font-size="4.5" dominant-baseline="hanging">${esc(sheet.letter)}</text>` : '') // in the 6 mm margin, clear of every part
     + items.join('')
     + '</svg>';
 }

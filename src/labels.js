@@ -39,10 +39,12 @@ export function labelAnchor(part, text = String(part.id)) {
     if (!best || score > best.score || (score === best.score && k < best.k)) best = { x: p[0], y: p[1], d, score, k };
   }
   if (!best) best = { x: part.w / 2, y: part.h / 2, d: 2 };
-  const chars = text.length;
-  const size = Math.max(LABEL_MIN, Math.min(5, best.d * 1.3, (1.8 * best.d) / (chars * 0.75)));
-  return { x: best.x, y: best.y, size };
+  const size = anchorSize(best.d, text.length);
+  return { x: best.x, y: best.y, size, d: best.d };
 }
+
+/** The size labelAnchor gives `chars` characters with `d` mm of clearance round the spot. */
+const anchorSize = (d, chars) => Math.max(LABEL_MIN, Math.min(5, d * 1.3, (1.8 * d) / (chars * 0.75)));
 
 /** The tallest number a pen draws (svg.js, laser.js), and the smallest labelAnchor picks. */
 export const PEN_LABEL_MAX = 4;
@@ -97,6 +99,19 @@ export function partLabel(part, text = String(part.id)) {
   if (labelFits(part, label, text)) return label;
   if (label.size > LABEL_MIN && labelFits(part, { ...label, size: LABEL_MIN }, text)) return { ...label, size: LABEL_MIN };
   return { ...label, fits: false };
+}
+
+/**
+ * The label for new text at the spot partLabel already found (the spot
+ * doesn't depend on the text, only the size does): used when a part gets
+ * its code after the sheets are laid out, without searching again.
+ */
+export function relabel(part, label, text) {
+  if (!label || label.d == null) return partLabel(part, text);
+  const sized = { x: label.x, y: label.y, size: anchorSize(label.d, text.length), d: label.d };
+  if (labelFits(part, sized, text)) return sized;
+  if (sized.size > LABEL_MIN && labelFits(part, { ...sized, size: LABEL_MIN }, text)) return { ...sized, size: LABEL_MIN };
+  return { ...sized, fits: false };
 }
 
 /**
@@ -265,15 +280,48 @@ const SEG = {
 };
 const DIGITS = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg' };
 
-/** Line segments (y-up) for `text` (digits only) centred on (cx, cy), `size` mm tall. */
+// Capital letters for sheet codes (K5): single-stroke polylines in the same
+// box as the digits (0–1 across, 0–1 up), so a pen draws a code in one pass.
+const LETTERS = {
+  A: [[[0, 0], [0, 0.75], [0.5, 1], [1, 0.75], [1, 0]], [[0, 0.5], [1, 0.5]]],
+  B: [[[0, 0], [0, 1], [0.75, 1], [1, 0.85], [1, 0.65], [0.75, 0.5], [0, 0.5]], [[0.75, 0.5], [1, 0.35], [1, 0.15], [0.75, 0], [0, 0]]],
+  C: [[[1, 1], [0, 1], [0, 0], [1, 0]]],
+  D: [[[0, 0], [0, 1], [0.6, 1], [1, 0.7], [1, 0.3], [0.6, 0], [0, 0]]],
+  E: [[[1, 1], [0, 1], [0, 0], [1, 0]], [[0, 0.5], [0.75, 0.5]]],
+  F: [[[1, 1], [0, 1], [0, 0]], [[0, 0.5], [0.75, 0.5]]],
+  G: [[[1, 1], [0, 1], [0, 0], [1, 0], [1, 0.5], [0.5, 0.5]]],
+  H: [[[0, 0], [0, 1]], [[1, 0], [1, 1]], [[0, 0.5], [1, 0.5]]],
+  I: [[[0.5, 0], [0.5, 1]], [[0.2, 1], [0.8, 1]], [[0.2, 0], [0.8, 0]]],
+  J: [[[1, 1], [1, 0], [0, 0], [0, 0.3]]],
+  K: [[[0, 0], [0, 1]], [[1, 1], [0, 0.45]], [[0.3, 0.65], [1, 0]]],
+  L: [[[0, 1], [0, 0], [1, 0]]],
+  M: [[[0, 0], [0, 1], [0.5, 0.55], [1, 1], [1, 0]]],
+  N: [[[0, 0], [0, 1], [1, 0], [1, 1]]],
+  O: [[[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]]],
+  P: [[[0, 0], [0, 1], [1, 1], [1, 0.5], [0, 0.5]]],
+  Q: [[[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]], [[0.6, 0.35], [1, 0]]],
+  R: [[[0, 0], [0, 1], [1, 1], [1, 0.5], [0, 0.5]], [[0.4, 0.5], [1, 0]]],
+  S: [[[1, 1], [0, 1], [0, 0.5], [1, 0.5], [1, 0], [0, 0]]],
+  T: [[[0, 1], [1, 1]], [[0.5, 1], [0.5, 0]]],
+  U: [[[0, 1], [0, 0], [1, 0], [1, 1]]],
+  V: [[[0, 1], [0.5, 0], [1, 1]]],
+  W: [[[0, 1], [0.2, 0], [0.5, 0.6], [0.8, 0], [1, 1]]],
+  X: [[[0, 0], [1, 1]], [[0, 1], [1, 0]]],
+  Y: [[[0, 1], [0.5, 0.5], [1, 1]], [[0.5, 0.5], [0.5, 0]]],
+  Z: [[[0, 1], [1, 1], [0, 0], [1, 0]]],
+};
+
+/** Polylines (y-up) for `text` (digits and capital letters) centred on (cx, cy), `size` mm tall. */
 export function strokeText(text, cx, cy, size) {
   const cw = size * 0.5, gap = size * 0.28;
   const total = text.length * cw + (text.length - 1) * gap;
   let x = cx - total / 2;
   const y = cy - size / 2;
   const out = [];
+  const at = ([u, v]) => [x + u * cw, y + v * size];
   for (const ch of text) {
-    for (const s of DIGITS[ch] || '') out.push(SEG[s].map(([u, v]) => [x + u * cw, y + v * size]));
+    for (const s of DIGITS[ch] || '') out.push(SEG[s].map(at));
+    for (const line of LETTERS[ch] || []) out.push(line.map(at));
     x += cw + gap;
   }
   return out;

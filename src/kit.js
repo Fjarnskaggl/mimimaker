@@ -9,6 +9,7 @@ import { faceSticker } from './stickerface.js';
 import { TOOL_NAMES, effectiveSheet, machineFor, materialProblems, SCALES, DEFAULT_SCALE, DEFAULT_MATERIALS, MACHINES, cleanOverrides, withMaterialDefaults } from './materials.js';
 import { packBestCached, SHEET_MARGIN } from './nest.js';
 import { partLabel } from './labels.js';
+import { codeParts } from './codes.js';
 import { planLighting, cleanLighting, LED_COLORS, POWER_KINDS, MAX_LEDS } from './lighting.js';
 import { checkTextureSpec } from './textures/look.js';
 import { archPoly, ellipsePoly, rectPoly, bbox, translatePolys, narrowestStrip, shapeKey } from './geometry.js';
@@ -1312,6 +1313,9 @@ export function compileKit(kit) {
     packed.sheets.forEach((sheet, i) => sheets.push({ ...sheet, material: m, index: i + 1, count: packed.sheets.length }));
   }
 
+  // part codes (K5: sheet K, part 5): the labels are sized for the code, and
+  // text written with part ids before the sheets were laid out names codes
+
   // a raised light in a lamp piece's shade lights that shade: the item faces
   // close round the bulb glow with it at night (not the stem or the base)
   for (const r of raisedLeds) {
@@ -1322,9 +1326,12 @@ export function compileKit(kit) {
     }
   }
 
-  return {
+  const compiled = {
     parts, groups, faces3d, sheets, warnings, usedMats, machine, hardware, stickers, stickerFaces,
+    codes: null, // part id → code (K5), see src/codes.js
     dims: { W, D, H, Wi, Di, Hi, t }, lighting, openings, ceiling: !!room.ceiling,
     shell, // T2 shells: { type, dims, joints (by part id), lights } or null
   };
+  codeParts(compiled); // K5: sheet K, part 5; labels sized for the code
+  return compiled;
 }

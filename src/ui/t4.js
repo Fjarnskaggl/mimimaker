@@ -8,6 +8,7 @@
 // `.guide-frame` iframe are made by app.js). All logic lives in
 // src/build/progress.js; this file only renders.
 
+import { partCode } from '../codes.js';
 import { buildSteps, stepJointKinds } from '../build/steps.js';
 import {
   progressKey, migrateProgress, emptyProgress, loadProgress, saveProgress,
@@ -185,7 +186,7 @@ export function buildCompanion(page, kit, compiled) {
         const part = partById.get(id);
         return el('li', {}, el('label', {},
           el('input', { type: 'checkbox', checked: ticked.includes(id), onchange: () => update(togglePart(p, steps, step.n, id)) }),
-          el('span', { class: 'num' }, `#${id}`),
+          el('span', { class: 'num' }, part ? partCode(part) : `#${id}`),
           el('span', {}, part ? part.name : '')));
       })) : null;
 

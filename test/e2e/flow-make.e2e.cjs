@@ -108,6 +108,50 @@ test('flow: make the kit for each machine and download every kind of export', as
   await page.context().close();
 });
 
+test('flow: find a part by its code: the sheet letter, the preview, the Build step and the guide agree', async () => {
+  const page = await F.openApp(browser, URL);
+  await page.click('[data-step=make]');
+  const cards = page.locator('.sheet-card');
+  const n = await cards.count();
+  assert.ok(n > 1, 'several sheets');
+  // each card leads with its sheet letter, A, B, C, … in order
+  const letters = await cards.locator('header .sheet-letter-tag').allInnerTexts();
+  assert.deepEqual(letters, Array.from({ length: n }, (_, i) => 'ABCDEFGHJKLMNPQRTUVWXY'[i])); // no I, O, S, Z: a pen draws them like 1, 0, 5, 2
+  // the parts on a sheet are labelled with its letter (F1, F2, …) in the preview, and hovering names them
+  let k = 0;
+  while (k < n && await cards.nth(k).locator('svg g.part').count() < 2) k++;
+  assert.ok(k < n, 'a sheet with several parts');
+  const L = letters[k], card = cards.nth(k);
+  assert.match(await card.locator('.meta').innerText(), new RegExp(`parts: ${L}1 ${L}2`));
+  const part = card.locator('svg g.part').first();
+  const code = (await part.locator('text').textContent()).trim();
+  assert.match(code, new RegExp(`^${L}\\d+$`));
+  assert.match(await part.locator('title').textContent(), new RegExp(`^${code} `));
+  const id = Number(await part.getAttribute('data-part'));
+
+  // Build: the step that uses that part lists it by the same code
+  await page.click('[data-step=build]');
+  const nums = await page.locator('.t4-parts .num').allInnerTexts();
+  assert.ok(nums.length && nums.every((t) => /^[A-Z]+\d+$/.test(t)), `codes in Build: ${nums.join(' ')}`);
+  const steps = await page.evaluate(async () => {
+    const { buildSteps } = await import('/src/build/steps.js');
+    return buildSteps(window.mimimaker.kit, window.mimimaker.compiled).map((s) => ({ parts: s.parts, text: s.text.join(' ') }));
+  });
+  const step = steps.find((s) => s.parts.includes(id));
+  assert.ok(step, `part ${code} is in a step`);
+  assert.doesNotMatch(steps.map((s) => s.text).join(' '), /(^|[^&\w])#\d+\b/, 'no #ids left in the steps');
+
+  // the downloaded guide names it by code too
+  const guide = await page.evaluate(async () => {
+    const { guideHTML } = await import('/src/guide.js');
+    return guideHTML(window.mimimaker.kit, window.mimimaker.compiled);
+  });
+  assert.ok(guide.includes(code), `the guide mentions ${code}`);
+  assert.ok(guide.includes(`class="sheet-letter-tag">${L}<`), 'the guide tags the sheet');
+  F.assertClean(page);
+  await page.context().close();
+});
+
 // piece builder: a kit with a custom piece whose faces carry pictures
 const LABEL_JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAoAEADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD1HWdU1n/hJl0rRV07/jzF0zXYf++VIBU/Tt60f8Vn/wBS9/5Go/5qZ/3CP/a1dPXjpXPXnNU1FKK2OY/4rP8A6l7/AMjUf8Vn/wBS9/5Grp6+Vvih8QL7xVqtzbWty8WhRsY4YY2ZVnUNkSSA4ySQCAR8vHfJNRhzdTP2/wDdX3H0F/xWf/Uvf+RqP+Kz/wCpe/8AI1fM/gXxrqvhDUY5rKV5bIsTNZO5EUoOATj+FsAYYDPA6jIP1xYXcF/Y295aP5ltcRrNE+CNyMMg4PI4I605U+XqHt/7q+45/wD4rP8A6l7/AMjUaPqms/8ACTNpWtLp3/HmbpWtA/8AfCgEsfr29K6euY/5qZ/3CP8A2tUNWNITVRSTitg/5qZ/3CP/AGtXT1zH/NTP+4R/7Wrp6cepnX+z6IK+QPiH4Ru/CGvy2k8bmykZns5ydwljzxk4HzAEBhgc+xBP1/UF9Z21/avbX1vDc2z43xTIHRsHIyDweQD+FXGXKYHxr4Y8P6h4m1iHTdJh8yeTlmPCRoOrueyjP8gMkgV9jaRYxaXpVlp9uztDaQpAjOQWKqoUE4xzgUabptjpcDQaZZW1nCzbzHbxLGpbAGcKBzgDn2q3TlLmAK5j/mpn/cI/9rV09cx/zUz/ALhH/tas5G9D7Xow1nS9Z/4SZdV0VtO/48xast2X/vliQFH07+tH/FZ/9S9/5Gooo5Q9u7JNJ28g/wCKz/6l7/yNR/xWf/Uvf+RqKKOUPb/3V9wf8Vn/ANS9/wCRqP8Ais/+pe/8jUUUcoe3/ur7g/4rP/qXv/I1Gj6XrP8AwkzarrTad/x5m1VbQv8A3wwJDD69/SiijlD27s0klfyP/9k=';
 async function addStickeredCrate(page) {
@@ -152,7 +196,7 @@ test('flow: a kit with stickers shows its sticker sheet first on Make and downlo
   // Build: the crate's steps say to stick them on first
   await page.click('[data-step=build]');
   const steps = await page.evaluate(() => window.mimimaker.compiled.groups.find((g) => g.title === 'Tea crate').steps.join('\n'));
-  assert.match(steps, /Stick on the stickers while the parts are flat: S1 \(front\) on #\d+/);
+  assert.match(steps, /Stick on the stickers while the parts are flat: S1 \(front\) on [A-Z]+\d+/);
   await F.shot(page, 'stickers-make');
   F.assertClean(page);
   await page.context().close();

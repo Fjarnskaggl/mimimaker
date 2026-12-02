@@ -14,6 +14,7 @@
 //   joints: joints made in this step (to this step's parts or earlier ones)
 //   cureMin: how long to let the glue set before moving on (glue timers)
 
+import { codeText } from '../codes.js';
 import { jointGraph, itemGroups, shellPartIds, isShellGroup, roomRoofGroup, JOINT_KINDS, ROOM_UNIT } from './joints.js';
 
 /** Minutes to let glue grab before handling, by what's being joined. */
@@ -276,6 +277,8 @@ export function buildSteps(kit, compiled, graph = jointGraph(kit, compiled)) {
       ].filter((x, i, a) => x && a.indexOf(x) === i),
     });
   }
+  // the steps were written with part ids (#12): people read codes (K5)
+  for (const st of steps) st.text = st.text.map((t) => codeText(t, compiled));
   return steps;
 }
 

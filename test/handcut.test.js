@@ -99,7 +99,7 @@ test('each tile page is clipped, labelled, has a scale check and alignment marks
   const pages = handCutPages(compiled.sheets, { paper: 'a4', title: 'Test kit' });
   for (const p of pages) {
     assert.match(p.content, / re W n/, 'clipped to the tile');
-    assert.match(p.content, /\(.*Sheet \d+.*tile [A-Z]\d+ of \d+.*\) Tj/, 'tile label');
+    assert.match(p.content, /\(.*Sheet (?:[A-Z]+|\d+).*tile [A-Z]\d+ of \d+.*\) Tj/, 'tile label');
     assert.match(p.content, /50 mm/, 'scale bar');
     assert.match(p.content, /print at 100%/i);
   }

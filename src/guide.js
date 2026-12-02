@@ -1,5 +1,6 @@
 // Printable, self-contained assembly guide (HTML).
 
+import { codeOf } from './codes.js';
 import { sheetPreviewSVG, sheetFileName, LAYER_COLORS } from './svg.js';
 import { TOOL_NAMES } from './materials.js';
 import { shoppingList } from './lighting/shopping.js';
@@ -102,7 +103,7 @@ export function guideHTML(kit, compiled) {
     const view = exploded(st.n);
     const meta = [
       matOf.get(st.group),
-      st.parts.length ? `part${st.parts.length === 1 ? '' : 's'} ${st.parts.map((p) => `#${p}`).join(', ')}` : '',
+      st.parts.length ? `part${st.parts.length === 1 ? '' : 's'} ${st.parts.map((p) => codeOf(compiled, p)).join(', ')}` : '',
       stepJointKinds(st).join(', '),
       st.kind !== 'info' && st.cureMin ? `let the glue set ${st.cureMin} min` : '',
     ].filter(Boolean);
@@ -154,7 +155,7 @@ export function guideHTML(kit, compiled) {
   const sheetBlocks = sheets.map((s) => `
     <figure class="sheet">
       ${sheetPreviewSVG(s)}
-      <figcaption>${esc(s.material.name)} — sheet ${s.index}/${s.count} · <code>${fileName(s)}</code><br>${esc(machineSettingsLine(s, machine))}</figcaption>
+      <figcaption>${s.letter ? `<b class="sheet-letter-tag">${esc(s.letter)}</b> ` : ''}${esc(s.material.name)} — sheet ${s.index}/${s.count} · <code>${fileName(s)}</code><br>${esc(machineSettingsLine(s, machine))}</figcaption>
     </figure>`).join('');
 
   return `<!doctype html>
@@ -182,6 +183,8 @@ export function guideHTML(kit, compiled) {
   .meta { color: var(--muted); font-size: 13px; margin: 0 0 0 36px; }
   .sheets { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; }
   .sheet { margin: 0; break-inside: avoid; }
+  .sheet-letter-tag { display: inline-block; min-width: 1.4em; padding: 0 .3em; text-align: center; border-radius: 4px; background: #24190e; color: #fff; font-weight: 800; }
+  .sheet-letter { font-weight: 800; fill: #5b4934; }
   .sheet-svg { width: 100%; height: auto; display: block; }
   .sheet-bg { fill: #fff; stroke: #cfc4b8; stroke-width: .6; }
   .part .cut { stroke: ${laser ? LASER_COLORS.cut : '#3a2e25'}; stroke-width: .35; }

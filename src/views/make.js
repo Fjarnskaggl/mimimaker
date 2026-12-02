@@ -1,6 +1,7 @@
 // Make step: the machine and scale, the fit test, the cut sheets, the
 // materials and advanced settings, and Download kit (the zip).
 
+import { partCode } from '../codes.js';
 import { zipCutFiles, zipFileList } from '../export/bundle.js';
 import { kitHandCutFiles } from '../export/handcut.js';
 import { kitPrintCutFiles } from '../export/printcut.js';
@@ -121,12 +122,13 @@ export function createMakeView({ getKit, getCompiled, changed, restructured }) {
     const fileOpts = { drawLabels: getKit().drawLabels, title: (s) => `${getKit().name} – ${s.material.name} ${s.index}`, sheets: getCompiled().sheets };
     el.querySelector('#make-sheets').replaceChildren(stickerCard({ kit: getKit(), compiled: getCompiled(), changed, download, icon: ic }) || '', ...getCompiled().sheets.map((s) => h('article', { class: 'sheet-card' },
       h('header', {},
+        h('b', { class: 'sheet-letter-tag', title: `Sheet ${s.letter}: its parts are ${s.letter}1, ${s.letter}2, …` }, s.letter),
         h('span', { class: 'sw', style: `background:${s.material.color}` }),
         h('strong', {}, `${s.material.name} · ${s.index} of ${s.count}`),
         ...sheetDownloadButtons(s, getCompiled().machine, fileOpts, download)), // T3
       h('div', { html: sheetPreviewSVG(s) }),
       sheetSettings(s, getCompiled().machine), // T3
-      h('div', { class: 'meta' }, `${s.w} × ${s.h} mm · ${s.placements.length} parts: ${s.placements.map((p) => '#' + p.part.id).sort((a, b) => a.slice(1) - b.slice(1)).join(' ')}`))));
+      h('div', { class: 'meta' }, `${s.w} × ${s.h} mm · ${s.placements.length} parts: ${s.placements.map((p) => partCode(p.part)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).join(' ')}`))));
   }
 
   // ---------------------------------------------------------------- export

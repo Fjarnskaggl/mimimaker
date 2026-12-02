@@ -189,7 +189,7 @@ for (const size of [1e7, 1e307]) {
     const [files, ms] = timed(() => kitPrintCutFiles(big, kit));
     assert.ok(ms < 5000, `${ms.toFixed(0)} ms`);
     const readme = files.find((f) => f.name.endsWith('README.txt')).data;
-    assert.match(readme, new RegExp(`#${target.id}\\b[^\\n]*missing here`), readme);
+    assert.match(readme, new RegExp(`\\b${target.code}\\b[^\\n]*missing here`), readme);
     // the rest still prints
     const { sheets } = printSheets(big, kit);
     const placed = new Set(sheets.flatMap((s) => s.placements.map((pl) => String(pl.part.id))));
@@ -235,5 +235,5 @@ test('an 8344 × 8352 mm wall stretched by a far-off opening is left out of prin
   const [files, ms] = timed(() => kitPrintCutFiles(compiled, kit));
   assert.ok(ms < 5000, `${ms.toFixed(0)} ms`); // 19.6 s before
   assert.ok(printSheets(compiled, kit).oversize.includes(target.id));
-  assert.match(files.find((f) => f.name.endsWith('README.txt')).data, new RegExp(`#${target.id}\\b[^\\n]*missing here`));
+  assert.match(files.find((f) => f.name.endsWith('README.txt')).data, new RegExp(`\\b${target.code}\\b[^\\n]*missing here`));
 });

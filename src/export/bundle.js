@@ -49,6 +49,8 @@ export function zipCutFiles(kit, compiled, compileFor, { allMachines = false, ..
     }
     const own = kitCutFiles(c.sheets, machine, opts).map((f) => ({ ...f, name: f.name.replace(/^cut-files\//, `cut-files/${id}/`) }));
     files.push(...own);
+    // another machine's mat lays the parts out differently, so its codes (K5) differ from the guide's: list them
+    if (id !== chosen) files.push({ name: `cut-files/${id}/parts.txt`, data: partsList(c, machine) });
     lines.push(` - cut-files/${id}/  ${machine.name}: ${c.sheets.length} sheet${c.sheets.length === 1 ? '' : 's'}${id === chosen ? ' (the machine this kit was designed on)' : ''}`);
     lines.push(...cantCut(c, machine), ...tooBig(c));
   }
@@ -60,12 +62,22 @@ export function zipCutFiles(kit, compiled, compileFor, { allMachines = false, ..
       .replace(/ in cut-files\/ /g, ' in your machine\'s cut-files/ folder ');
     return `${FAMILY[family] || family} (${ids.map((k) => `cut-files/${k}/`).join(', ')}):\n${how}`;
   });
+  lines.push('', 'Part codes (K5 = sheet K, part 5) follow each machine\'s own sheets. The assembly guide uses the codes of the', 'machine this kit was designed on; the other folders\' parts.txt says which part each of their codes is.');
   return { files, readme: `${lines.join('\n')}\n\n${families.join('\n')}\n` };
+}
+
+/** "B3  Bookshelf – Bookshelf left" for every part on this machine's sheets. */
+export function partsList(compiled, machine) {
+  const num = (p) => Number(p.code.replace(/^[A-Z]+/, ''));
+  const rows = compiled.sheets.flatMap((s) => s.placements.map((pl) => pl.part).sort((a, b) => num(a) - num(b))) // sheet by sheet (A … Y, AA …)
+    .map((p) => `${p.code.padEnd(5)} ${p.group} – ${p.name}`);
+  return `Part codes on the ${machine.name} sheets\n\n${rows.join('\n')}\n`;
 }
 
 const DESCRIBE = [
   [/^README\.txt$/, () => 'this file'],
   [/\/README\.txt$/, () => 'how to use this folder'],
+  [/^cut-files\/([^/]+)\/parts\.txt$/, (m) => `which part each code is on the ${MACHINES[m[1]]?.name || m[1]} sheets`],
   [/^cut-files\/([^/]+)\//, (m) => `cut file for the ${MACHINES[m[1]]?.name || m[1]}`],
   [/^cut-files\//, () => 'cut file for your machine'],
   [/^hand-cut\//, () => 'print 1:1 and cut by hand'],

@@ -31,7 +31,7 @@ function plainAnchor(part, text = String(part.id)) {
   }
   if (!best) best = { x: part.w / 2, y: part.h / 2, d: 2 };
   const size = Math.max(1.2, Math.min(5, best.d * 1.3, (1.8 * best.d) / (text.length * 0.75)));
-  return { anchor: { x: best.x, y: best.y, size }, work };
+  return { anchor: { x: best.x, y: best.y, size, d: best.d }, work };
 }
 
 function allKits() {
