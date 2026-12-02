@@ -15,7 +15,8 @@ import {
   toggleStep, togglePart, goTo, summary, startTimer, timerLeft, formatClock,
 } from '../build/progress.js';
 import { billOfMaterials, costText, totalText } from '../build/bom.js';
-import { explodedViewSVG, faceParts } from '../build/exploded.js';
+import { faceParts } from '../build/exploded.js';
+import { calloutView, mirrorNotes } from '../build/callouts.js';
 import { jointGraph } from '../build/joints.js';
 import { formatMinutes } from '../make.js';
 import { h as el } from './dom.js';
@@ -54,6 +55,8 @@ const CSS = `
 .t4-foot select { min-height: 44px; max-width: 100%; }
 .t4-exploded { margin: 0; border-radius: var(--radius-md); background: var(--surface-sunken); padding: var(--space-3); }
 .t4-exploded svg { display: block; width: 100%; height: auto; max-height: 360px; }
+.t4-bang { display: flex; gap: var(--space-2); align-items: center; margin: 0; font-size: 14px; }
+.t4-bang-mark { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--danger); color: #fff; font-weight: 800; }
 .t4-exploded figcaption { font-size: 12px; color: var(--ink-muted); margin-top: var(--space-1); }
 .t4-bom { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 0 var(--space-4); }
 .t4-bom summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; overflow-wrap: anywhere; }
@@ -92,7 +95,7 @@ function exploded(svg) {
   if (!svg) return null;
   const fig = el('figure', { class: 't4-exploded' });
   fig.innerHTML = svg;
-  fig.append(el('figcaption', {}, 'Exploded view: the parts for this step, pulled apart where they go.'));
+  fig.append(el('figcaption', {}, 'Exploded view: the parts for this step, pulled apart where they go, each with its code.'));
   return fig;
 }
 
@@ -127,8 +130,13 @@ export function buildCompanion(page, kit, compiled) {
   const graph = jointGraph(kit, compiled);
   let owners = null; // faceParts, worked out once
   const views = new Map(); // step n → exploded view SVG (drawn on first visit)
+  const notes = new Map(); // step n → its "!" notes, worked out once
+  const notesOf = (n) => {
+    if (!notes.has(n)) { try { notes.set(n, mirrorNotes(compiled, steps, n)); } catch (err) { console.error('mirror notes', err); notes.set(n, []); } }
+    return notes.get(n);
+  };
   const viewOf = (n) => {
-    if (!views.has(n)) { try { owners ||= faceParts(kit, compiled); views.set(n, explodedViewSVG(kit, compiled, steps, n, { graph, owners })); } catch (err) { console.error('exploded view', err); views.set(n, null); } }
+    if (!views.has(n)) { try { owners ||= faceParts(kit, compiled); views.set(n, calloutView(kit, compiled, steps, n, { graph, owners })?.svg ?? null); /* parts called out by code (K5) */ } catch (err) { console.error('exploded view', err); views.set(n, null); } }
     return views.get(n);
   };
   const bomPanel = bomDetails(kit, compiled, steps);
@@ -196,6 +204,7 @@ export function buildCompanion(page, kit, compiled) {
       done ? el('span', { class: 't4-done-badge' }, 'Done') : null,
       meta ? el('p', { class: 't4-meta' }, meta) : null,
       exploded(viewOf(step.n)),
+      ...notesOf(step.n).map((note) => el('p', { class: 't4-bang' }, el('span', { class: 't4-bang-mark', 'aria-hidden': 'true' }, '!'), note.text)),
       parts,
       el('ol', { class: 't4-text' }, step.text.map((t) => el('li', {}, t))),
       timerRow(step),

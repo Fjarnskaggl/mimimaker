@@ -210,11 +210,14 @@ export function explodedFaces(kit, compiled, steps = buildSteps(kit, compiled), 
 
 /** The step's exploded view as an SVG string, or null when there's nothing to draw. */
 export function explodedViewSVG(kit, compiled, steps = buildSteps(kit, compiled), n, opts = {}) {
-  const faces = explodedFaces(kit, compiled, steps, n, opts.graph, opts.owners);
+  return explodedSVGOf(explodedFaces(kit, compiled, steps, n, opts.graph, opts.owners), steps.find((s) => s.n === n), opts);
+}
+
+/** The picture for faces explodedFaces() made for `step` (so a caller that needs the faces too works them out once). */
+export function explodedSVGOf(faces, step, opts = {}) {
   if (!faces.some((f) => f.moving)) return null;
-  const step = steps.find((s) => s.n === n);
   const svg = renderScene(faces, { yaw: opts.yaw ?? -32, pitch: opts.pitch ?? 26 });
   return svg
     .replace('class="scene-svg"', 'class="scene-svg exploded"')
-    .replace(/aria-label="[^"]*"/, () => `aria-label="Exploded view of step ${n}: ${String(step.title).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])}"`);
+    .replace(/aria-label="[^"]*"/, () => `aria-label="Exploded view of step ${step.n}: ${String(step.title).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])}"`);
 }

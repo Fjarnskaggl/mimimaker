@@ -15,7 +15,9 @@ import { formatMinutes } from '../make.js';
 import { buildSteps, stepJointKinds } from './steps.js';
 import { jointGraph } from './joints.js';
 import { billOfMaterials, costText, totalText } from './bom.js';
-import { explodedViewSVG, faceParts } from './exploded.js';
+import { faceParts } from './exploded.js';
+import { calloutView, mirrorNotes, pieceViews } from './callouts.js';
+import { otherPartText, piecePages, trayLayout } from './pages.js';
 import { materialSheetCells } from '../guide.js';
 
 const MARGIN = 15;
@@ -66,7 +68,8 @@ export function drawSVG(c, svg, x, y, w, h) {
   const vb = (svg.match(/viewBox="([^"]+)"/)?.[1] || '0 0 10 10').split(/\s+/).map(Number);
   const k = Math.min(w / vb[2], h / vb[3]);
   const ox = x + (w - vb[2] * k) / 2 - vb[0] * k, oy = y + (h - vb[3] * k) / 2 - vb[1] * k;
-  for (const tag of svg.match(/<path\b[^>]*>/g) || []) {
+  const at = ([px, py]) => [ox + px * k, oy + py * k];
+  for (const tag of (svg.replace(/<g class="callouts"[\s\S]*<\/g><\/svg>$/, '</svg>').match(/<path\b[^>]*>/g) || [])) {
     const d = attr(tag, 'd');
     const fill = rgb(attr(tag, 'fill'));
     if (!d || !fill) continue;
@@ -98,6 +101,69 @@ export function drawSVG(c, svg, x, y, w, h) {
       c.stroke();
     }
     c.restore();
+  }
+  return { at, k };
+}
+
+const INK = [0.141, 0.098, 0.055];
+const MUTED = [0.42, 0.35, 0.27];
+const KRAFT = [0.969, 0.945, 0.89];
+const RED = [0.71, 0.2, 0.106];
+
+/** A circle as a polygon (the writer has no curves). */
+const ring = (x, y, r, n = 28) => Array.from({ length: n }, (_, i) => [x + r * Math.cos((2 * Math.PI * i) / n), y + r * Math.sin((2 * Math.PI * i) / n)]);
+
+/** A code bubble (K5) centred at x, y mm, r mm across. */
+export function drawBubble(c, x, y, r, code, { fill = [1, 1, 1], ink = INK } = {}) {
+  c.save().fillColor(...fill).strokeColor(...ink).lineWidth(Math.max(0.15, r * 0.12));
+  c.polyline(ring(x, y, r), true);
+  c.ops.push('B');
+  // as big as fits: the code's width inside the circle, its height too
+  const size = Math.min(9, (1.6 * r) / (code.length * 0.56 * PT), (1.25 * r) / PT);
+  c.fillColor(...ink).text(x, y + size * PT * 0.35, size, code, { align: 'center' });
+  c.restore();
+}
+
+/** The callouts of a calloutView layout, drawn over its picture placed by drawSVG. */
+function drawCallouts(c, layout, { at, k }) {
+  if (!layout) return;
+  const r = Math.max(2, layout.r * k);
+  for (const co of layout.callouts) {
+    const [px, py] = at([co.x, co.y]), [bx, by] = at([co.bx, co.by]);
+    c.save().strokeColor(...INK).lineWidth(0.18).moveTo(bx, by).lineTo(px, py).stroke().restore();
+    c.save().fillColor(...INK); c.polyline(ring(px, py, 0.45, 10), true); c.fill(); c.restore();
+    drawBubble(c, bx, by, r, co.code);
+  }
+}
+
+/** A rounded-feel kraft panel (plain rectangle: the writer has no curves). */
+const panel = (c, x, y, w, h) => c.save().fillColor(...KRAFT).rect(x, y, w, h).fill().restore();
+
+/** Small uppercase label, as in the boxed-kit booklets. */
+const label = (c, x, y, str) => c.save().fillColor(...MUTED).text(x, y, 7, str.toUpperCase()).restore();
+
+/** Lines of wrapped text from (x, y); returns the y after them. */
+function lines(c, str, x, y, width, size = 8, color = INK) {
+  const lh = size * PT * 1.35;
+  for (const line of wrap(str, width, size)) { y += lh; c.fillColor(...color).text(x, y - lh * 0.25, size, line); }
+  return y;
+}
+
+/** The parts tray in a box: every part flat at one scale, with its code under it. */
+function drawTray(c, tray, x, y, w, h, colorOf) {
+  const k = Math.min(w / Math.max(tray.w, 1), h / Math.max(tray.h, 1));
+  const ox = x + (w - tray.w * k) / 2, oy = y;
+  const P = ([px, py]) => [ox + px * k, oy + py * k];
+  for (const it of tray.items) {
+    const col = hex(colorOf(it.part)) || [232, 211, 166];
+    c.save().fillColor(...col.map((v) => v / 255)).strokeColor(...INK).lineWidth(0.15);
+    for (const rg of it.part.polys) c.polyline(rg.map(([px, py]) => P([it.x + px, it.y + py])), true);
+    c.ops.push('B*');
+    c.restore();
+    const [bx, by] = P([it.bx, it.by]);
+    const [, ty] = P([0, it.y + it.part.h]);
+    c.save().strokeColor(...INK).lineWidth(0.12).moveTo(bx, ty).lineTo(bx, by - Math.max(1.6, tray.r * k)).stroke().restore();
+    drawBubble(c, bx, by, Math.max(1.6, tray.r * k), partCode(it.part));
   }
 }
 
@@ -174,8 +240,16 @@ export function guidePDF(kit, compiled, { creator = '', licence = '', remix = ''
   const steps = buildSteps(kit, compiled);
   const graph = jointGraph(kit, compiled);
   let owners = null;
+  const views = new Map(), notes = new Map(); // by step: a piece page measures a step, then draws it
   const view = (n) => {
-    try { owners ||= faceParts(kit, compiled); return explodedViewSVG(kit, compiled, steps, n, { graph, owners }); } catch (e) { console.warn('exploded view skipped:', e); return null; }
+    if (!views.has(n)) {
+      try { owners ||= faceParts(kit, compiled); views.set(n, calloutView(kit, compiled, steps, n, { graph, owners })); } catch (e) { console.warn('exploded view skipped:', e); views.set(n, null); }
+    }
+    return views.get(n);
+  };
+  const notesOf = (n) => {
+    if (!notes.has(n)) { try { notes.set(n, mirrorNotes(compiled, steps, n)); } catch (e) { console.warn('mirror notes skipped:', e); notes.set(n, []); } }
+    return notes.get(n);
   };
   let bom = null;
   try { bom = billOfMaterials(kit, compiled, steps); } catch (e) { console.warn('bill of materials skipped:', e); }
@@ -214,28 +288,137 @@ export function guidePDF(kit, compiled, { creator = '', licence = '', remix = ''
   // ----------------------------------------------------------- assembly
   f.newPage();
   f.heading('Assembly');
+  const startY = f.y;
   const matOf = new Map(compiled.groups.map((g) => [g.title, g.material]));
-  for (const st of steps) {
-    const svg = st.kind === 'info' ? null : view(st.n);
-    const meta = [
-      matOf.get(st.group),
-      st.parts.length ? `part${st.parts.length === 1 ? '' : 's'} ${st.parts.map((p) => codeOf(compiled, p)).join(', ')}` : '',
-      stepJointKinds(st).join(', '),
-      st.kind !== 'info' && st.cureMin ? `let the glue set ${st.cureMin} min` : '',
-    ].filter(Boolean).join(' · ');
-    const pic = svg ? { w: 62, h: 46 } : null;
+  const metaOf = (st, inPage) => [
+    inPage ? '' : matOf.get(st.group),
+    st.parts.length ? `part${st.parts.length === 1 ? '' : 's'} ${st.parts.map((p) => codeOf(compiled, p)).join(', ')}` : '',
+    stepJointKinds(st).join(', '),
+    st.kind !== 'info' && st.cureMin ? `let the glue set ${st.cureMin} min` : '',
+  ].filter(Boolean).join(' · ');
+  const stepBadge = (x, y, n) => {
+    f.c.fillColor(...INK).rect(x, y, 6.4, 6).fill();
+    f.c.fillColor(1, 1, 1).text(x + 3.2, y + 4.3, 8.5, String(n), { align: 'center' });
+  };
+  const bang = (x, y, width, text) => {
+    f.c.save().fillColor(...RED); f.c.polyline(ring(x + 2.6, y + 2.6, 2.6), true); f.c.fill(); f.c.restore();
+    f.c.fillColor(1, 1, 1).text(x + 2.6, y + 4, 9, '!', { align: 'center' });
+    return lines(f.c, text, x + 7, y - 0.6, width - 7, 7.5);
+  };
+
+  // a step on its own (the room, lights, placing pieces)
+  const drawStep = (st) => {
+    const v = st.kind === 'info' ? null : view(st.n);
+    const meta = metaOf(st, false);
+    const pic = v ? (st.kind === 'place' ? { w: 46, h: 34 } : { w: 62, h: 46 }) : null; // placing a piece needs only a small picture
     const textW = pic ? f.width - pic.w - 4 : f.width;
     // keep a step's heading, its picture and its first lines together
     f.room(Math.max(pic ? pic.h : 0, 22) + 4);
     const top = f.y;
-    f.c.fillColor(0.75, 0.38, 0.23).rect(MARGIN, f.y + 0.6, 6, 6).fill();
-    f.c.fillColor(1, 1, 1).text(MARGIN + 3, f.y + 5, 9, String(st.n), { align: 'center' });
+    stepBadge(MARGIN, f.y + 0.4, st.n);
     f.text(st.title, { size: 11.5, x: MARGIN + 8, width: textW - 8, bold: true, gap: 0.6 });
-    if (meta) f.text(meta, { size: 8, x: MARGIN + 8, width: textW - 8, color: [0.48, 0.42, 0.38], gap: 1 });
-    if (pic && f.y >= top) drawSVG(f.c, svg, MARGIN + textW + 4, top, pic.w, pic.h);
+    if (meta) f.text(meta, { size: 8, x: MARGIN + 8, width: textW - 8, color: MUTED, gap: 1 });
+    if (pic && f.y >= top) drawCallouts(f.c, v.layout, drawSVG(f.c, v.svg, MARGIN + textW + 4, top, pic.w, pic.h));
     st.text.forEach((t, i) => f.text(`${i + 1}. ${t}`, { size: 9.5, x: MARGIN + 8, width: textW - 8, gap: 0.8 }));
+    for (const note of notesOf(st.n)) { f.room(10); f.y = bang(MARGIN + 8, f.y, textW - 8, note.text) + 2; }
     if (pic && f.y < top + pic.h && f.y >= top) f.y = top + pic.h;
     f.y += 4;
+  };
+
+  // a piece's own page: picture, material list, parts tray, prints and other parts, then its steps two to a row
+  const drawPiece = (pg, afterStep) => {
+    if (!pg.steps.every((n) => views.has(n))) { // the piece's steps at one scale, so a part keeps its size from step to step
+      try { owners ||= faceParts(kit, compiled); for (const [n, v] of pieceViews(kit, compiled, steps, pg.steps, { graph, owners })) views.set(n, v); } catch (e) { console.warn('piece views skipped:', e); }
+    }
+    const own = steps.filter((st) => pg.steps.includes(st.n));
+    // an odd last step leaves half a row free: placing the piece in the room fills it
+    const next = steps[steps.indexOf(own[own.length - 1]) + 1];
+    if (own.length % 2 && next?.kind === 'place' && next.group === pg.title) { own.push(next); paired.add(next.n); }
+    const cw = (f.width - 8) / 2, picH = 50;
+    const cellH = (st) => {
+      const t = wrap(st.title, cw - 10, 10.5).length * 10.5 * PT * 1.35;
+      const m = wrap(metaOf(st, true), cw - 4, 7.5).length * 7.5 * PT * 1.35;
+      const body = st.text.reduce((n, x, i) => n + wrap(`${i + 1}. ${x}`, cw - 4, 8.5).length, 0) * 8.5 * PT * 1.35;
+      const notes = notesOf(st.n).reduce((n, note) => n + Math.max(6, wrap(note.text, cw - 11, 7.5).length * 7.5 * PT * 1.35) + 2, 0);
+      return Math.max(t, 7.4) + m + picH + body + notes + 9;
+    };
+    // a new page for each piece, except straight after the Assembly heading (it would sit alone on its page)
+    // or after a short step (placing the last piece) when the whole piece fits below it
+    let needed = 16 + 58 + 5;
+    for (let i = 0; i < own.length; i += 2) needed += Math.max(...own.slice(i, i + 2).map(cellH)) + 3;
+    const fits = afterStep && f.y + needed <= f.H - MARGIN - 6;
+    if (f.y > startY + 0.1 && !fits) f.newPage();
+    else if (fits) f.y += 4;
+    f.text(pg.title, { size: 18, bold: true, gap: 2 });
+    const y0 = f.y, hb = 58, gap = 2;
+    const ws = [34, 40, 72, f.width - 34 - 40 - 72 - 3 * gap];
+    const xs = ws.map((_, i) => MARGIN + ws.slice(0, i).reduce((a, b) => a + b + gap, 0));
+    ws.forEach((w, i) => panel(f.c, xs[i], y0, w, hb));
+    if (pg.picture) drawSVG(f.c, pg.picture, xs[0] + 2, y0 + 2, ws[0] - 4, hb - 4);
+    // material list
+    label(f.c, xs[1] + 2.5, y0 + 5, 'Material list');
+    let y = y0 + 7;
+    for (const r of pg.materials) {
+      const col = hex(r.material.color) || [200, 200, 200];
+      f.c.save().fillColor(...col.map((v) => v / 255)).strokeColor(...INK).lineWidth(0.12).rect(xs[1] + 2.5, y + 1.2, 2.6, 2.6);
+      f.c.ops.push('B'); f.c.restore();
+      y = lines(f.c, `${r.material.name}${r.letters.length ? ` · sheet ${r.letters.join(', ')}` : ''}`, xs[1] + 6.5, y, ws[1] - 8, 7.5) + 1;
+    }
+    const cure = Math.max(0, ...steps.filter((st) => pg.steps.includes(st.n)).map((st) => st.cureMin || 0));
+    if (cure) { label(f.c, xs[1] + 2.5, y + 4, 'Glue'); lines(f.c, `Let each joint set ${cure} min.`, xs[1] + 2.5, y + 5, ws[1] - 5, 7.5); }
+    // parts tray
+    const one = pg.materials.length === 1 && pg.materials[0].letters.length === 1;
+    label(f.c, xs[2] + 2.5, y0 + 5, one ? `Parts · sheet ${pg.materials[0].letters[0]}` : 'Parts');
+    const colorOf = new Map(usedMats.map((m) => [m.id, m.color]));
+    drawTray(f.c, trayLayout(pg.parts), xs[2] + 3, y0 + 8, ws[2] - 6, hb - 11, (p) => colorOf.get(p.material));
+    // prints and other parts
+    label(f.c, xs[3] + 2.5, y0 + 5, 'Prints');
+    y = lines(f.c, pg.stickers.length ? pg.stickers.map((st) => `${st.id} ${st.face}${st.part != null ? ` on ${codeOf(compiled, st.part)}` : ''}`).join(', ') : 'None for this piece.', xs[3] + 2.5, y0 + 6, ws[3] - 5, 7.5, pg.stickers.length ? INK : MUTED);
+    label(f.c, xs[3] + 2.5, y + 4.5, 'Other parts');
+    lines(f.c, pg.hardware.length ? pg.hardware.map(otherPartText).join('; ') : 'None for this piece.', xs[3] + 2.5, y + 5.5, ws[3] - 5, 7, pg.hardware.length ? INK : MUTED);
+    f.y = y0 + hb + 5;
+
+    // the steps, two to a row with » between
+    const fullPage = f.H - 2 * MARGIN - 8;
+    for (let i = 0; i < own.length; i += 2) {
+      const pair = own.slice(i, i + 2);
+      const rowH = Math.max(...pair.map(cellH));
+      if (rowH > fullPage) { pair.forEach(drawStep); continue; } // too long for a row on one page: let the text flow
+      f.room(rowH + 2);
+      const ry = f.y;
+      panel(f.c, MARGIN, ry, f.width, rowH);
+      pair.forEach((st, j) => {
+        const x = MARGIN + j * (cw + 8) + 2;
+        if (j) f.c.fillColor(...MUTED).text(MARGIN + cw + 4, ry + rowH / 2, 16, '>>', { align: 'center' });
+        stepBadge(x, ry + 2, st.n);
+        let yy = Math.max(lines(f.c, st.title, x + 8, ry + 1.2, cw - 10, 10.5), ry + 8.6); // clear of the step number
+        yy = lines(f.c, metaOf(st, true), x, yy, cw - 4, 7.5, MUTED) + 1;
+        const v = view(st.n);
+        if (v) drawCallouts(f.c, v.layout, drawSVG(f.c, v.svg, x, yy, cw - 4, picH));
+        yy += picH + 1;
+        st.text.forEach((t, k2) => { yy = lines(f.c, `${k2 + 1}. ${t}`, x, yy, cw - 4, 8.5); });
+        for (const note of notesOf(st.n)) yy = Math.max(bang(x, yy + 1.5, cw - 4, note.text), yy + 6.5) + 1;
+      });
+      f.y = ry + rowH + 3;
+    }
+  };
+
+  let pages = [];
+  try { pages = piecePages(kit, compiled, steps); } catch (e) { console.warn('piece pages skipped:', e); }
+  const pageOf = new Map();
+  for (const pg of pages) for (const n of pg.steps) pageOf.set(n, pg);
+  const shown = new Set(), paired = new Set();
+  let afterPiece = false, afterStep = false;
+  for (const st of steps) {
+    const pg = pageOf.get(st.n);
+    if (pg) {
+      if (!shown.has(pg)) { shown.add(pg); drawPiece(pg, afterStep); afterPiece = true; afterStep = false; }
+      continue;
+    }
+    if (paired.has(st.n)) continue; // drawn beside the piece's last step
+    if (afterPiece) { f.y += 2; afterPiece = false; }
+    drawStep(st);
+    afterStep = true;
   }
 
   // ------------------------------------------------------------ lighting
