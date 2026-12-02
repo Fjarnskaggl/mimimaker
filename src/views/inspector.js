@@ -22,6 +22,7 @@ import { keepFocus } from '../ui/focus.js';
 import { ROOM_PRESETS, SIZE_LIMITS, finishedSize, currentPreset, applyPreset, roomLimits } from '../roomsizes.js';
 import { listNames } from '../shells/refit.js';
 import { itemStickersSection } from '../ui/itemstickers.js';
+import { TEXTURES, PATTERN_TEXTURES } from '../textures/index.js';
 
 /**
  * ctx: getKit and getCompiled (the kit and its compiled parts on screen, read
@@ -222,7 +223,11 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
       insSec('Material',
         h('label', { class: 'field' }, h('select', { 'aria-label': 'Material', onchange: (ev) => { item.material = ev.target.value; restructured(); } },
           matOptions(matFilter).map(([v, t]) => h('option', { value: v, selected: v === item.material }, t)))),
-        h('p', { class: 'hint' }, materialHint(item.material))),
+        h('p', { class: 'hint' }, materialHint(item.material)),
+        // card pieces can come printed in a pattern, on the print sheet (kit printouts)
+        getKit().materials.find((m) => m.id === item.material)?.kind === 'card'
+          ? selectField('Printed pattern', item.pattern || '', [['', 'None (plain card)'], ...PATTERN_TEXTURES.map((id) => [id, TEXTURES.find((t) => t.id === id).name])], (v) => { if (v) item.pattern = v; else delete item.pattern; restructured(); })
+          : null),
       def.custom ? null : itemStickersSection({ getKit, item, index: i, compiled: getCompiled(), restructured, toast }), // a custom piece's stickers are edited in the builder
       section('Position', [h('div', { class: 'grid3' }, placement), h('p', { class: 'hint' }, 'Or drag it on the floor plan.')], { open: false }),
       h('div', { class: 'insp-actions' },

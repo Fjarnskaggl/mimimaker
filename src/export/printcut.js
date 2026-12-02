@@ -113,6 +113,8 @@ export function printableParts(compiled, kit, { painted = false } = {}) {
   const card = new Set((compiled.usedMats || []).filter((m) => m.kind === 'card').map((m) => m.id));
   return compiled.parts.flatMap((part) => {
     if (part.print && look[part.material]) return [{ part, look: look[part.material] }];
+    // a card piece printed in a pattern (item.pattern), its fold lines marked
+    if (painted && part.printLook && KNOWN.has(part.printLook.id)) return [{ part, look: part.printLook }];
     // a painted card part (the picture in a frame, a screen, paper handles) can be printed instead of coloured
     if (painted && Object.hasOwn(PRINTED_PAINTS, part.paint ?? '') && card.has(part.material)) return [{ part, look: { id: PRINTED_PAINTS[part.paint], seed: part.id } }];
     return [];

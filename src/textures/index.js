@@ -317,6 +317,8 @@ export const TEXTURES = [
     params: { colors: ['#dff3f7', '#b9d6dc', '#ffffff'] } },
 ];
 const byId = new Map(TEXTURES.map((t) => [t.id, t]));
+/** Patterns a card piece can be printed in (item.pattern): the wallpaper and floor ones. */
+export const PATTERN_TEXTURES = TEXTURES.filter((t) => t.kind === 'wall' || t.kind === 'floor').map((t) => t.id);
 
 /**
  * Shapes for a texture over a width × height mm box.

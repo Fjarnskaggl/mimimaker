@@ -269,7 +269,7 @@ export function buildSteps(kit, compiled, graph = jointGraph(kit, compiled)) {
     const placeExtra = [];
     // painted card parts the print sheet prints (a picture, a screen, brass handles)
     const cardMat = new Set((compiled.usedMats || []).filter((m) => m.kind === 'card').map((m) => m.id));
-    const printed = compiled.parts.filter((p) => p.group === g.title && Object.hasOwn(PRINTED_PAINTS, p.paint ?? '') && cardMat.has(p.material) && onSheet.has(p.code));
+    const printed = compiled.parts.filter((p) => p.group === g.title && (Object.hasOwn(PRINTED_PAINTS, p.paint ?? '') || p.printLook) && cardMat.has(p.material) && onSheet.has(p.code));
     // said at the step that first glues each one in, before it is coloured and glued
     const byStep = new Map();
     for (const p of printed) {
@@ -277,7 +277,8 @@ export function buildSteps(kit, compiled, graph = jointGraph(kit, compiled)) {
       byStep.set(st || null, [...(byStep.get(st || null) || []), p]);
     }
     for (const [st, list] of byStep) {
-      const line = `${list.map((p) => `#${p.id}`).join(', ')} ${list.length > 1 ? 'are' : 'is'} on print sheet ${compiled.printLetter} too: print and cut ${list.length > 1 ? 'them' : 'it'} instead of colouring.`;
+      const pattern = list.every((p) => p.printLook);
+      const line = `${list.map((p) => `#${p.id}`).join(', ')} ${list.length > 1 ? 'are' : 'is'} on print sheet ${compiled.printLetter}${pattern ? ' in its pattern' : ' too'}: print and cut ${list.length > 1 ? 'them' : 'it'} ${pattern ? 'instead of cutting plain card, and fold it on the dashed lines' : 'instead of colouring'}.`;
       if (st) st.text.unshift(line); else placeExtra.push(line);
     }
     const where = def.placement === 'wall' ? `on the ${item.wall || 'back'} wall` : 'on the floor';

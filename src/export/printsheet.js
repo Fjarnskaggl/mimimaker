@@ -133,6 +133,11 @@ const flatColour = (look) => {
   const colors = look?.params?.colors || t?.params?.colors || ['#e8d3a6'];
   return colors[look?.id === 'tiles' || look?.id === 'brick' ? colors.length - 1 : 0];
 };
+// a printed net's fold lines, on the sheet: dashed, so it creases where it should
+const folds = (page) => page.placements.filter((pl) => !pl.sticker && pl.part.printLook && pl.part.scores?.length).flatMap((pl) => {
+  const T = placementTransform(pl);
+  return pl.part.scores.map(([a, b]) => [T(a), T(b)]);
+});
 const howTo = (page) => (page.stickers ? 'print at 100 % on sticker paper, then cut on the thin lines' : 'print at 100 %, then cut on the thin lines');
 
 /** One page as SVG (mm). images: kit.images. Cricut pages have no paper, labels or check line. */
@@ -173,6 +178,7 @@ export function printPageSVG(page, images = {}, { title = '', scale = 12, idPref
     + (hand ? `<rect width="${f(page.w)}" height="${f(page.h)}" fill="#ffffff"/>` : '')
     + `<defs>${defs.join('')}</defs>${head}${body.join('')}`
     + (hand ? `<path class="cut" d="${cuts.join('')}" fill="none" stroke="${INK}" stroke-width="0.2"/>` : '')
+    + (hand && folds(page).length ? `<path class="fold" d="${folds(page).map(([a, b]) => `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`).join('')}" fill="none" stroke="${INK}" stroke-width="0.2" stroke-dasharray="1.2 0.9"/>` : '')
     + `${labels.join('')}${foot}</svg>`;
 }
 
@@ -200,6 +206,12 @@ export function printSheetPDF(pages, images = {}, { title = '', scale = 12 } = {
       else { const T = placementTransform(pl); for (const l of pl.part.polys) c.polyline(l.map(T), true); }
     }
     c.stroke();
+    const fl = folds(page);
+    if (fl.length) {
+      c.dash([1.2, 0.9]);
+      for (const [a, b] of fl) c.moveTo(...a).lineTo(...b);
+      c.stroke().dash([]);
+    }
     for (const pl of page.placements) {
       const bx = pl.x - BLEED + R, by = pl.y + pl.h + BLEED + 1 + R;
       c.save().fillColor(1, 1, 1).strokeColor(...rgb(INK)).lineWidth(0.3);

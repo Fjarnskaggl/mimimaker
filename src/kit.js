@@ -22,6 +22,7 @@ import { fanRotor, turntableDisc, MOTION } from './lighting/motion.js';
 import { SHADE, shadeKind, shadeNet, shadeFaces } from './lighting/shade.js';
 import { MIN_SHELF_OPENING } from './pieces/shapes.js';
 import { PAINTS } from './pieces/paints.js';
+import { PATTERN_TEXTURES } from './textures/index.js';
 import { prismStrip, prismFaces, STRIP_LEAST } from './prism.js';
 
 /** Material left under a door so the wall panel stays in one piece (mm). */
@@ -342,6 +343,7 @@ function cleanKitInput(kit) {
           if (def) c.params = cleanParams(c.params, def, (k, msg) => bad(at(`params.${k}`), msg));
         }
       }
+      if ('pattern' in c && !PATTERN_TEXTURES.includes(c.pattern)) { bad(at('pattern'), `must be one of ${PATTERN_TEXTURES.join(', ')}`); delete c.pattern; }
       if ('stickers' in c) {
         c.stickers = cleanItemStickers(c.stickers, isObj(out.images) ? out.images : {}, (k, msg) => bad(at(k), msg));
         if (!Object.keys(c.stickers).length) delete c.stickers;
@@ -868,7 +870,7 @@ export function compileKit(kit) {
       xf = { p: (q) => v3.add(r.p(q), [ox, oy, oz]), n: r.n };
     }
 
-    const firstFace = faces3d.length;
+    const firstFace = faces3d.length, firstPart = parts.length;
     const paintSteps = [];
     const comps = def.build(p, { t: mat.thickness, mf: minJointFeature(machine, mat), board: mat.kind === 'board' });
     // what a laminated block must not grow into: the piece's other parts,
@@ -922,6 +924,17 @@ export function compileKit(kit) {
         }
       }
     });
+    // a card piece printed in a pattern (item.pattern): its plain card parts go on the print sheet in it
+    if (PATTERN_TEXTURES.includes(item.pattern)) {
+      const look = { id: item.pattern, seed: itemIndex + 1 };
+      const mine = new Set();
+      for (const pt of parts.slice(firstPart)) {
+        if (pt.paint || mats.get(pt.material)?.kind !== 'card') continue;
+        pt.printLook = look;
+        mine.add(pt.id);
+      }
+      for (const f of faces3d.slice(firstFace)) if (mine.has(f.part) && !f.paint) f.printLook = look;
+    }
     if (def.custom) addStickers(def, comps, p, mat, group, itemIndex);
     else addItemStickers(item, comps, group, itemIndex);
     if (paintSteps.length) {

@@ -208,3 +208,37 @@ test('flow: the print sheet leads Make with everything printed, stickers too, an
   F.assertClean(page);
   await page.context().close();
 });
+
+test('flow: print a card piece in a pattern: the inspector offers it, the print sheet and 3D carry it, Undo takes it back', async () => {
+  const page = await F.openApp(browser, URL);
+  const i = await page.evaluate(() => window.mimimaker.kit.items.findIndex((it) => it.type === 'nightstand'));
+  await page.click('[data-view=plan]');
+  await page.click(`.plan-item[data-index="${i}"]`);
+  assert.match(await F.inspectorTitle(page), /nightstand/i);
+  const pick = page.locator('#sidebar label', { hasText: 'Printed pattern' }).locator('select');
+  assert.equal(await pick.inputValue(), '', 'plain card to start');
+  await pick.selectOption('wallpaper-stripes');
+  assert.equal((await F.kit(page)).items[i].pattern, 'wallpaper-stripes');
+  const net = await page.evaluate(() => window.mimimaker.compiled.parts.find((p) => p.printLook)?.code);
+  assert.ok(net, 'its net is printed');
+  assert.ok(await page.evaluate(() => window.mimimaker.compiled.faces3d.some((f) => f.printLook?.id === 'wallpaper-stripes')), 'the 3D view wears it');
+
+  await page.click('[data-step=make]');
+  await page.locator('.print-card').waitFor();
+  assert.match(await page.locator('.print-card .meta').first().innerText(), new RegExp(`\\b${net}\\b`), 'on the print sheet');
+
+  await page.click('#btn-undo');
+  assert.equal((await F.kit(page)).items[i].pattern, undefined, 'undo takes it back');
+  assert.ok(!(await page.evaluate(() => window.mimimaker.compiled.parts.some((p) => p.printLook))));
+  F.assertClean(page);
+  await page.context().close();
+});
+
+test('a board piece offers no printed pattern (only card prints)', async () => {
+  const page = await F.openApp(browser, URL);
+  await page.click('[data-view=plan]');
+  await page.click('.plan-item[data-index="0"]');
+  assert.match(await F.inspectorTitle(page), /bookshelf/i);
+  assert.equal(await page.locator('#sidebar label', { hasText: 'Printed pattern' }).count(), 0);
+  await page.context().close();
+});
