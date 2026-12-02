@@ -225,7 +225,7 @@ export function createInspector({ getKit, getCompiled, view, update, changed, re
           matOptions(matFilter).map(([v, t]) => h('option', { value: v, selected: v === item.material }, t)))),
         h('p', { class: 'hint' }, materialHint(item.material)),
         // card pieces can come printed in a pattern, on the print sheet (kit printouts)
-        getKit().materials.find((m) => m.id === item.material)?.kind === 'card'
+        (getKit().materials.find((m) => m.id === item.material) ?? getKit().materials[0])?.kind === 'card' // as compileKit reads it
           ? selectField('Printed pattern', item.pattern || '', [['', 'None (plain card)'], ...PATTERN_TEXTURES.map((id) => [id, TEXTURES.find((t) => t.id === id).name])], (v) => { if (v) item.pattern = v; else delete item.pattern; restructured(); })
           : null),
       def.custom ? null : itemStickersSection({ getKit, item, index: i, compiled: getCompiled(), restructured, toast }), // a custom piece's stickers are edited in the builder

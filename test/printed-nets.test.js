@@ -11,6 +11,7 @@ import { piecePages, printLines } from '../src/build/pages.js';
 import { faceTexture } from '../src/textures/look.js';
 import { PATTERN_TEXTURES } from '../src/textures/index.js';
 import { printItems, printSheetLayout, printPageSVG, printSheetPDF } from '../src/export/printsheet.js';
+import { splitPart, scoreSegments } from '../src/export/printcut.js';
 
 const striped = () => {
   const k = defaultKit();
@@ -55,7 +56,12 @@ test('the net is on the print sheet under its own code, whole, its fold lines da
   const svg = printPageSVG(page, {}, { scale: k.scale });
   const fold = svg.match(/<path class="fold" d="([^"]+)"/);
   assert.ok(fold, 'dashed fold lines');
-  assert.equal((fold[1].match(/M/g) || []).length, net.scores.length);
+  assert.equal((fold[1].match(/M/g) || []).length, net.folds.length, 'only the folds are dashed');
+  // the drawer fronts are scored too, but only marked: thin solid lines, never folded
+  const marks = scoreSegments(net.scores).length - net.folds.length;
+  assert.ok(marks > 0, 'the nightstand net has drawer marks');
+  const mark = svg.match(/<path class="mark" d="([^"]+)"/);
+  assert.equal((mark?.[1].match(/M/g) || []).length, marks);
   const pdf = Buffer.from(printSheetPDF(pages, {}, { scale: k.scale })).toString('latin1');
   assert.match(pdf, /\[[\d.]+ [\d.]+\] 0 d/, 'dashed in the PDF too');
 });
@@ -65,7 +71,28 @@ test('Build says to print the net instead of cutting plain card, in the step tha
   const c = compileKit(k);
   const net = c.parts.find((p) => p.printLook);
   const st = buildSteps(k, c).find((s) => s.parts.includes(net.id));
-  assert.match(st.text[0], new RegExp(`^${net.code} is on print sheet ${c.printLetter} in its pattern: .*instead of cutting plain card`));
+  assert.match(st.text[0], new RegExp(`^${net.code} is on print sheet ${c.printLetter} in the piece's pattern: print it on card and cut it out there instead of from the plain card sheet, then fold it on the dashed lines\\.$`));
   const pg = piecePages(k, c).find((p) => p.title === 'Nightstand');
   assert.ok(printLines(pg, c).some((l) => l.code === net.code && /printed/.test(l.text)));
+});
+
+test('a net too big for the paper keeps its fold lines on every panel; a rect score is all four sides', () => {
+  const part = {
+    id: 7, name: 'Big net', w: 300, h: 100, polys: [[[0, 0], [300, 0], [300, 100], [0, 100]]],
+    scores: [[[150, 0], [150, 100]], [[20, 20], [280, 20], [280, 80], [20, 80], [20, 20]]], folds: [[[150, 0], [150, 100]]],
+  };
+  assert.equal(scoreSegments(part.scores).length, 5);
+  const panels = splitPart(part, 200, 200);
+  assert.equal(panels.length, 2);
+  for (const pn of panels) {
+    assert.equal(pn.folds.length, 1, `${pn.id} keeps the fold`);
+    assert.ok(pn.scores.length >= 3, `${pn.id} keeps its part of the rectangle`);
+    for (const [a, b] of pn.scores) for (const [x, y] of [a, b]) assert.ok(x >= -1e-6 && x <= pn.w + 1e-6 && y >= -1e-6 && y <= pn.h + 1e-6);
+  }
+});
+
+test('a board piece ignores a pattern left over from when it was card', () => {
+  const k = striped();
+  k.items.find((it) => it.type === 'nightstand').material = k.materials.find((x) => x.kind === 'board').id;
+  assert.ok(!compileKit(k).parts.some((p) => p.printLook));
 });

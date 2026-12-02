@@ -454,14 +454,17 @@ export function compileKit(kit) {
     groups.push(g);
     return g;
   };
-  const addPart = (group, name, mat, polys, scores = []) => {
+  // folds: those of the scores it is folded on (a net's edges, glue tabs); the rest only mark drawers, doors and the like
+  const addPart = (group, name, mat, polys, scores = [], folds = null) => {
     const bb = bbox(polys);
+    const move = (seg) => seg.map(([x, y]) => [x - bb.x0, y - bb.y0]);
     const part = {
       id: nextId++, name, group: group.title, material: mat.id,
       polys: translatePolys(polys, -bb.x0, -bb.y0),
-      scores: scores.map((seg) => seg.map(([x, y]) => [x - bb.x0, y - bb.y0])),
+      scores: scores.map(move),
       w: bb.w, h: bb.h,
     };
+    if (folds?.length) part.folds = folds.map(move);
     part.label = partLabel(part); // { fits: false } when even the smallest number runs off the part
     parts.push(part);
     group.parts.push(part.id);
@@ -870,7 +873,7 @@ export function compileKit(kit) {
       xf = { p: (q) => v3.add(r.p(q), [ox, oy, oz]), n: r.n };
     }
 
-    const firstFace = faces3d.length, firstPart = parts.length;
+    const firstFace = faces3d.length, firstPart = parts.length, hidden = new Set();
     const paintSteps = [];
     const comps = def.build(p, { t: mat.thickness, mf: minJointFeature(machine, mat), board: mat.kind === 'board' });
     // what a laminated block must not grow into: the piece's other parts,
@@ -908,6 +911,9 @@ export function compileKit(kit) {
         });
       }
       c.faceRange = [paintFrom, faces3d.length]; // and the 3D faces it drew
+      // a laminated block's inside layers never show: not painted, not printed
+      const made = parts.slice(partsFrom);
+      if (made.length > 2 && made.every((pt) => pt.build?.role === 'layer')) for (const pt of made.slice(1, -1)) hidden.add(pt.id);
       // a painted part shows its paint in 3D, and the steps say to colour it
       if (c.paint !== undefined && c.kind !== 'rod') {
         const paint = Object.hasOwn(PAINTS, c.paint) ? PAINTS[c.paint] : null;
@@ -915,7 +921,6 @@ export function compileKit(kit) {
         else {
           for (const f of faces3d.slice(paintFrom)) Object.assign(f, { color: paint.hex, paint: true });
           // a laminated block shows only its outside layers
-          const made = parts.slice(partsFrom);
           const layers = made.length > 2 && made.every((pt) => pt.build?.role === 'layer');
           const ids = (layers ? [made[0], made.at(-1)] : made).map((pt) => pt.id);
           for (const pt of made) if (ids.includes(pt.id)) pt.paint = c.paint; // the print sheet prints a picture, a screen or brass instead (export/printsheet.js); a block's inside layers don't show
@@ -925,11 +930,12 @@ export function compileKit(kit) {
       }
     });
     // a card piece printed in a pattern (item.pattern): its plain card parts go on the print sheet in it
-    if (PATTERN_TEXTURES.includes(item.pattern)) {
+    // (only when the piece itself is card: a pattern left over from before a change to board does nothing)
+    if (mat.kind === 'card' && PATTERN_TEXTURES.includes(item.pattern)) {
       const look = { id: item.pattern, seed: itemIndex + 1 };
       const mine = new Set();
       for (const pt of parts.slice(firstPart)) {
-        if (pt.paint || mats.get(pt.material)?.kind !== 'card') continue;
+        if (pt.paint || hidden.has(pt.id) || mats.get(pt.material)?.kind !== 'card') continue;
         pt.printLook = look;
         mine.add(pt.id);
       }
@@ -1098,7 +1104,7 @@ export function compileKit(kit) {
     const strips = prismStrip(c.outline, c.h, { tabWidth, maxLen: Math.max(sw, sh) - 2 * tabWidth, mf: minJointFeature(machine, mat) });
     // the build guide curls the strip and glues the caps in one step (T4)
     const unit = `${group.title}/${c.name}`;
-    const sideIds = strips.map((st, k) => { const id = addPart(group, strips.length > 1 ? `${c.name} side ${k + 1}` : `${c.name} side`, mat, st.polys, st.scores); parts.at(-1).build = { unit, role: 'strip' }; return id; });
+    const sideIds = strips.map((st, k) => { const id = addPart(group, strips.length > 1 ? `${c.name} side ${k + 1}` : `${c.name} side`, mat, st.polys, st.scores, st.scores); parts.at(-1).build = { unit, role: 'strip' }; return id; });
     const capIds = ['top', 'bottom'].map((cap) => { const id = addPart(group, `${c.name} ${cap}`, mat, [c.outline]); parts.at(-1).build = { unit, role: 'cap' }; return id; });
     for (const f of prismFaces(c.outline, c.h)) {
       const pid = f.cap ? capIds[f.cap === 'top' ? 0 : 1] : sideIds[Math.max(0, strips.findIndex((st) => f.at < st.to - 1e-6))];
@@ -1243,7 +1249,7 @@ export function compileKit(kit) {
     if (net.pieces.some((pc) => { const b = bbox(pc.polys); return !fitsSheet(mat, b.w, b.h); })) {
       net = foldNet({ W: bw, D: bd, H: bh, faces: c.faces, tabWidth, scores: c.scores || {}, holes: c.holes || {}, separate: true });
     }
-    const ids = net.pieces.map((pc, k) => addPart(group, net.pieces.length > 1 ? `${c.name} ${pc.faces[0]}` : `${c.name} net`, mat, pc.polys, pc.scores));
+    const ids = net.pieces.map((pc, k) => addPart(group, net.pieces.length > 1 ? `${c.name} ${pc.faces[0]}` : `${c.name} net`, mat, pc.polys, pc.scores, pc.folds));
     for (const f of c.faces) {
       const [a, b] = f === 'bottom' || f === 'top' ? [bw, bd] : f === 'front' || f === 'back' ? [bw, bh] : [bd, bh];
       const k = net.pieces.findIndex((pc) => pc.faces.includes(f));
@@ -1254,12 +1260,13 @@ export function compileKit(kit) {
       const y0 = c.faces.includes('front') ? mt : 0;
       const sw = bw - 2 * mt, sd = bd - y0 - (c.faces.includes('back') ? mt : 0);
       const pc = tabbedRect(sw, sd, [false, true, c.faces.includes('back'), true], Math.min(tabWidth, z - mt));
-      const pid = addPart(group, `${c.name} shelf ${k + 1}`, mat, pc.polys, pc.scores);
+      const pid = addPart(group, `${c.name} shelf ${k + 1}`, mat, pc.polys, pc.scores, pc.scores);
       // drawn as the flat shelf between the sides (its tabs fold down out of sight)
       add3d(2, [rectPoly(0, 0, sw, sd)], { o: [mt, y0, z + mt], U: [1, 0, 0], V: [0, 1, 0], n: [0, 0, 1] }, xf, mat.color, { cull: false, thickness: mt, material: mat.id, part: pid });
       return pid;
     });
     group.steps.push(`${c.name}: crease every score line on ${fmtIds(ids)} (a ruler and bone folder help), fold it up and glue the tabs on the inside.`);
+    if (c.scores && Object.values(c.scores).some((l) => l.length)) group.steps.push('The score lines inside the faces only mark drawers/doors: score them lightly but don\'t fold them.');
     if (shelfIds.length) group.steps.push(`Fold the tabs of shelves ${fmtIds(shelfIds)} down and glue them inside at even heights.`);
   }
 
@@ -1273,7 +1280,7 @@ export function compileKit(kit) {
     for (const sh of sm ? shadeJob.shades : []) {
       const net = shadeNet(sh.kind, { holeD: lighting.holeDiameter, tabWidth });
       const name = `${sh.led.label} ${sh.kind === 'ceiling' ? 'ceiling shade' : sh.kind === 'wall' ? 'wall shade' : 'lampshade'}`;
-      const pid = addPart(shadeJob.group, name, sm, net[0].polys, net[0].scores);
+      const pid = addPart(shadeJob.group, name, sm, net[0].polys, net[0].scores, net[0].scores);
       ids.push(pid);
       const { faces, xf } = shadeFaces(sh.kind, { at: sh.at, n: sh.n, floorZ: sh.floorZ, standOn: sh.standOn, holeD: lighting.holeDiameter });
       for (const f of faces) {
