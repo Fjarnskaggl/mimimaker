@@ -8,7 +8,9 @@ import { renderScene } from './preview3d.js';
 import { ledMapSVG, ledRows, powerName } from './ledmap.js';
 import { buildSteps, stepJointKinds } from './build/steps.js';
 import { billOfMaterials, costText, totalText } from './build/bom.js';
-import { explodedViewSVG, faceParts } from './build/exploded.js';
+import { faceParts } from './build/exploded.js';
+import { calloutView, mirrorNotes, zoomSVG } from './build/callouts.js';
+import { partsTraySVG, piecePages } from './build/pages.js';
 import { jointGraph } from './build/joints.js';
 import { formatMinutes } from './make.js';
 import { machineFamily, machineSettingsLine } from './export/machines.js';
@@ -90,30 +92,81 @@ export function guideHTML(kit, compiled) {
   const stepList = buildSteps(kit, compiled);
   const graph = jointGraph(kit, compiled);
   let owners = null;
-  const exploded = (n) => {
+  // each step's exploded view, its parts called out by code (K5)
+  const view = (n) => {
     try {
       owners ||= faceParts(kit, compiled);
-      return explodedViewSVG(kit, compiled, stepList, n, { graph, owners });
+      return calloutView(kit, compiled, stepList, n, { graph, owners });
     } catch (e) {
       console.warn('exploded view skipped:', e);
       return null;
     }
   };
-  const steps = stepList.map((st) => {
-    const view = exploded(st.n);
+  // "!" notes: parts that can go in the wrong way round, with a zoom on the first of them
+  const bangs = (st, v) => {
+    let notes = [];
+    try { notes = mirrorNotes(compiled, stepList, st.n); } catch (e) { console.warn('mirror notes skipped:', e); }
+    return notes.map((note) => {
+      const c = v?.layout?.callouts.find((x) => x.id === note.id);
+      const vb = v?.layout?.vb;
+      const zoom = c && vb ? `<div class="zoom">${zoomSVG(v.svg, c.x, c.y, 0.32 * Math.min(vb[2], vb[3]))}<span class="mark">!</span></div>` : '<span class="mark">!</span>';
+      return `<div class="bang">${zoom}<p>${esc(note.text)}</p></div>`;
+    }).join('');
+  };
+  const stepHTML = (st, inPage = false) => {
+    const v = st.kind === 'info' ? null : view(st.n);
     const meta = [
-      matOf.get(st.group),
+      inPage ? '' : matOf.get(st.group),
       st.parts.length ? `part${st.parts.length === 1 ? '' : 's'} ${st.parts.map((p) => codeOf(compiled, p)).join(', ')}` : '',
       stepJointKinds(st).join(', '),
       st.kind !== 'info' && st.cureMin ? `let the glue set ${st.cureMin} min` : '',
     ].filter(Boolean);
     return `
-    <section class="step step-${st.kind}" data-step="${st.n}">
+    <section class="step step-${st.kind}${inPage ? ' pstep' : ''}" data-step="${st.n}">
       <h3><span class="num">${st.n}</span>${esc(st.title)}</h3>
       ${meta.length ? `<p class="meta">${esc(meta.join(' · '))}</p>` : ''}
-      ${view ? `<figure class="exploded-fig">${view}</figure>` : ''}
+      ${v ? `<figure class="exploded-fig">${v.svg}</figure>` : ''}
       <ol>${st.text.map((x) => `<li>${esc(x)}</li>`).join('')}</ol>
+      ${bangs(st, v)}
     </section>`;
+  };
+  // the piece's own page: picture, materials, parts tray, prints, other parts, then its steps in a row
+  const pieceHTML = (pg) => {
+    const own = stepList.filter((st) => pg.steps.includes(st.n));
+    const cure = Math.max(0, ...own.map((st) => st.cureMin || 0));
+    const matColor = new Map(usedMats.map((m) => [m.id, m.color]));
+    const prints = pg.stickers.length
+      ? `<ul class="plain">${pg.stickers.map((st) => `<li><span class="code">${esc(st.id)}</span> ${esc(st.face)}${st.part != null ? ` → ${esc(codeOf(compiled, st.part))}` : ''}</li>`).join('')}</ul>`
+      : '<p class="none">None for this piece.</p>';
+    const other = pg.hardware.length
+      ? `<ul class="plain">${pg.hardware.map((hw) => `<li>${esc(hw.text)}</li>`).join('')}</ul>`
+      : '<p class="none">None for this piece.</p>';
+    return `
+  <div class="piece-page" data-piece="${esc(pg.title)}">
+    <div class="piece-top">
+      <div class="box piece-name"><h3 class="piece">${esc(pg.title)}</h3>${pg.picture ? `<div class="done">${pg.picture}</div>` : ''}</div>
+      <div class="box">
+        <h4>Material list</h4>
+        ${pg.materials.map((r) => `<p class="matrow"><span class="sw" style="background:${esc(r.material.color)}"></span>${esc(r.material.name)} ${r.letters.map((L) => `<span class="code">${esc(L)}</span>`).join(' ')}</p>`).join('')}
+        ${cure ? `<h4>Glue</h4><p>Let each joint set ${cure} min.</p>` : ''}
+      </div>
+      <div class="box tray-box"><h4>Parts${pg.materials.length === 1 && pg.materials[0].letters.length === 1 ? ` · sheet ${esc(pg.materials[0].letters[0])}` : ''}</h4>${partsTraySVG(pg.parts, { color: (p) => matColor.get(p.material) })}</div>
+      <div class="box"><h4>Prints</h4>${prints}<h4>Other parts</h4>${other}</div>
+    </div>
+    <div class="piece-steps">${own.map((st) => stepHTML(st, true)).join('<div class="arrow" aria-hidden="true">»</div>')}</div>
+  </div>`;
+  };
+  let pages = [];
+  try { pages = piecePages(kit, compiled, stepList); } catch (e) { console.warn('piece pages skipped:', e); }
+  const pageOf = new Map();
+  for (const pg of pages) for (const n of pg.steps) pageOf.set(n, pg);
+  const shown = new Set();
+  const steps = stepList.map((st) => {
+    const pg = pageOf.get(st.n);
+    if (!pg) return stepHTML(st);
+    if (shown.has(pg)) return '';
+    shown.add(pg);
+    return pieceHTML(pg);
   }).join('');
 
   const lit = compiled.lighting?.enabled && compiled.lighting.leds.length;
@@ -162,48 +215,79 @@ export function guideHTML(kit, compiled) {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(kit.name)} – assembly guide</title>
 <style>
-  :root { --ink:#2b2420; --muted:#7a6c62; --line:#e6ddd3; --accent:#c0603a; --paper:#fffdf9; }
+  /* printed like a kit's instruction booklet: ink on white paper, kraft panels, caramel tags */
+  :root { --ink:#24190e; --muted:#6b5a45; --line:#e3d6bd; --kraft:#f7f1e3; --kraft-deep:#efe3c8; --caramel:#e2b47e; --danger:#b5341b; --paper:#ffffff;
+    --display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace; }
   * { box-sizing: border-box; }
-  body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--paper); margin: 0; padding: 32px 16px; }
-  main { max-width: 860px; margin: 0 auto; }
-  h1 { font-size: 30px; margin: 0 0 4px; letter-spacing: -0.01em; }
-  h2 { font-size: 19px; margin: 36px 0 12px; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
-  h3 { font-size: 16px; margin: 0 0 2px; display: flex; align-items: center; gap: 10px; }
+  body { font: 15px/1.5 Figtree, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--paper); margin: 0; padding: 32px 16px; }
+  main { max-width: 980px; margin: 0 auto; }
+  h1 { font: 800 32px/1.1 var(--display); margin: 0 0 6px; letter-spacing: -0.01em; }
+  h2 { font: 800 20px/1.2 var(--display); margin: 40px 0 14px; padding-bottom: 6px; border-bottom: 2px solid var(--ink); }
+  h3 { font: 700 16px/1.25 var(--display); margin: 0 0 2px; display: flex; align-items: center; gap: 10px; }
+  h4 { margin: 0; font: 600 11px/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
   .sub { color: var(--muted); margin: 0 0 20px; }
   .hero { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px; align-items: center; }
   .hero svg { width: 100%; height: auto; }
   table { border-collapse: collapse; width: 100%; font-size: 14px; }
   td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
-  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; border: 1px solid rgba(0,0,0,.2); }
-  .num { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; flex: none; }
+  th { color: var(--muted); font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; border: 1px solid rgba(0,0,0,.25); flex: none; }
+  .num { display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 4px; border-radius: 6px; background: var(--ink); color: #fff; font: 600 13px var(--mono); flex: none; }
+  .code { display: inline-block; font: 600 12px/1.3 var(--mono); border: 1.5px solid var(--ink); border-radius: 999px; padding: 0 6px; white-space: nowrap; }
   .step { break-inside: avoid; padding: 14px 0; border-bottom: 1px dashed var(--line); }
   .step ol { margin: 6px 0 0; padding-left: 56px; }
   .step li { margin: 3px 0; }
   .meta { color: var(--muted); font-size: 13px; margin: 0 0 0 36px; }
   .sheets { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; }
   .sheet { margin: 0; break-inside: avoid; }
-  .sheet-letter-tag { display: inline-block; min-width: 1.4em; padding: 0 .3em; text-align: center; border-radius: 4px; background: #24190e; color: #fff; font-weight: 800; }
-  .sheet-letter { font-weight: 800; fill: #5b4934; }
+  .sheet-letter-tag { display: inline-block; min-width: 1.5em; padding: 0 .3em; text-align: center; border-radius: 4px; background: var(--ink); color: #fff; font: 800 13px/1.5 var(--display); }
+  .sheet-letter { font-weight: 800; fill: var(--muted); }
   .sheet-svg { width: 100%; height: auto; display: block; }
   .sheet-bg { fill: #fff; stroke: #cfc4b8; stroke-width: .6; }
   .part .cut { stroke: ${laser ? LASER_COLORS.cut : '#3a2e25'}; stroke-width: .35; }
   .part .score { stroke: ${laser ? LASER_COLORS.score : LAYER_COLORS.score}; stroke-width: .35; stroke-dasharray: 1.5 1; fill: none; }
-  .part text { font-family: system-ui, sans-serif; font-weight: 600; fill: #2b2420; }
+  .part text { font-family: var(--mono); font-weight: 600; fill: var(--ink); }
   td:nth-child(n+2) { white-space: nowrap; }
   figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; }
-  code { font-size: 12px; background: #f3ece4; padding: 1px 4px; border-radius: 3px; }
+  code { font-size: 12px; background: var(--kraft); padding: 1px 4px; border-radius: 3px; }
   .ds li { margin: 4px 0; }
   .ledmap { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 12px 0; break-inside: avoid; }
   .ledmap svg { width: 100%; height: auto; display: block; }
   .buying td:nth-child(2), .buying td:nth-child(3) { white-space: normal; }
   .buying td:nth-child(3) { color: var(--muted); }
   .buying-note { color: var(--muted); font-size: 13px; }
-  .exploded-fig { margin: 8px 0 4px 36px; max-width: 320px; break-inside: avoid; }
-  .exploded-fig svg { width: 100%; height: auto; max-height: 240px; display: block; }
+  .exploded-fig { margin: 8px 0 4px 36px; max-width: 360px; break-inside: avoid; }
+  .exploded-fig svg { width: 100%; height: auto; max-height: 260px; display: block; }
   .chip { display:inline-block; padding: 0 6px; border-radius: 4px; color:#fff; font-size: 12px; font-weight: 600; }
-  @media (max-width: 640px) { .hero { grid-template-columns: 1fr; } }
-  @media print { body { padding: 0; } h2 { break-after: avoid; } }
+  /* a piece's page */
+  .piece-page { margin: 18px 0 28px; break-before: page; display: grid; gap: 12px; }
+  .piece-top { display: grid; grid-template-columns: minmax(0,.8fr) minmax(0,.9fr) minmax(0,1.6fr) minmax(0,.9fr); gap: 10px; }
+  .box { background: var(--kraft); border-radius: 6px; padding: 10px 12px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+  .box p { margin: 0; font-size: 13px; }
+  .box .piece { font: 800 22px/1.05 var(--display); }
+  .box .done svg { width: 100%; height: auto; max-height: 170px; display: block; }
+  .box .tray { width: 100%; height: auto; max-height: 220px; display: block; }
+  .matrow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .matrow .sw { margin-right: 0; }
+  .plain { list-style: none; margin: 0; padding: 0; font-size: 13px; display: grid; gap: 4px; }
+  .none { color: var(--muted); }
+  .piece-steps { background: var(--kraft); border-radius: 6px; padding: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px 0; align-items: start; }
+  .piece-steps .arrow { display: none; }
+  .pstep { border: 0; padding: 4px 10px; position: relative; }
+  .pstep + .arrow + .pstep::before { content: "»"; position: absolute; left: -8px; top: 40%; font: 800 20px var(--display); color: var(--muted); }
+  .pstep .exploded-fig { margin: 6px 0; max-width: none; }
+  .pstep .exploded-fig svg { max-height: 280px; margin: 0 auto; }
+  .pstep .meta { margin: 0; }
+  .pstep ol { padding-left: 18px; font-size: 13px; }
+  .bang { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; margin: 8px 0 0; }
+  .bang p { margin: 0; font-size: 13px; }
+  .bang .zoom { position: relative; width: 92px; height: 92px; border-radius: 50%; border: 2px dashed var(--danger); background: #fff; }
+  .bang .zoom svg { width: 100%; height: 100%; border-radius: 50%; display: block; }
+  .bang .mark { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--danger); color: #fff; font: 800 17px var(--display); }
+  .bang .zoom .mark { position: absolute; right: -4px; top: -4px; }
+  @media (max-width: 760px) { .hero { grid-template-columns: 1fr; } .piece-top { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 480px) { .piece-top { grid-template-columns: 1fr; } }
+  @media print { body { padding: 0; } h2 { break-after: avoid; } .piece-top, .pstep { break-inside: avoid; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 </style></head><body><main>
   <div class="hero">
     <div>
