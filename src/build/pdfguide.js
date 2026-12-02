@@ -310,7 +310,7 @@ export function guidePDF(kit, compiled, { creator = '', licence = '', remix = ''
   const drawStep = (st) => {
     const v = st.kind === 'info' ? null : view(st.n);
     const meta = metaOf(st, false);
-    const pic = v ? { w: 62, h: 46 } : null;
+    const pic = v ? (st.kind === 'place' ? { w: 46, h: 34 } : { w: 62, h: 46 }) : null; // placing a piece needs only a small picture
     const textW = pic ? f.width - pic.w - 4 : f.width;
     // keep a step's heading, its picture and its first lines together
     f.room(Math.max(pic ? pic.h : 0, 22) + 4);
@@ -326,8 +326,26 @@ export function guidePDF(kit, compiled, { creator = '', licence = '', remix = ''
   };
 
   // a piece's own page: picture, material list, parts tray, prints and other parts, then its steps two to a row
-  const drawPiece = (pg) => {
-    if (f.y > startY + 0.1) f.newPage(); // not straight after the Assembly heading: that would leave it alone on its page
+  const drawPiece = (pg, afterStep) => {
+    const own = steps.filter((st) => pg.steps.includes(st.n));
+    // an odd last step leaves half a row free: placing the piece in the room fills it
+    const next = steps[steps.indexOf(own[own.length - 1]) + 1];
+    if (own.length % 2 && next?.kind === 'place' && next.group === pg.title) { own.push(next); paired.add(next.n); }
+    const cw = (f.width - 8) / 2, picH = 50;
+    const cellH = (st) => {
+      const t = wrap(st.title, cw - 10, 10.5).length * 10.5 * PT * 1.35;
+      const m = wrap(metaOf(st, true), cw - 4, 7.5).length * 7.5 * PT * 1.35;
+      const body = st.text.reduce((n, x, i) => n + wrap(`${i + 1}. ${x}`, cw - 4, 8.5).length, 0) * 8.5 * PT * 1.35;
+      const notes = notesOf(st.n).reduce((n, note) => n + Math.max(6, wrap(note.text, cw - 11, 7.5).length * 7.5 * PT * 1.35) + 2, 0);
+      return Math.max(t, 7.4) + m + picH + body + notes + 9;
+    };
+    // a new page for each piece, except straight after the Assembly heading (it would sit alone on its page)
+    // or after a short step (placing the last piece) when the whole piece fits below it
+    let needed = 16 + 58 + 5;
+    for (let i = 0; i < own.length; i += 2) needed += Math.max(...own.slice(i, i + 2).map(cellH)) + 3;
+    const fits = afterStep && f.y + needed <= f.H - MARGIN - 6;
+    if (f.y > startY + 0.1 && !fits) f.newPage();
+    else if (fits) f.y += 4;
     f.text(pg.title, { size: 18, bold: true, gap: 2 });
     const y0 = f.y, hb = 58, gap = 2;
     const ws = [34, 40, 72, f.width - 34 - 40 - 72 - 3 * gap];
@@ -358,15 +376,6 @@ export function guidePDF(kit, compiled, { creator = '', licence = '', remix = ''
     f.y = y0 + hb + 5;
 
     // the steps, two to a row with » between
-    const own = steps.filter((st) => pg.steps.includes(st.n));
-    const cw = (f.width - 8) / 2, picH = 50;
-    const cellH = (st) => {
-      const t = wrap(st.title, cw - 10, 10.5).length * 10.5 * PT * 1.35;
-      const m = wrap(metaOf(st, true), cw - 4, 7.5).length * 7.5 * PT * 1.35;
-      const body = st.text.reduce((n, x, i) => n + wrap(`${i + 1}. ${x}`, cw - 4, 8.5).length, 0) * 8.5 * PT * 1.35;
-      const notes = notesOf(st.n).reduce((n, note) => n + Math.max(6, wrap(note.text, cw - 11, 7.5).length * 7.5 * PT * 1.35) + 2, 0);
-      return Math.max(t, 7.4) + m + picH + body + notes + 9;
-    };
     const fullPage = f.H - 2 * MARGIN - 8;
     for (let i = 0; i < own.length; i += 2) {
       const pair = own.slice(i, i + 2);
@@ -395,16 +404,18 @@ export function guidePDF(kit, compiled, { creator = '', licence = '', remix = ''
   try { pages = piecePages(kit, compiled, steps); } catch (e) { console.warn('piece pages skipped:', e); }
   const pageOf = new Map();
   for (const pg of pages) for (const n of pg.steps) pageOf.set(n, pg);
-  const shown = new Set();
-  let afterPiece = false;
+  const shown = new Set(), paired = new Set();
+  let afterPiece = false, afterStep = false;
   for (const st of steps) {
     const pg = pageOf.get(st.n);
     if (pg) {
-      if (!shown.has(pg)) { shown.add(pg); drawPiece(pg); afterPiece = true; }
+      if (!shown.has(pg)) { shown.add(pg); drawPiece(pg, afterStep); afterPiece = true; afterStep = false; }
       continue;
     }
+    if (paired.has(st.n)) continue; // drawn beside the piece's last step
     if (afterPiece) { f.y += 2; afterPiece = false; }
     drawStep(st);
+    afterStep = true;
   }
 
   // ------------------------------------------------------------ lighting
