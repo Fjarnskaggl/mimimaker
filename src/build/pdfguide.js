@@ -17,7 +17,7 @@ import { jointGraph } from './joints.js';
 import { billOfMaterials, costText, totalText } from './bom.js';
 import { faceParts } from './exploded.js';
 import { calloutView, mirrorNotes } from './callouts.js';
-import { piecePages, trayLayout } from './pages.js';
+import { otherPartText, piecePages, trayLayout } from './pages.js';
 import { materialSheetCells } from '../guide.js';
 
 const MARGIN = 15;
@@ -118,7 +118,8 @@ export function drawBubble(c, x, y, r, code, { fill = [1, 1, 1], ink = INK } = {
   c.save().fillColor(...fill).strokeColor(...ink).lineWidth(Math.max(0.15, r * 0.12));
   c.polyline(ring(x, y, r), true);
   c.ops.push('B');
-  const size = Math.min(9, (r * (code.length > 3 ? 1.5 : 1.8)) / PT);
+  // as big as fits: the code's width inside the circle, its height too
+  const size = Math.min(9, (1.6 * r) / (code.length * 0.56 * PT), (1.25 * r) / PT);
   c.fillColor(...ink).text(x, y + size * PT * 0.35, size, code, { align: 'center' });
   c.restore();
 }
@@ -239,10 +240,17 @@ export function guidePDF(kit, compiled, { creator = '', licence = '', remix = ''
   const steps = buildSteps(kit, compiled);
   const graph = jointGraph(kit, compiled);
   let owners = null;
+  const views = new Map(), notes = new Map(); // by step: a piece page measures a step, then draws it
   const view = (n) => {
-    try { owners ||= faceParts(kit, compiled); return calloutView(kit, compiled, steps, n, { graph, owners }); } catch (e) { console.warn('exploded view skipped:', e); return null; }
+    if (!views.has(n)) {
+      try { owners ||= faceParts(kit, compiled); views.set(n, calloutView(kit, compiled, steps, n, { graph, owners })); } catch (e) { console.warn('exploded view skipped:', e); views.set(n, null); }
+    }
+    return views.get(n);
   };
-  const notesOf = (n) => { try { return mirrorNotes(compiled, steps, n); } catch (e) { console.warn('mirror notes skipped:', e); return []; } };
+  const notesOf = (n) => {
+    if (!notes.has(n)) { try { notes.set(n, mirrorNotes(compiled, steps, n)); } catch (e) { console.warn('mirror notes skipped:', e); notes.set(n, []); } }
+    return notes.get(n);
+  };
   let bom = null;
   try { bom = billOfMaterials(kit, compiled, steps); } catch (e) { console.warn('bill of materials skipped:', e); }
 
@@ -280,6 +288,7 @@ export function guidePDF(kit, compiled, { creator = '', licence = '', remix = ''
   // ----------------------------------------------------------- assembly
   f.newPage();
   f.heading('Assembly');
+  const startY = f.y;
   const matOf = new Map(compiled.groups.map((g) => [g.title, g.material]));
   const metaOf = (st, inPage) => [
     inPage ? '' : matOf.get(st.group),
@@ -290,11 +299,6 @@ export function guidePDF(kit, compiled, { creator = '', licence = '', remix = ''
   const stepBadge = (x, y, n) => {
     f.c.fillColor(...INK).rect(x, y, 6.4, 6).fill();
     f.c.fillColor(1, 1, 1).text(x + 3.2, y + 4.3, 8.5, String(n), { align: 'center' });
-  };
-  const bold = (x, y, size, str, color = INK) => {
-    f.c.save().fillColor(...color).strokeColor(...color).lineWidth(size * 0.012);
-    f.c.ops.push('2 Tr'); f.c.text(x, y, size, str); f.c.ops.push('0 Tr');
-    f.c.restore();
   };
   const bang = (x, y, width, text) => {
     f.c.save().fillColor(...RED); f.c.polyline(ring(x + 2.6, y + 2.6, 2.6), true); f.c.fill(); f.c.restore();
@@ -323,7 +327,7 @@ export function guidePDF(kit, compiled, { creator = '', licence = '', remix = ''
 
   // a piece's own page: picture, material list, parts tray, prints and other parts, then its steps two to a row
   const drawPiece = (pg) => {
-    f.newPage();
+    if (f.y > startY + 0.1) f.newPage(); // not straight after the Assembly heading: that would leave it alone on its page
     f.text(pg.title, { size: 18, bold: true, gap: 2 });
     const y0 = f.y, hb = 58, gap = 2;
     const ws = [34, 40, 72, f.width - 34 - 40 - 72 - 3 * gap];
@@ -350,7 +354,7 @@ export function guidePDF(kit, compiled, { creator = '', licence = '', remix = ''
     label(f.c, xs[3] + 2.5, y0 + 5, 'Prints');
     y = lines(f.c, pg.stickers.length ? pg.stickers.map((st) => `${st.id} ${st.face}${st.part != null ? ` on ${codeOf(compiled, st.part)}` : ''}`).join(', ') : 'None for this piece.', xs[3] + 2.5, y0 + 6, ws[3] - 5, 7.5, pg.stickers.length ? INK : MUTED);
     label(f.c, xs[3] + 2.5, y + 4.5, 'Other parts');
-    lines(f.c, pg.hardware.length ? pg.hardware.map((hw) => `${hw.name}: ${hw.stock} ${hw.d} mm, ${Math.round(hw.length)} mm long`).join('. ') : 'None for this piece.', xs[3] + 2.5, y + 5.5, ws[3] - 5, 7, pg.hardware.length ? INK : MUTED);
+    lines(f.c, pg.hardware.length ? pg.hardware.map(otherPartText).join('; ') : 'None for this piece.', xs[3] + 2.5, y + 5.5, ws[3] - 5, 7, pg.hardware.length ? INK : MUTED);
     f.y = y0 + hb + 5;
 
     // the steps, two to a row with » between
@@ -363,9 +367,11 @@ export function guidePDF(kit, compiled, { creator = '', licence = '', remix = ''
       const notes = notesOf(st.n).reduce((n, note) => n + Math.max(6, wrap(note.text, cw - 11, 7.5).length * 7.5 * PT * 1.35) + 2, 0);
       return Math.max(t, 7.4) + m + picH + body + notes + 9;
     };
+    const fullPage = f.H - 2 * MARGIN - 8;
     for (let i = 0; i < own.length; i += 2) {
       const pair = own.slice(i, i + 2);
       const rowH = Math.max(...pair.map(cellH));
+      if (rowH > fullPage) { pair.forEach(drawStep); continue; } // too long for a row on one page: let the text flow
       f.room(rowH + 2);
       const ry = f.y;
       panel(f.c, MARGIN, ry, f.width, rowH);

@@ -10,7 +10,7 @@
 import { viewBasis } from '../preview3d.js';
 import { codeOf } from '../codes.js';
 import { buildSteps } from './steps.js';
-import { explodedFaces, explodedViewSVG } from './exploded.js';
+import { explodedFaces, explodedSVGOf } from './exploded.js';
 
 const INK = '#24190e';
 const f2 = (v) => (Math.round(v * 100) / 100).toString();
@@ -83,10 +83,11 @@ const viewBoxOf = (svg) => (svg.match(/viewBox="([^"]+)"/)?.[1] || '0 0 10 10').
  * callouts for the PDF, which draws them itself.
  */
 export function calloutView(kit, compiled, steps = buildSteps(kit, compiled), n, opts = {}) {
-  const svg = explodedViewSVG(kit, compiled, steps, n, opts);
+  const step = steps.find((s) => s.n === n);
+  const faces = step ? explodedFaces(kit, compiled, steps, n, opts.graph, opts.owners) : [];
+  const svg = step ? explodedSVGOf(faces, step, opts) : null;
   if (!svg) return null;
-  if (steps.find((s) => s.n === n)?.kind === 'place') return { svg, layout: null }; // the whole piece moves: the step names it
-  const faces = explodedFaces(kit, compiled, steps, n, opts.graph, opts.owners);
+  if (step.kind === 'place') return { svg, layout: null }; // the whole piece moves: the step names it
   const points = partPoints(faces, { yaw: opts.yaw ?? -32, pitch: opts.pitch ?? 26 });
   if (!points.length) return { svg, layout: null };
   const layout = layoutCallouts(points, viewBoxOf(svg), (id) => codeOf(compiled, id));
@@ -101,7 +102,8 @@ export function zoomSVG(svg, x, y, size) {
   return svg
     .replace(/viewBox="[^"]+"/, `viewBox="${f2(x - size / 2)} ${f2(y - size / 2)} ${f2(size)} ${f2(size)}"`)
     .replace(/<g class="callouts"[\s\S]*<\/g><\/svg>$/, '</svg>')
-    .replace('class="scene-svg exploded"', 'class="scene-svg exploded zoom"');
+    .replace('class="scene-svg exploded"', 'class="scene-svg exploded zoom"')
+    .replace(/ role="img" aria-label="[^"]*"/, ' aria-hidden="true"'); // a close-up of the picture beside it; the note says what to check
 }
 
 // ------------------------------------------------------------ mirror twins

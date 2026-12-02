@@ -130,6 +130,11 @@ export function buildCompanion(page, kit, compiled) {
   const graph = jointGraph(kit, compiled);
   let owners = null; // faceParts, worked out once
   const views = new Map(); // step n → exploded view SVG (drawn on first visit)
+  const notes = new Map(); // step n → its "!" notes, worked out once
+  const notesOf = (n) => {
+    if (!notes.has(n)) { try { notes.set(n, mirrorNotes(compiled, steps, n)); } catch (err) { console.error('mirror notes', err); notes.set(n, []); } }
+    return notes.get(n);
+  };
   const viewOf = (n) => {
     if (!views.has(n)) { try { owners ||= faceParts(kit, compiled); views.set(n, calloutView(kit, compiled, steps, n, { graph, owners })?.svg ?? null); /* parts called out by code (K5) */ } catch (err) { console.error('exploded view', err); views.set(n, null); } }
     return views.get(n);
@@ -199,7 +204,7 @@ export function buildCompanion(page, kit, compiled) {
       done ? el('span', { class: 't4-done-badge' }, 'Done') : null,
       meta ? el('p', { class: 't4-meta' }, meta) : null,
       exploded(viewOf(step.n)),
-      ...mirrorNotes(compiled, steps, step.n).map((note) => el('p', { class: 't4-bang' }, el('span', { class: 't4-bang-mark', 'aria-hidden': 'true' }, '!'), note.text)),
+      ...notesOf(step.n).map((note) => el('p', { class: 't4-bang' }, el('span', { class: 't4-bang-mark', 'aria-hidden': 'true' }, '!'), note.text)),
       parts,
       el('ol', { class: 't4-text' }, step.text.map((t) => el('li', {}, t))),
       timerRow(step),

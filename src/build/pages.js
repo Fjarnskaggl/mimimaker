@@ -5,6 +5,7 @@
 // PDF guide (src/build/pdfguide.js).
 
 import { renderScene } from '../preview3d.js';
+import { hardwareName } from '../hardware.js';
 import { partCode } from '../codes.js';
 import { itemGroups } from './joints.js';
 import { buildSteps } from './steps.js';
@@ -21,8 +22,9 @@ export function piecePages(kit, compiled, steps = buildSteps(kit, compiled)) {
   for (const s of compiled.sheets) for (const pl of s.placements) letterOf.set(pl.part.id, s.letter);
   const mats = new Map((compiled.usedMats || []).map((m) => [m.id, m]));
   for (const [g, { item }] of itemGroups(kit, compiled)) {
-    const own = steps.filter((s) => s.group === g.title && s.kind !== 'place' && s.kind !== 'info' && s.parts.length);
-    if (!own.length) continue;
+    // every build step of the piece, parts or not ("Join the fireplace" only glues its boxes together)
+    const own = steps.filter((s) => s.group === g.title && s.kind !== 'place' && s.kind !== 'info');
+    if (!own.some((s) => s.parts.length)) continue;
     const parts = compiled.parts.filter((p) => p.group === g.title);
     const materials = [];
     for (const p of parts) {
@@ -103,3 +105,6 @@ export function partsTraySVG(parts, opts = {}) {
   const m = t.r * 0.3;
   return `<svg xmlns="http://www.w3.org/2000/svg" class="tray" viewBox="${f2(-m)} ${f2(-m)} ${f2(t.w + 2 * m)} ${f2(t.h + 2 * m)}" role="img" aria-label="Parts laid flat with their codes">${body}</svg>`;
 }
+
+/** "1.5 mm brass tube, 66 mm long (stem)": a bought part as the piece page lists it. */
+export const otherPartText = (hw) => `${hardwareName(hw.stock, hw.d)}, ${Math.floor(hw.length + 1e-6)} mm long (${String(hw.name).toLowerCase()})`;

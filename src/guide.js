@@ -10,7 +10,7 @@ import { buildSteps, stepJointKinds } from './build/steps.js';
 import { billOfMaterials, costText, totalText } from './build/bom.js';
 import { faceParts } from './build/exploded.js';
 import { calloutView, mirrorNotes, zoomSVG } from './build/callouts.js';
-import { partsTraySVG, piecePages } from './build/pages.js';
+import { otherPartText, partsTraySVG, piecePages } from './build/pages.js';
 import { jointGraph } from './build/joints.js';
 import { formatMinutes } from './make.js';
 import { machineFamily, machineSettingsLine } from './export/machines.js';
@@ -139,7 +139,7 @@ export function guideHTML(kit, compiled) {
       ? `<ul class="plain">${pg.stickers.map((st) => `<li><span class="code">${esc(st.id)}</span> ${esc(st.face)}${st.part != null ? ` → ${esc(codeOf(compiled, st.part))}` : ''}</li>`).join('')}</ul>`
       : '<p class="none">None for this piece.</p>';
     const other = pg.hardware.length
-      ? `<ul class="plain">${pg.hardware.map((hw) => `<li>${esc(hw.text)}</li>`).join('')}</ul>`
+      ? `<ul class="plain">${pg.hardware.map((hw) => `<li>${esc(otherPartText(hw))}</li>`).join('')}</ul>`
       : '<p class="none">None for this piece.</p>';
     return `
   <div class="piece-page" data-piece="${esc(pg.title)}">
@@ -261,6 +261,7 @@ export function guideHTML(kit, compiled) {
   .chip { display:inline-block; padding: 0 6px; border-radius: 4px; color:#fff; font-size: 12px; font-weight: 600; }
   /* a piece's page */
   .piece-page { margin: 18px 0 28px; break-before: page; display: grid; gap: 12px; }
+  h2 + .piece-page { break-before: auto; }
   .piece-top { display: grid; grid-template-columns: minmax(0,.8fr) minmax(0,.9fr) minmax(0,1.6fr) minmax(0,.9fr); gap: 10px; }
   .box { background: var(--kraft); border-radius: 6px; padding: 10px 12px; display: grid; gap: 8px; align-content: start; min-width: 0; }
   .box p { margin: 0; font-size: 13px; }
