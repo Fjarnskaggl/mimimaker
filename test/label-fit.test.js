@@ -1,6 +1,7 @@
 // Part numbers drawn with a pen (or engraved) must stay on their part: a
 // number that can't fit inside a thin panel or frame at the smallest size is
 // left off instead of running past the outline or into a hole.
+import { labelText } from '../src/codes.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -33,7 +34,7 @@ function touchesBox([ax, ay], [bx, by], [x0, y0, x1, y1]) {
 /** How a drawn label sits on its part: null when the stroke box is clear of every edge. */
 function labelProblem(part, label = part.label) {
   const size = Math.min(label.size, 4);
-  const pts = strokeText(part.code || String(part.id), label.x, label.y, size).flat(); // the pen draws the part's code (K5)
+  const pts = strokeText(labelText(part), label.x, label.y, size).flat(); // the pen draws the part's code (K5), or its number when only that fits
   const pad = 0.15; // half the pen line
   const box = [Math.min(...pts.map((p) => p[0])) - pad, Math.min(...pts.map((p) => p[1])) - pad,
     Math.max(...pts.map((p) => p[0])) + pad, Math.max(...pts.map((p) => p[1])) + pad];
@@ -72,17 +73,17 @@ test('the labels that are left off really do not fit, and are only a few', () =>
   }
   // music room 1:24 panels 1–3 and the thin picture frames (see the audit)
   assert.ok(off.includes('music-room 1:24 #56'), off.join(', '));
-  // (part numbers move as pieces gain parts, so the frame is found by name)
-  assert.ok(named.includes('living-room 1:24 Frame'), named.join(', '));
-  // codes (K5) are a character longer than the old numbers, so a few more thin
-  // window frames lose their pen label: 36 of 2000+ parts on 2026-12-02
-  assert.ok(off.length <= 40, off.join(', '));
+  // a part too thin for its whole code (K12) gets just its number (12), so
+  // fewer are left off than with plain ids: 18 on 2026-12-02 (the living
+  // room's thin picture frame now gets a number)
+  assert.ok(named.includes('music-room 1:24 Panel 1'), named.join(', '));
+  assert.ok(off.length <= 25, off.join(', '));
 });
 
 test('labels that fitted are unchanged; one that did not is shrunk to the smallest size or left off', () => {
   let same = 0;
   for (const [name, c] of compiled) for (const p of c.parts) {
-    const anchor = labelAnchor(p, p.code || String(p.id));
+    const anchor = { ...labelAnchor(p, labelText(p)), ...(p.label.text ? { text: p.label.text } : {}) };
     if (!labelProblem(p, anchor)) { same++; assert.deepEqual(p.label, anchor, `${name} #${p.id}`); continue; }
     if (p.label.fits === false) { assert.deepEqual(p.label, { ...anchor, fits: false }, `${name} #${p.id}`); continue; }
     assert.deepEqual(p.label, { ...anchor, size: 1.2 }, `${name} #${p.id} shrunk to fit`);

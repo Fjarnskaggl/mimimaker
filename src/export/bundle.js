@@ -68,8 +68,8 @@ export function zipCutFiles(kit, compiled, compileFor, { allMachines = false, ..
 
 /** "B3  Bookshelf – Bookshelf left" for every part on this machine's sheets. */
 export function partsList(compiled, machine) {
-  const rows = compiled.sheets.flatMap((s) => s.placements.map((pl) => pl.part))
-    .sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }))
+  const num = (p) => Number(p.code.replace(/^[A-Z]+/, ''));
+  const rows = compiled.sheets.flatMap((s) => s.placements.map((pl) => pl.part).sort((a, b) => num(a) - num(b))) // sheet by sheet (A … Y, AA …)
     .map((p) => `${p.code.padEnd(5)} ${p.group} – ${p.name}`);
   return `Part codes on the ${machine.name} sheets\n\n${rows.join('\n')}\n`;
 }

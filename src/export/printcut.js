@@ -8,7 +8,7 @@
 //   PDF: a how-to page, then each print sheet at 100% with a 1 mm bleed and
 //     thin cut lines, for other printers or cutting by hand.
 
-import { codeText } from '../codes.js';
+import { codeOf, codeText } from '../codes.js';
 import { textureShapes, symbolShapes, TEXTURES } from '../textures/index.js';
 import { resolveLook } from '../textures/look.js';
 import { packParts, placementTransform } from '../nest.js';
@@ -407,6 +407,8 @@ export function printCutPDF(sheets, { scale = 12, title = '', bleed = PRINT_BLEE
 }
 
 export function printCutReadme(sheets, split = [], oversize = [], compiled = null) {
+  // a part's code (K5), and a panel of it keeps its letter: K5a
+  const shown = (id) => { const m = /^(\d+)(.*)$/.exec(String(id)); const code = m && codeOf(compiled, Number(m[1])); return code ? code + m[2] : `#${id}`; };
   return codeText('Print then cut: textured parts (wallpaper, flooring) to print on a home printer and cut on a Cricut.\n'
     + 'Every sheet fits Design Space\'s 6.75 × 9.25 in print area.\n\n'
     + 'Design Space: upload each print-sheet SVG, keep its size, select each part and click Flatten,\n'
@@ -414,8 +416,8 @@ export function printCutReadme(sheets, split = [], oversize = [], compiled = nul
     + 'uncovered when you load the sheet. If cuts drift from the print, run Print Then Cut Calibration.\n\n'
     + 'print-then-cut.pdf has the same sheets at 100% with a 1 mm bleed and thin cut lines,\n'
     + 'for other printers or cutting by hand. Turn off "fit to page" when printing.\n'
-    + (split.length ? `\nParts ${split.map((id) => `#${id}`).join(', ')} are bigger than the print area, so they come in panels (a, b, ...). Butt the panels together when you glue them; the pattern lines up across the seam.\n` : '')
-    + (oversize.length ? `\nParts ${oversize.map((id) => `#${id}`).join(', ')} could not be placed in the print area and are missing here: cut them from the plain sheets.\n` : '')
+    + (split.length ? `\nParts ${split.map(shown).join(', ')} are bigger than the print area, so they come in panels (a, b, ...). Butt the panels together when you glue them; the pattern lines up across the seam.\n` : '')
+    + (oversize.length ? `\nParts ${oversize.map(shown).join(', ')} could not be placed in the print area and are missing here: cut them from the plain sheets.\n` : '')
     + '\nThese parts are also on the plain cut sheets: cut either the plain or the printed version.\n'
     + `\nSheets: ${sheets.map((s) => `${s.material.name} ${s.index}/${s.count}`).join(', ')}\n`, compiled);
 }

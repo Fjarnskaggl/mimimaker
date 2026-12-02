@@ -6,7 +6,7 @@
 
 import { placementTransform } from './nest.js';
 import { strokeText } from './labels.js';
-import { partCode } from './codes.js';
+import { labelText, partCode } from './codes.js';
 import { sheetSlug } from './export/filenames.js';
 
 export const LAYER_COLORS = { cut: '#000000', score: '#d81b60', draw: '#1e63c6' };
@@ -30,7 +30,7 @@ export function sheetCutSVG(sheet, { drawLabels = false, title = '' } = {}) {
     if (drawLabels && p.label.fits !== false) { // a number that can't fit on the part is left off
       // keep numbers upright on the mat even when the part is rotated
       const [lx, ly] = T([p.label.x, p.label.y]);
-      const segs = strokeText(p.code || String(p.id), lx, ly, Math.min(p.label.size, 4));
+      const segs = strokeText(labelText(p), lx, ly, Math.min(p.label.size, 4));
       draw.push(`<path id="label-${p.id}" d="${linesD(segs, ([x, y]) => [x, 2 * ly - y])}"/>`);
     }
   }

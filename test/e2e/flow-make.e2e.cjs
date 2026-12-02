@@ -116,7 +116,7 @@ test('flow: find a part by its code: the sheet letter, the preview, the Build st
   assert.ok(n > 1, 'several sheets');
   // each card leads with its sheet letter, A, B, C, … in order
   const letters = await cards.locator('header .sheet-letter-tag').allInnerTexts();
-  assert.deepEqual(letters, Array.from({ length: n }, (_, i) => String.fromCharCode(65 + i)));
+  assert.deepEqual(letters, Array.from({ length: n }, (_, i) => 'ABCDEFGHJKLMNPQRTUVWXY'[i])); // no I, O, S, Z: a pen draws them like 1, 0, 5, 2
   // the parts on a sheet are labelled with its letter (F1, F2, …) in the preview, and hovering names them
   let k = 0;
   while (k < n && await cards.nth(k).locator('svg g.part').count() < 2) k++;

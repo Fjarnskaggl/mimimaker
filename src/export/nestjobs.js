@@ -6,6 +6,7 @@
 // the true-shape layout needs fewer.
 
 import { nestInput, hydrate } from './trueshape.js';
+import { codeParts } from '../codes.js';
 
 /** One job per material with more than one sheet: { material, w, h, parts, input }. */
 export function nestJobs(compiled) {
@@ -45,5 +46,6 @@ export function applyNestResults(compiled, jobs, raws) {
   const saved = [...better.values()].reduce((n, b) => n + b.saved, 0);
   compiled.sheets = out;
   compiled.nesting = { method: 'true-shape', saved };
+  codeParts(compiled); // new sheets, new letters and codes
   return { saved };
 }

@@ -8,8 +8,8 @@ import { cleanCustomPieces, cleanImages, cleanItemStickers, customFaces, sticker
 import { faceSticker } from './stickerface.js';
 import { TOOL_NAMES, effectiveSheet, machineFor, materialProblems, SCALES, DEFAULT_SCALE, DEFAULT_MATERIALS, MACHINES, cleanOverrides, withMaterialDefaults } from './materials.js';
 import { packBestCached, SHEET_MARGIN } from './nest.js';
-import { partLabel, relabel } from './labels.js';
-import { assignCodes, codeText } from './codes.js';
+import { partLabel } from './labels.js';
+import { codeParts } from './codes.js';
 import { planLighting, cleanLighting, LED_COLORS, POWER_KINDS, MAX_LEDS } from './lighting.js';
 import { checkTextureSpec } from './textures/look.js';
 import { archPoly, ellipsePoly, rectPoly, bbox, translatePolys, narrowestStrip, shapeKey } from './geometry.js';
@@ -1315,11 +1315,6 @@ export function compileKit(kit) {
 
   // part codes (K5: sheet K, part 5): the labels are sized for the code, and
   // text written with part ids before the sheets were laid out names codes
-  const codes = assignCodes(sheets);
-  for (const p of parts) if (p.code) p.label = relabel(p, p.label, p.code);
-  const coded = { codes };
-  for (const w of warnings) w.msg = codeText(w.msg, coded);
-  for (const g of groups) g.steps = g.steps.map((t) => codeText(t, coded));
 
   // a raised light in a lamp piece's shade lights that shade: the item faces
   // close round the bulb glow with it at night (not the stem or the base)
@@ -1331,10 +1326,12 @@ export function compileKit(kit) {
     }
   }
 
-  return {
+  const compiled = {
     parts, groups, faces3d, sheets, warnings, usedMats, machine, hardware, stickers, stickerFaces,
-    codes, // part id → code (K5), see src/codes.js
+    codes: null, // part id → code (K5), see src/codes.js
     dims: { W, D, H, Wi, Di, Hi, t }, lighting, openings, ceiling: !!room.ceiling,
     shell, // T2 shells: { type, dims, joints (by part id), lights } or null
   };
+  codeParts(compiled); // K5: sheet K, part 5; labels sized for the code
+  return compiled;
 }
