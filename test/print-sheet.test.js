@@ -155,3 +155,30 @@ test('a piece page lists its prints by code, with small pictures of them', () =>
   assert.ok(pdf.includes(pdfString(`PRINTS · SHEET ${c.printLetter}`).slice(1, -1)));
   assert.match(printItemSVG(printItems(kit, c).find((it) => it.kind === 'print'), {}, { scale: kit.scale }), /^<svg[^>]+class="print-item"/);
 });
+
+test('what the paper has no room for is never promised: a huge TV screen at 1:6 is left out of the steps and the piece page', () => {
+  const k = defaultKit();
+  k.scale = 6;
+  k.stickerPaper = 'letter';
+  const card = k.items.find((x) => x.type === 'nightstand' || /card/.test(x.material || ''))?.material;
+  k.items = [...k.items, { type: 'tv', params: { w: 150, h: 120 }, wall: 'left', pos: 0, elev: 120, material: card }];
+  const ck = compileKit(k);
+  const tv = ck.parts.find((p) => p.paint === 'screen');
+  assert.ok(tv, 'the TV is painted as a screen');
+  const it = printItems(k, ck).find((x) => x.code === tv.code);
+  assert.equal(it.fits, false);
+  assert.ok(printSheetLayout(k, ck, { paper: 'letter' }).oversize.some((x) => x.code === tv.code));
+  const text = buildSteps(k, ck).flatMap((s) => s.text).join(' ');
+  assert.ok(!new RegExp(`${tv.code}[^.]*on print sheet`).test(text), 'no step sends you to look for it');
+  const pg = piecePages(k, ck).find((p) => p.title === tv.group);
+  if (pg) assert.ok(!printLines(pg, ck).some((l) => l.code === tv.code));
+});
+
+test('the print sheet note comes before the part is glued in, and a piece\'s own note stays on its own steps', () => {
+  const steps = buildSteps(kit, c);
+  const handle = c.parts.find((p) => /^Handle/.test(p.name));
+  const st = steps.find((s) => s.parts.includes(handle.id));
+  assert.match(st.text[0], new RegExp(`^${handle.code}.*on print sheet`), 'the first line of the step that glues the handles on');
+  const add = steps.find((s) => s.title === 'Add the book spines');
+  assert.equal(add.text.length, 1, 'the optional spines step carries nothing else');
+});

@@ -914,9 +914,9 @@ export function compileKit(kit) {
           for (const f of faces3d.slice(paintFrom)) Object.assign(f, { color: paint.hex, paint: true });
           // a laminated block shows only its outside layers
           const made = parts.slice(partsFrom);
-          for (const pt of made) pt.paint = c.paint; // the print sheet prints a picture, a screen or brass instead (export/printsheet.js)
           const layers = made.length > 2 && made.every((pt) => pt.build?.role === 'layer');
           const ids = (layers ? [made[0], made.at(-1)] : made).map((pt) => pt.id);
+          for (const pt of made) if (ids.includes(pt.id)) pt.paint = c.paint; // the print sheet prints a picture, a screen or brass instead (export/printsheet.js); a block's inside layers don't show
           const pmat = c.material && mats.has(c.material) ? mats.get(c.material) : mat;
           if (ids.length) paintSteps.push([paint.name, layers ? `the outside layers of ${c.name.toLowerCase()}` : c.name.toLowerCase(), ids, pmat.kind]);
         }

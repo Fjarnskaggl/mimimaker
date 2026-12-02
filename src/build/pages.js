@@ -20,7 +20,11 @@ import { printItems } from '../export/printsheet.js';
 export function piecePages(kit, compiled, steps = buildSteps(kit, compiled)) {
   const pages = [];
   let prints = [];
-  try { prints = printItems(kit, compiled); } catch (e) { console.warn('prints skipped:', e); }
+  try { prints = printItems(kit, compiled).filter((it) => it.fits); } catch (e) {
+    console.warn('prints skipped:', e);
+    // the stickers at least: the steps say to stick them on
+    prints = (compiled.stickers || []).map((s) => ({ kind: 'sticker', code: s.id, name: s.face, group: s.group, part: { id: s.id, w: s.w, h: s.h, polys: s.polys }, sticker: s, fits: true }));
+  }
   const letterOf = new Map();
   for (const s of compiled.sheets) for (const pl of s.placements) letterOf.set(pl.part.id, s.letter);
   const mats = new Map((compiled.usedMats || []).map((m) => [m.id, m]));

@@ -278,7 +278,6 @@ const outlineD = (pl, polys = pl.part.polys) => {
 };
 
 // --------------------------------------------------------------------- SVG
-/** Design Space SVG for one print sheet: each part a group, texture clipped to its outline. */
 /** A placement's texture as SVG elements in sheet mm. */
 export function textureMarkup(pl, { scale = 12, bleed = PRINT_BLEED } = {}) {
   return placementTexture(pl, { scale, bleed }).map((d) => {
@@ -291,6 +290,7 @@ export function textureMarkup(pl, { scale = 12, bleed = PRINT_BLEED } = {}) {
 /** A placement's cut outline (and holes) as SVG path data in sheet mm. */
 export const outlinePath = (pl, polys = pl.part.polys) => outlineD(pl, polys);
 
+/** Design Space SVG for one print sheet: each part a group, texture clipped to its outline. */
 export function printSheetSVG(sheet, { scale = 12, title = '' } = {}) {
   const groups = sheet.placements.map((pl) => {
     const id = pl.part.id;

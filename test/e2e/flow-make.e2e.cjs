@@ -192,9 +192,11 @@ test('flow: the print sheet leads Make with everything printed, stickers too, an
   const ptc = await F.download(page, () => page.locator('.print-card [data-download=prints-printcut]').click());
   assert.match(ptc.name, /print-then-cut\.zip$/);
   assert.ok(F.zipNames(ptc.body).includes('print-then-cut-1.svg'), 'Design Space pages');
+  assert.ok(F.zipNames(ptc.body).some((n) => /^print-then-cut-\d+\.png$/.test(n)), 'the sticker page as a PNG too');
 
   const zip = await F.download(page, () => page.click('#btn-zip'));
   const names = F.zipNames(zip.body);
+  assert.ok(names.some((n) => /^prints\/print-then-cut-\d+\.png$/.test(n)), 'the sticker page as a PNG in the zip');
   for (const n of ['prints/print-sheet-letter.pdf', 'prints/print-then-cut-1.svg', 'prints/README.txt', 'stickers/stickers-letter.pdf', 'stickers/print-then-cut-1.png', 'stickers/README.txt']) assert.ok(names.includes(n), `${n} in ${names.join(', ')}`);
 
   // Build: the crate's steps say to stick them on first

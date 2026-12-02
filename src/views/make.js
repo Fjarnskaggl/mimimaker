@@ -22,7 +22,7 @@ import { listNames } from '../shells/refit.js';
 import { makeZip } from '../zip.js';
 import { download, slug } from '../app/files.js';
 import { stickerZipFiles, jpegImages } from '../ui/stickers.js';
-import { printCard } from '../ui/prints.js';
+import { printCard, printCutFiles } from '../ui/prints.js';
 import { kitPrintSheetFiles } from '../export/printsheet.js';
 
 /**
@@ -149,7 +149,11 @@ export function createMakeView({ getKit, getCompiled, changed, restructured }) {
       files.push(...kitHandCutFiles(zipped.sheets, { title: zipKit.name })); // T3
       try { files.push(...kitPrintCutFiles(zipped, zipKit)); } catch (e) { console.warn('print-then-cut skipped:', e); } // T3: never block the kit
       try { files.push(...await stickerZipFiles(zipped, zipKit)); } catch (e) { console.warn('stickers skipped:', e); } // piece builder: never block the kit
-      try { files.push(...kitPrintSheetFiles(zipKit, zipped, { images: await jpegImages(zipKit.images) })); } catch (e) { console.warn('print sheet skipped:', e); } // kit printouts: never block the kit
+      try {
+        files.push(...kitPrintSheetFiles(zipKit, zipped, { images: await jpegImages(zipKit.images) }));
+        const names = new Set(files.map((f) => f.name));
+        files.push(...(await printCutFiles(zipKit, zipped, 'prints/')).filter((f) => !names.has(f.name))); // the sticker pages as PNG too
+      } catch (e) { console.warn('print sheet skipped:', e); } // kit printouts: never block the kit
       files.push({ name: 'assembly-guide.html', data: guideHTML(zipKit, zipped) });
       if (zipped.lighting?.enabled && zipped.lighting.leds.length) files.push({ name: 'led-map.svg', data: ledMapSVG(zipped, { standalone: true }) });
       if (shoppingFile(zipped.lighting)) files.push(shoppingFile(zipped.lighting)); // [T5] shopping list

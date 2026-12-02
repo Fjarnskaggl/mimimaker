@@ -44,12 +44,21 @@ const plain = (s) => String(s).replace(/…/g, '...'); // the PDF's Helvetica ha
  * Parts too big for the paper come in panels (K1a, K1b…).
  */
 export function printItems(kit, compiled) {
+  // fits: there is room for it on the kit's paper (walls and floors always fit, in panels)
+  const [W, H] = (PAPERS[kit.stickerPaper] || PAPERS.a4).size;
+  const room = [W - 2 * MARGIN, H - 2 * MARGIN - HEADER - FOOTER];
+  const fit = (it) => {
+    if (it.kind === 'part' && it.part.print) return true;
+    const w = it.part.w + 2 * BLEED, h = it.part.h + 2 * BLEED;
+    return (w <= room[0] && h + LABEL <= room[1]) || (it.kind !== 'sticker' && h <= room[0] && w + LABEL <= room[1]);
+  };
   const items = [];
   try {
     for (const { part, look } of printableParts(compiled, kit, { painted: true })) items.push({ kind: 'part', code: partCode(part), name: part.name, group: part.group, part, look });
   } catch (e) { console.warn('printed parts skipped:', e); }
   for (const pr of compiled.prints || []) items.push({ kind: 'print', code: pr.code, name: pr.name, group: pr.group, part: { id: pr.code, w: pr.w, h: pr.h, polys: pr.polys }, look: pr.look });
   for (const s of compiled.stickers || []) items.push({ kind: 'sticker', code: s.id, name: `${s.group}, ${s.face}`, group: s.group, part: { id: s.id, w: s.w, h: s.h, polys: s.polys }, sticker: s });
+  for (const it of items) it.fits = fit(it);
   return items;
 }
 
@@ -69,7 +78,7 @@ export function printSheetLayout(kit, compiled, { paper = 'a4', mode = 'hand' } 
   for (const it of printItems(kit, compiled)) {
     // a wall bigger than the paper comes in panels that butt together
     let panels = [it.part];
-    if (it.kind === 'part') {
+    if (it.kind === 'part' && it.part.print) { // a picture or a screen stays whole
       try { panels = splitPart(it.part, room[0] - 2 * bleed, room[1] - 2 * bleed - below); } catch { oversize.push(it); continue; }
     }
     for (const part of panels) {
@@ -225,7 +234,8 @@ export function printSheetReadme(kit, compiled, { paper = 'a4', oversize = [], p
   const list = items.map((it) => `  ${it.code.padEnd(5)} ${it.name}${it.group && !it.name.startsWith(it.group) ? ` (${it.group})` : ''}  ${it.part.w.toFixed(1)} x ${it.part.h.toFixed(1)} mm`);
   return `Print sheet ${compiled.printLetter}: everything in the kit that is printed rather than cut plain.\n\n`
     + `print-sheet-${paper}.pdf: print on ${P.name} at 100 % (turn off "fit to page") and measure the\n`
-    + '50 mm line to check. Plain matte paper or card is fine; the S stickers come on pages of their own:\nprint those on sticker paper.\n'
+    + '50 mm line to check. Plain matte paper or card is fine.\n'
+    + (items.some((it) => it.kind === 'sticker') ? 'The S stickers come on pages of their own: print those on sticker paper. (The stickers folder has\nthem too, on their own; print them from one place, not both.)\n' : '')
     + 'Cut on the thin lines: the pictures run 1 mm past them, so a cut a hair off still shows picture.\n\n'
     + 'Cricut: in Design Space upload print-then-cut-N.svg, keep its size, Make It and print with\n'
     + 'Add Bleed on, then let the machine cut round each one.\n\n'
