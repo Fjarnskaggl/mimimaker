@@ -49,7 +49,7 @@ function mapper(P, a, b) {
 }
 
 /**
- * @returns {{pieces: {faces: string[], polys: number[][][], scores: number[][][]}[]}}
+ * @returns {{pieces: {faces: string[], polys: number[][][], scores: number[][][], folds: number[][][]}[]}}
  */
 export function foldNet({ W, D, H, faces, tabWidth = 5, separate = false, holes = {}, scores = {} }) {
   const present = new Set(faces);
@@ -125,7 +125,7 @@ export function foldNet({ W, D, H, faces, tabWidth = 5, separate = false, holes 
   };
 
   const pieces = groups.map((group) => {
-    const cut = [], score = [], holePolys = [];
+    const cut = [], score = [], fold = [], holePolys = [];
     const scored = new Set();
     for (const f of group) {
       const P = pos[f];
@@ -135,7 +135,7 @@ export function foldNet({ W, D, H, faces, tabWidth = 5, separate = false, holes 
         const a = P[i], b = P[(i + 1) % 4];
         const k = edgeKey(C[i], C[(i + 1) % 4]);
         if (tree.has(k)) {
-          if (!scored.has(k)) { score.push([a, b]); scored.add(k); }
+          if (!scored.has(k)) { score.push([a, b]); fold.push([a, b]); scored.add(k); }
           continue;
         }
         const other = edgeFaces.get(k).find((g) => g !== f && present.has(g));
@@ -143,6 +143,7 @@ export function foldNet({ W, D, H, faces, tabWidth = 5, separate = false, holes 
           const tp = tabPoints(a, b, c, tabWidth);
           for (let j = 0; j < tp.length - 1; j++) cut.push([tp[j], tp[j + 1]]);
           score.push([a, b]);
+          fold.push([a, b]);
         } else {
           cut.push([a, b]);
         }
@@ -153,7 +154,8 @@ export function foldNet({ W, D, H, faces, tabWidth = 5, separate = false, holes 
       for (const [p, q] of scores[f] || []) score.push([map(p), map(q)]);
     }
     const loops = chainSegments(cut);
-    return { faces: group, polys: [...loops, ...holePolys], scores: score };
+    // folds: the score lines it folds on; the rest of scores only mark drawers and doors
+    return { faces: group, polys: [...loops, ...holePolys], scores: score, folds: fold };
   });
   return { pieces };
 }

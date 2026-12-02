@@ -16,7 +16,7 @@
 //                             with no labels: it prints them and cuts round
 
 import { partCode } from '../codes.js';
-import { printableParts, splitPart, textureMarkup, drawTexturePDF, outlinePath, PRINT_AREA } from './printcut.js';
+import { printableParts, splitPart, scoreSegments, textureMarkup, drawTexturePDF, outlinePath, PRINT_AREA } from './printcut.js';
 import { placementTransform } from '../nest.js';
 import { kerfOffset } from './laser.js';
 import { PAPERS, stickerMarkup, drawStickerPDF, pdfImageStore, stickerOutline } from './stickers.js';
@@ -133,12 +133,29 @@ const flatColour = (look) => {
   const colors = look?.params?.colors || t?.params?.colors || ['#e8d3a6'];
   return colors[look?.id === 'tiles' || look?.id === 'brick' ? colors.length - 1 : 0];
 };
+// a printed net's lines, on the sheet: its folds dashed, so it creases where it should, and
+// the scores that only mark drawers and doors as thin solid lines, not to be folded
+const segKey = ([a, b]) => [a, b].map((q) => q.map((v) => Math.round(v * 100)).join(',')).sort().join(' ');
+const netLines = (page) => {
+  const folds = [], marks = [];
+  for (const pl of page.placements) {
+    if (pl.sticker || !pl.part.printLook) continue;
+    const T = placementTransform(pl);
+    const fold = scoreSegments(pl.part.folds || []);
+    const foldKeys = new Set(fold.map(segKey));
+    folds.push(...fold.map(([a, b]) => [T(a), T(b)]));
+    for (const sg of scoreSegments(pl.part.scores)) if (!foldKeys.has(segKey(sg))) marks.push([T(sg[0]), T(sg[1])]);
+  }
+  return { folds, marks };
+};
+const segPath = (segs) => segs.map(([a, b]) => `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`).join('');
 const howTo = (page) => (page.stickers ? 'print at 100 % on sticker paper, then cut on the thin lines' : 'print at 100 %, then cut on the thin lines');
 
 /** One page as SVG (mm). images: kit.images. Cricut pages have no paper, labels or check line. */
 export function printPageSVG(page, images = {}, { title = '', scale = 12, idPrefix = 'ps', lite = false } = {}) {
   const hand = page.mode !== 'cricut';
   const bleed = hand ? BLEED : 0;
+  const net = hand ? netLines(page) : { folds: [], marks: [] };
   const defs = [], body = [], cuts = [], labels = [];
   page.placements.forEach((pl, i) => {
     const id = `${idPrefix}${page.index}-${i + 1}`;
@@ -149,8 +166,8 @@ export function printPageSVG(page, images = {}, { title = '', scale = 12, idPref
       const T = placementTransform(pl);
       const clip = (bleed ? kerfOffset(pl.part.polys, 2 * bleed) : pl.part.polys).map((l) => `M${l.map(T).map((q) => `${f(q[0])} ${f(q[1])}`).join('L')}Z`).join('');
       defs.push(`<clipPath id="${id}"><path clip-rule="evenodd" d="${clip}"/></clipPath>`);
-      // lite (the Make card's preview): a wall or floor shows its pattern's ground colour, not every plank and sprig
-      const art = lite && pl.part.print ? `<path d="${clip}" fill="${esc(flatColour(pl.look))}"/>` : textureMarkup(pl, { scale, bleed });
+      // lite (the Make card's preview): a wall, floor or patterned net shows its pattern's ground colour, not every plank and sprig
+      const art = lite && (pl.part.print || pl.part.printLook) ? `<path d="${clip}" fill="${esc(flatColour(pl.look))}"/>` : textureMarkup(pl, { scale, bleed });
       body.push(`<g id="print-${esc(pl.item.code)}" clip-path="url(#${id})"><title>${esc(pl.item.code)} ${esc(pl.item.name)}</title>${art}</g>`);
       cuts.push(outlinePath(pl));
     }
@@ -173,6 +190,8 @@ export function printPageSVG(page, images = {}, { title = '', scale = 12, idPref
     + (hand ? `<rect width="${f(page.w)}" height="${f(page.h)}" fill="#ffffff"/>` : '')
     + `<defs>${defs.join('')}</defs>${head}${body.join('')}`
     + (hand ? `<path class="cut" d="${cuts.join('')}" fill="none" stroke="${INK}" stroke-width="0.2"/>` : '')
+    + (hand && net.folds.length ? `<path class="fold" d="${segPath(net.folds)}" fill="none" stroke="${INK}" stroke-width="0.2" stroke-dasharray="1.2 0.9"/>` : '')
+    + (hand && net.marks.length ? `<path class="mark" d="${segPath(net.marks)}" fill="none" stroke="${INK}" stroke-width="0.12"/>` : '')
     + `${labels.join('')}${foot}</svg>`;
 }
 
@@ -200,6 +219,17 @@ export function printSheetPDF(pages, images = {}, { title = '', scale = 12 } = {
       else { const T = placementTransform(pl); for (const l of pl.part.polys) c.polyline(l.map(T), true); }
     }
     c.stroke();
+    const net = netLines(page);
+    if (net.folds.length) {
+      c.dash([1.2, 0.9]);
+      for (const [a, b] of net.folds) c.moveTo(...a).lineTo(...b);
+      c.stroke().dash([]);
+    }
+    if (net.marks.length) {
+      c.lineWidth(0.12);
+      for (const [a, b] of net.marks) c.moveTo(...a).lineTo(...b);
+      c.stroke().lineWidth(0.2);
+    }
     for (const pl of page.placements) {
       const bx = pl.x - BLEED + R, by = pl.y + pl.h + BLEED + 1 + R;
       c.save().fillColor(1, 1, 1).strokeColor(...rgb(INK)).lineWidth(0.3);

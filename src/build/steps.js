@@ -269,16 +269,25 @@ export function buildSteps(kit, compiled, graph = jointGraph(kit, compiled)) {
     const placeExtra = [];
     // painted card parts the print sheet prints (a picture, a screen, brass handles)
     const cardMat = new Set((compiled.usedMats || []).filter((m) => m.kind === 'card').map((m) => m.id));
-    const printed = compiled.parts.filter((p) => p.group === g.title && Object.hasOwn(PRINTED_PAINTS, p.paint ?? '') && cardMat.has(p.material) && onSheet.has(p.code));
+    const printed = compiled.parts.filter((p) => p.group === g.title && (Object.hasOwn(PRINTED_PAINTS, p.paint ?? '') || p.printLook) && cardMat.has(p.material) && onSheet.has(p.code));
     // said at the step that first glues each one in, before it is coloured and glued
     const byStep = new Map();
     for (const p of printed) {
       const st = steps.find((x) => x.group === g.title && x.parts.includes(p.id));
       byStep.set(st || null, [...(byStep.get(st || null) || []), p]);
     }
-    for (const [st, list] of byStep) {
-      const line = `${list.map((p) => `#${p.id}`).join(', ')} ${list.length > 1 ? 'are' : 'is'} on print sheet ${compiled.printLetter} too: print and cut ${list.length > 1 ? 'them' : 'it'} instead of colouring.`;
-      if (st) st.text.unshift(line); else placeExtra.push(line);
+    for (const [st, all] of byStep) {
+      // a patterned part is printed instead of cut from plain card; a painted one instead of coloured
+      const lines = [];
+      for (const list of [all.filter((p) => p.printLook), all.filter((p) => !p.printLook)]) {
+        if (!list.length) continue;
+        const many = list.length > 1, it = many ? 'them' : 'it';
+        const ids = `${list.map((p) => `#${p.id}`).join(', ')} ${many ? 'are' : 'is'}`;
+        if (!list[0].printLook) { lines.push(`${ids} on print sheet ${compiled.printLetter} too: print and cut ${it} instead of colouring.`); continue; }
+        const fold = list.some((p) => p.folds?.length) ? `, then fold ${it} on the dashed lines` : '';
+        lines.push(`${ids} on print sheet ${compiled.printLetter} in the piece's pattern: print ${it} on card and cut ${it} out there instead of from the plain card sheet${fold}.`);
+      }
+      if (st) st.text.unshift(...lines); else placeExtra.push(...lines);
     }
     const where = def.placement === 'wall' ? `on the ${item.wall || 'back'} wall` : 'on the floor';
     push({

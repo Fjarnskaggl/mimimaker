@@ -113,6 +113,8 @@ export function printableParts(compiled, kit, { painted = false } = {}) {
   const card = new Set((compiled.usedMats || []).filter((m) => m.kind === 'card').map((m) => m.id));
   return compiled.parts.flatMap((part) => {
     if (part.print && look[part.material]) return [{ part, look: look[part.material] }];
+    // a card piece printed in a pattern (item.pattern), its fold lines marked
+    if (painted && part.printLook && KNOWN.has(part.printLook.id)) return [{ part, look: part.printLook }];
     // a painted card part (the picture in a frame, a screen, paper handles) can be printed instead of coloured
     if (painted && Object.hasOwn(PRINTED_PAINTS, part.paint ?? '') && card.has(part.material)) return [{ part, look: { id: PRINTED_PAINTS[part.paint], seed: part.id } }];
     return [];
@@ -135,6 +137,23 @@ function panelGrid(part, W, H) {
  * (printSource) so the texture runs on across the seams. Parts that fit come
  * back unchanged.
  */
+/** Score lines (polylines: a line, a rect, a circle) as single segments [[a, b], …]. */
+export const scoreSegments = (scores = []) => scores.flatMap((l) => l.slice(1).map((b, i) => [l[i], b]));
+
+/** The part of segment a–b inside the box x, y, w, h (Liang–Barsky), or null. */
+export function clipSegment([a, b], x, y, w, h) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  let t0 = 0, t1 = 1;
+  for (const [p, q] of [[-dx, a[0] - x], [dx, x + w - a[0]], [-dy, a[1] - y], [dy, y + h - a[1]]]) {
+    if (Math.abs(p) < 1e-12) { if (q < 0) return null; continue; }
+    const t = q / p;
+    if (p < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+    if (t0 > t1) return null;
+  }
+  if (t1 - t0 < 1e-9) return null;
+  return [[a[0] + t0 * dx, a[1] + t0 * dy], [a[0] + t1 * dx, a[1] + t1 * dy]];
+}
+
 export function splitPart(part, W, H) {
   const [cols, rows] = panelGrid(part, W, H);
   if (cols * rows === 1) return [part];
@@ -146,16 +165,19 @@ export function splitPart(part, W, H) {
     if (!polys[0].length) continue;
     const kept = polys.filter((l) => l.length);
     const bb = bbox(kept);
-    panels.push({ part: kept, bb });
+    // the score and fold lines that cross this panel, so a split net still shows where it folds
+    const clip = (segs) => scoreSegments(segs).map((sg) => clipSegment(sg, c * pw, r * ph, pw, ph)).filter(Boolean);
+    panels.push({ part: kept, bb, scores: clip(part.scores), folds: part.folds ? clip(part.folds) : null });
   }
-  return panels.map(({ part: polys, bb }, k) => {
+  return panels.map(({ part: polys, bb, scores, folds }, k) => {
     const w = bb.w, h = bb.h;
+    const move = (sg) => sg.map(([x, y]) => [x - bb.x0, y - bb.y0]);
     return {
       ...part,
       id: `${part.id}${suffix(k)}`,
       name: `${part.name} (panel ${k + 1} of ${panels.length})`,
       polys: polys.map((l) => l.map(([x, y]) => [x - bb.x0, y - bb.y0])),
-      scores: [], w, h,
+      scores: scores.map(move), ...(folds ? { folds: folds.map(move) } : {}), w, h,
       label: { x: w / 2, y: h / 2, size: 3 },
       printSource: { w: part.w, h: part.h, dx: bb.x0, dy: bb.y0 },
     };
