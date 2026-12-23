@@ -166,7 +166,7 @@ export function refitContents(kit, from, to) {
       const sz = sizeOf(it);
       // pieces that overlapped before (put there on purpose) may still
       const others = settled.filter((o) => !wallsMeet(hung.get(o), hung.get(it))).map(wallSpan);
-      const free = (pos, elev) => !covers(it, pos, sz, elev) && !others.some((o) => wallsMeet(o, wallSpan({ ...it, pos, elev })));
+      const free = (pos, elev) => !covers(it, pos, sz, elev) && !others.some((o) => wallsMeet(o, { wall: it.wall || 'back', u0: pos - sz.w / 2, u1: pos + sz.w / 2, v0: elev - sz.h / 2, v1: elev + sz.h / 2 }));
       if (!free(it.pos, it.elev)) {
         const spots = (from, half, max) => { const out = [from]; for (let v = half; v <= max - half + EPS; v += 2.5) out.push(v); return out; };
         let best = null;

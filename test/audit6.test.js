@@ -9,6 +9,7 @@ import { ROOM_TYPES, applyRoomType } from '../src/templates.js';
 import { ROOM_PRESETS, applyPreset, setScale } from '../src/roomsizes.js';
 import { collisions, coveredOpenings, placementWarnings } from '../src/plan.js';
 import { newCustomPiece, stickerShape, traceAlpha } from '../src/pieces/custom.js';
+import { codeText } from '../src/codes.js';
 import { buildSteps } from '../src/build/steps.js';
 
 const room = (id) => normalizeKit(applyRoomType(normalizeKit(defaultKit()), id));
@@ -77,6 +78,11 @@ test('a number in a name ("Crate #2") is not taken for a part and turned into a 
   const warned = c.warnings.filter((w) => /Lamp/.test(w.msg));
   assert.ok(warned.length);
   for (const w of warned) assert.match(w.msg, /Lamp #3/);
+});
+
+test('codeText leaves a name with a number alone, but not a part whose number starts the same', () => {
+  const compiled = { codes: new Map([[1, 'A1'], [12, 'B3']]), hashNames: ['Box #1'] };
+  assert.equal(codeText('box #1: fold #1, then glue box #12', compiled), 'box #1: fold A1, then glue box B3');
 });
 
 test('the browser store: a kit that cannot be saved is said once, and pictures go before the design does', () => {

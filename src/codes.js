@@ -90,7 +90,7 @@ export function codeOf(compiled, id) {
  */
 export function hashNames(kit) {
   const names = [...(kit.customPieces || []).map((c) => c.label), ...(kit.items || []).map((it) => it.name), ...(kit.lighting?.leds || []).map((l) => l.name)];
-  return [...new Set(names.filter((n) => typeof n === 'string' && /#\d/.test(n)))].sort((a, b) => b.length - a.length);
+  return [...new Set(names.filter((n) => typeof n === 'string' && /#\d/.test(n) && !/^\s*#\d+\s*$/.test(n)))].sort((a, b) => b.length - a.length);
 }
 
 const ID_REF = /(^|[^&\w#])#(\d{1,5})(?![\w])/g;
@@ -106,6 +106,6 @@ export function codeText(text, compiled) {
     return code ? pre + code : m;
   });
   if (!names.length) return swap(text);
-  const re = new RegExp(`(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
+  const re = new RegExp(`(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?!\\d)`, 'gi');
   return text.split(re).map((s, i) => (i % 2 ? s : swap(s))).join('');
 }
