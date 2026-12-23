@@ -27,7 +27,7 @@ export function createBuilderWiring({ getKit, view, drawerWith, openDrawer, clos
   function draftCheck(draft, images) {
     return withDraft(draft, images, (c, def) => {
       const g = c.groups.find((x) => x.title === def.label);
-      return { parts: g?.parts.length || 0, warnings: def.label ? c.warnings.filter((w) => w.level !== 'info' && w.msg.includes(def.label)) : [].map((w) => w.msg) };
+      return { parts: g?.parts.length || 0, warnings: c.warnings.filter((w) => w.level !== 'info' && w.msg.includes(def.label)).map((w) => w.msg) };
     });
   }
   const draftPreview = (draft, images) => withDraft(draft, images, (c) => renderScene(c.faces3d.filter((f) => f.item === 0), { yaw: -28, pitch: 22, stickers: c.stickers, images }));

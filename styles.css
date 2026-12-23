@@ -464,6 +464,8 @@ details.section > summary:has(.count)::after { margin-left: var(--space-2); }
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4) var(--space-5); padding-bottom: var(--space-4); border-bottom: 1px solid var(--line); }
 .page-head h2 { margin: 0; font: 700 32px/36px var(--font-display); letter-spacing: -.02em; }
 .page-head .grow { flex: 1; }
+.page-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.room-size { display: grid; gap: var(--space-2); }
 .mm-meter { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); align-items: flex-end; }
 .mm-meter div { display: grid; gap: 2px; }
 .mm-meter span { font: 600 12px/16px var(--font-sans); color: var(--ink-muted); }
@@ -722,6 +724,7 @@ dialog.start::backdrop { background: rgba(23, 14, 6, .5); }
   .mat-library .mat-row .mat-actions { grid-column: 2 / -1; }
   .mat-settings { margin-left: 0; }
   .make-setup .field { width: 100%; }
+  .page-actions { justify-content: flex-start; }
   .page-head h2, .guide-tools h2 { font-size: 26px; line-height: 30px; }
 }
 /* the narrowest phones: the step names alone, the current step keeps its number */

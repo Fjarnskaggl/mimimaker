@@ -10,7 +10,7 @@ import { CATALOG, defaultKit, defaultMaterialFor, syncCustomPieces } from './cat
 import { imageIdFor, usedImages, withoutImages } from './pieces/custom.js';
 import { createBuilderWiring } from './app/builder.js';
 import { applyRoomType } from './templates.js';
-import { rotateItem, snap, placeNewItem, addWindow } from './plan.js';
+import { rotateItem, snap, placeNewItem, addWindow, placementWarnings } from './plan.js';
 import { estimateCutMinutes, formatMinutes } from './make.js';
 import { renderScene } from './preview3d.js';
 import { makeZip } from './zip.js';
@@ -40,7 +40,7 @@ import { createSharing } from './app/share.js';
 import { projectZip } from './app/project.js';
 import { createProjectOpening } from './app/open.js';
 import { toast } from './ui/toast.js';
-import { normalizeKit, loadKit, saveKit } from './app/kitio.js';
+import { normalizeKit, loadKit, createKeeper } from './app/kitio.js';
 import { createHistory } from './app/history.js';
 import { keepFocus } from './ui/focus.js';
 
@@ -56,6 +56,7 @@ const view = {
   step: 'design', views: { design: '3d', light: '3d' }, tab: 'preview',
   yaw: -32, pitch: 26, theme: 'Basics', night: false, sel: null, snap: 5,
 };
+const keep = createKeeper((msg) => toast(msg, 'error')); // saves the kit in this browser
 const stats = { compiles: 0 }; // work counters for the perf budgets (test/e2e/perf-*.e2e.cjs)
 
 // ------------------------------------------------------------- recompile
@@ -72,11 +73,7 @@ function update({ sidebar = false } = {}) {
     showBuildError(err);
     return;
   }
-  // pictures are big: when the kit won't fit, keep it without them, and say so once
-  if (!saveKit(kit) && Object.keys(kit.images || {}).length && saveKit(withoutImages(kit)) && !storageWarned) {
-    storageWarned = true;
-    toast('This browser has no room for your pictures: it keeps the kit without them. Use File → Export project to keep them.');
-  }
+  keep(kit);
   if (sidebar) {
     if (view.step === 'make') $('#view').dataset.key = ''; // rebuild Make's controls too
     renderInspector();
@@ -96,7 +93,7 @@ function update({ sidebar = false } = {}) {
 // recording, undo, redo and undo toasts live in app/history.js; putting a
 // recorded state back on screen is the app's part. Steps leave out the pictures
 // (each can be a megabyte): kept once here, a step put back takes the ones it uses.
-let storageWarned = false, imagePool = {};
+let imagePool = {};
 const hist = createHistory({
   getKit: () => kit, apply: applyState, onChange: updateUndoButtons, toast,
   serialize: (k) => { Object.assign(imagePool, k.images || {}); return JSON.stringify(withoutImages(k)); },
@@ -274,7 +271,7 @@ function renderSummary() {
 }
 
 function renderChecks() {
-  const s = checksSummary(compiled.warnings);
+  const s = checksSummary([...compiled.warnings, ...placementWarnings(kit)]);
   const pill = $('#checks');
   pill.dataset.state = s.state;
   pill.querySelector('.txt').textContent = s.label;
@@ -529,7 +526,7 @@ async function init() {
   // the name changes no part, so typing it saves without recompiling the kit
   nameInput.addEventListener('input', () => {
     kit.name = nameInput.value;
-    saveKit(kit);
+    keep(kit);
     if (view.step === 'build' || view.step === 'make') renderView(); // the guide's title, the sheet files' titles
     hist.scheduleCommit();
   });

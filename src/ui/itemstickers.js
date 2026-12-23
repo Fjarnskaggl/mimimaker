@@ -76,7 +76,7 @@ export function itemStickersSection({ getKit, item, index, compiled, restructure
         onclick: () => { const { [face]: _, ...rest } = item.stickers; item.stickers = rest; tidy(); restructured(); },
       }, 'Take the sticker off'),
     ] : null,
-    h('p', { class: 'hint' }, s ? 'It prints on the sticker sheet on Make, and the build steps say where it goes.' : 'Pick a face, then a picture to stick on it. Stickers print on a sheet on Make.'),
+    h('p', { class: 'hint' }, s ? 'It prints on the print sheet on Make, and the build steps say where it goes.' : 'Pick a face, then a picture to stick on it. Stickers go on the print sheet on Make.'),
   ];
   const el = section('Stickers', body, { open: n > 0, count: n || undefined });
   el.classList.add('item-stickers');

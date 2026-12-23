@@ -5,6 +5,7 @@
 import { sanitizeKit, shellPlaces, kitFull as kitFullOf } from '../kit.js';
 import { defaultKit, syncCustomPieces } from '../catalog.js';
 import { DEFAULT_MATERIALS, withMaterialDefaults } from '../materials.js';
+import { withoutImages } from '../pieces/custom.js';
 import { normalizeLighting } from '../lighting.js';
 
 /** Why `kit` can't take another piece or light, or null (see kitFull in kit.js); here for the views. */
@@ -57,4 +58,23 @@ export function loadKit() {
 /** Keep the kit in this browser; false when it couldn't (no storage, or full: pictures are big). */
 export function saveKit(kit) {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(kit)); return true; } catch { return false; }
+}
+
+/**
+ * keep(kit): save the kit in this browser after an edit. Pictures are big, so
+ * when it won't fit it is kept without them; `say` is told once when that
+ * starts, and once if the design itself can't be kept.
+ */
+export function createKeeper(say) {
+  let saidPictures = false, saidAll = false;
+  return (kit) => {
+    if (saveKit(kit)) return;
+    if (Object.keys(kit.images || {}).length && saveKit(withoutImages(kit))) {
+      if (!saidPictures) say('This browser has no room for your pictures: it keeps the kit without them. Use File → Export project to keep them.');
+      saidPictures = true;
+      return;
+    }
+    if (!saidAll) say("This browser isn't saving your design, so closing the tab would lose it. Use File → Export project to keep it.");
+    saidAll = true;
+  };
 }

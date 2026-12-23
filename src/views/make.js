@@ -80,9 +80,9 @@ export function createMakeView({ getKit, getCompiled, changed, restructured }) {
           h('h2', { tabindex: '-1' }, 'Make'), // focus lands here when a rebuild takes its control away
           h('div', { class: 'mm-meter', id: 'make-meter' }),
           h('span', { class: 'grow' }),
-          handCutButton(() => ({ kit: getKit(), compiled: getCompiled() }), download, ic('download')), // T3
+          h('div', { class: 'page-actions' }, handCutButton(() => ({ kit: getKit(), compiled: getCompiled() }), download, ic('download')), // T3
           printCutButton(() => ({ kit: getKit(), compiled: getCompiled() }), download, ic('download')), // T3
-          h('button', { id: 'btn-zip', type: 'button', class: 'mm-btn mm-btn--primary', onclick: exportZip }, ic('download'), 'Download kit')),
+          h('button', { id: 'btn-zip', type: 'button', class: 'mm-btn mm-btn--primary', onclick: exportZip }, ic('download'), 'Download kit'))),
         h('div', { class: 'make-setup' },
           selectField('Cutting machine', getKit().machine, Object.entries(MACHINES).map(([k, m]) => [k, m.name]), (v) => { getKit().machine = v; changed(); }),
           scaleField(selectField('Scale', getKit().scale, SCALES.map((sc) => [sc, `1:${sc}`]), (v) => {
@@ -130,7 +130,7 @@ export function createMakeView({ getKit, getCompiled, changed, restructured }) {
         ...sheetDownloadButtons(s, getCompiled().machine, fileOpts, download)), // T3
       h('div', { html: sheetPreviewSVG(s) }),
       sheetSettings(s, getCompiled().machine), // T3
-      h('div', { class: 'meta' }, `${s.w} × ${s.h} mm · ${s.placements.length} parts: ${s.placements.map((p) => partCode(p.part)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).join(' ')}`))));
+      h('div', { class: 'meta' }, `${s.w} × ${s.h} mm · ${s.placements.length} part${s.placements.length === 1 ? '' : 's'}: ${s.placements.map((p) => partCode(p.part)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).join(' ')}`))));
   }
 
   // ---------------------------------------------------------------- export

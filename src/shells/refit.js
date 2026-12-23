@@ -10,7 +10,7 @@
 // All sizes are real-world cm, as in kit.room.
 
 import { CATALOG } from '../catalog.js';
-import { itemParams, footprint } from '../plan.js';
+import { itemParams, footprint, wallSpan } from '../plan.js';
 import { itemSize } from '../catalog.js';
 
 const EPS = 1e-6;
@@ -74,6 +74,7 @@ export function refitContents(kit, from, to) {
   }
   const solid = (it) => CATALOG[it.type] && sizeOf(it).h > 0 && CATALOG[it.type].placement === 'floor';
   const before = items.map((it) => footprint(it));
+  const hung = new Map(items.map((it) => [it, wallSpan(it)])); // where wall pieces hung before
   const keep = [];
   const placed = []; // footprints of solid floor pieces already in the new room
   items.forEach((it, i) => {
@@ -149,25 +150,35 @@ export function refitContents(kit, from, to) {
     touch(it, 'elev', clamp(sill + de, sz.h / 2, to.height - sz.h / 2));
   }
 
-  // a picture or shelf that now hangs over a window or door slides along its wall, or comes down
-  const covers = (it, pos, sz) => kept.some((o) => {
+  // a picture or shelf that now hangs over a window, a door or another wall piece
+  // slides along its wall, or up or down it when the wall is full there, or comes down
+  const covers = (it, pos, sz, elev = it.elev) => kept.some((o) => {
     if (o.wall !== it.wall) return false;
     const door = o.kind === 'door' || o.kind === 'archdoor';
     const z0 = door ? 0 : o.sill, z1 = z0 + o.height;
-    return Math.abs(pos - o.pos) < (o.width + sz.w) / 2 - EPS && it.elev - sz.h / 2 < z1 - EPS && z0 < it.elev + sz.h / 2 - EPS;
+    return Math.abs(pos - o.pos) < (o.width + sz.w) / 2 - EPS && elev - sz.h / 2 < z1 - EPS && z0 < elev + sz.h / 2 - EPS;
   });
+  const wallsMeet = (a, b) => a.wall === b.wall && a.u0 < b.u1 - EPS && b.u0 < a.u1 - EPS && a.v0 < b.v1 - EPS && b.v0 < a.v1 - EPS;
   if (kit.items) {
+    const settled = kit.items.filter((it) => dressing.has(it)); // curtains stay with their window
     kit.items = kit.items.filter((it) => {
       if (CATALOG[it.type]?.placement !== 'wall' || dressing.has(it)) return true;
       const sz = sizeOf(it);
-      if (!covers(it, it.pos, sz)) return true;
-      const len = WALL_LEN(it.wall, to);
-      let best = null;
-      for (let p = sz.w / 2; p <= len - sz.w / 2 + EPS; p += 2.5) {
-        if (!covers(it, p, sz) && (!best || Math.abs(p - it.pos) < Math.abs(best - it.pos))) best = p;
+      // pieces that overlapped before (put there on purpose) may still
+      const others = settled.filter((o) => !wallsMeet(hung.get(o), hung.get(it))).map(wallSpan);
+      const free = (pos, elev) => !covers(it, pos, sz, elev) && !others.some((o) => wallsMeet(o, { wall: it.wall || 'back', u0: pos - sz.w / 2, u1: pos + sz.w / 2, v0: elev - sz.h / 2, v1: elev + sz.h / 2 }));
+      if (!free(it.pos, it.elev)) {
+        const spots = (from, half, max) => { const out = [from]; for (let v = half; v <= max - half + EPS; v += 2.5) out.push(v); return out; };
+        let best = null;
+        for (const elev of spots(it.elev, sz.h / 2, to.height)) for (const pos of spots(it.pos, sz.w / 2, WALL_LEN(it.wall, to))) {
+          const d = Math.abs(pos - it.pos) + (elev === it.elev ? 0 : 1000 + Math.abs(elev - it.elev)); // along the wall first
+          if ((!best || d < best.d) && free(pos, elev)) best = { pos, elev, d };
+        }
+        if (!best) { removed.push(itemName(it)); return false; }
+        touch(it, 'pos', best.pos);
+        touch(it, 'elev', best.elev);
       }
-      if (best == null) { removed.push(itemName(it)); return false; }
-      touch(it, 'pos', best);
+      settled.push(it);
       return true;
     });
   }
