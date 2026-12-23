@@ -71,6 +71,17 @@ export function coveredOpenings(kit) {
   return out;
 }
 
+/** collisions() and coveredOpenings() as warnings for the Checks pill: [{ level, msg }]. */
+export function placementWarnings(kit) {
+  const name = (i) => kit.items[i].name || CATALOG[kit.items[i].type].label;
+  const out = collisions(kit).map(([a, b]) => ({ level: 'warn', msg: `${name(a)} and ${name(b)[0].toLowerCase()}${name(b).slice(1)} overlap — move one of them.` }));
+  for (const [i, j] of coveredOpenings(kit)) {
+    const door = ['door', 'archdoor'].includes(kit.openings[j].kind);
+    out.push({ level: 'warn', msg: `${name(i)} hangs over a ${door ? 'door' : 'window'} — move it along the wall or onto another wall.` });
+  }
+  return out;
+}
+
 /**
  * A clear spot for a wall piece: off windows, doors, wall lights and other
  * wall pieces, as near eye level (`elev` cm) and the middle of a wall as it

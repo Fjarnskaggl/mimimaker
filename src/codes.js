@@ -84,6 +84,15 @@ export function codeOf(compiled, id) {
   return code || `#${id}`;
 }
 
+/**
+ * The names a person gave things in `kit` that hold a "#1" of their own
+ * ("Crate #2"), longest first: codeText leaves those as they are.
+ */
+export function hashNames(kit) {
+  const names = [...(kit.customPieces || []).map((c) => c.label), ...(kit.items || []).map((it) => it.name), ...(kit.lighting?.leds || []).map((l) => l.name)];
+  return [...new Set(names.filter((n) => typeof n === 'string' && /#\d/.test(n)))].sort((a, b) => b.length - a.length);
+}
+
 const ID_REF = /(^|[^&\w#])#(\d{1,5})(?![\w])/g;
 
 /** Text with every "#id" of a part in this compile replaced by its code. Colours (#a3c), entities (&#39;) and unknown ids are left alone. */
@@ -91,8 +100,12 @@ export function codeText(text, compiled) {
   if (typeof text !== 'string' || !text.includes('#')) return text;
   const byId = compiled?.codes instanceof Map ? compiled.codes : null;
   const find = (id) => (byId ? byId.get(id) : compiled?.parts?.find((p) => p.id === id)?.code);
-  return text.replace(ID_REF, (m, pre, id) => {
+  const names = compiled?.hashNames || [];
+  const swap = (s) => s.replace(ID_REF, (m, pre, id) => {
     const code = find(Number(id));
     return code ? pre + code : m;
   });
+  if (!names.length) return swap(text);
+  const re = new RegExp(`(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
+  return text.split(re).map((s, i) => (i % 2 ? s : swap(s))).join('');
 }

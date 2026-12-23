@@ -523,7 +523,11 @@ export function stickerShape(cp, face, p, { t = 1.5, mf = 3 } = {}) {
   }
   const w = W - 2 * STICKER_INSET, h = H - 2 * STICKER_INSET;
   if (!(w > 0.5 && h > 0.5)) return null;
-  if (outline === 'trace') return { w, h, polys: [cp.trace.pts.map(([u, v]) => [u * w, v * h])] };
+  if (outline === 'trace') {
+    // seen from behind, the outline is the other way round
+    const pts = face === 'back' ? cp.trace.pts.map(([u, v]) => [1 - u, v]).reverse() : cp.trace.pts;
+    return { w, h, polys: [pts.map(([u, v]) => [u * w, v * h])] };
+  }
   const poly = outline === 'oval' ? ellipsePoly(w / 2, h / 2, w / 2, h / 2, 48) : outline === 'arch' ? archPoly(0, 0, w, h) : rectPoly(0, 0, w, h);
   return { w, h, polys: [poly] };
 }

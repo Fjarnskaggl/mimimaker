@@ -9,7 +9,7 @@ import { faceSticker } from './stickerface.js';
 import { TOOL_NAMES, effectiveSheet, machineFor, materialProblems, SCALES, DEFAULT_SCALE, DEFAULT_MATERIALS, MACHINES, cleanOverrides, withMaterialDefaults } from './materials.js';
 import { packBestCached, SHEET_MARGIN } from './nest.js';
 import { partLabel } from './labels.js';
-import { codeParts } from './codes.js';
+import { codeParts, hashNames } from './codes.js';
 import { planLighting, cleanLighting, LED_COLORS, POWER_KINDS, MAX_LEDS } from './lighting.js';
 import { checkTextureSpec } from './textures/look.js';
 import { archPoly, ellipsePoly, rectPoly, bbox, translatePolys, narrowestStrip, shapeKey } from './geometry.js';
@@ -1364,6 +1364,7 @@ export function compileKit(kit) {
   const compiled = {
     parts, groups, faces3d, sheets, warnings, usedMats, machine, hardware, stickers, prints, stickerFaces,
     codes: null, // part id → code (K5), see src/codes.js
+    hashNames: hashNames(kit), // names with a # of their own, which codeText leaves alone
     dims: { W, D, H, Wi, Di, Hi, t }, lighting, openings, ceiling: !!room.ceiling,
     shell, // T2 shells: { type, dims, joints (by part id), lights } or null
   };

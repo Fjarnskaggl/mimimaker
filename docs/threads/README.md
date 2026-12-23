@@ -24,7 +24,7 @@ without a coordinator note on #1.
 ## Working agreement
 
 1. **Free for everyone.** No accounts, servers, paid APIs or paid dependencies.
-   The site stays static (GitHub Pages). Libraries load from a pinned CDN build.
+   The site stays static (GitHub Pages). Libraries are served from `vendor/`.
 2. **Tests before code — enforced by CI.** Write a failing test, then the code.
    On every PR, `scripts/check-test-first.js` re-runs your new or changed tests
    against `main`'s code: they must **fail there** and **pass on your branch**.
